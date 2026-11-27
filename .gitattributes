@@ -1,0 +1,5 @@
+# 줄바꿈을 LF로 고정 (Prettier 기본값과 맞춤, Windows 체크아웃 시 CRLF 변환 방지)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.PNG binary

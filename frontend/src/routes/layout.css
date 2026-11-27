@@ -1,0 +1,141 @@
+@import 'tailwindcss';
+
+/*
+ * 디자인 토큰 — 로고에서 추출
+ *   navy  #1a2b4c  (로고 배경)  → 주요 버튼·강조 배경
+ *   cyan  #12b8d6  (로고 점)    → 포인트. 넓은 면적에 쓰지 않는다
+ *   white                      → 표면
+ * 나머지는 navy 기운이 도는 회색 단계로만 구성한다.
+ */
+:root {
+	--canvas: #f6f7f9;
+	--surface: #ffffff;
+	--subtle: #eef1f5;
+	--line: #e3e7ee;
+	--line-strong: #cfd6e1;
+
+	--fg: #111a2e;
+	--fg-2: #4b566b;
+	--fg-3: #8a93a5;
+
+	--brand: #1a2b4c;
+	--brand-hover: #23375f;
+	--on-brand: #ffffff;
+	--brand-soft: #e9edf4;
+
+	--accent: #12b8d6;
+	--accent-ink: #0a7f96; /* 흰 배경 위 글자용 (대비 확보) */
+	--accent-soft: #e4f6fa;
+
+	--focus: #12b8d6;
+	color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--canvas: #0c1322;
+		--surface: #131c2f;
+		--subtle: #1a2439;
+		--line: #222e47;
+		--line-strong: #2f3d5c;
+
+		--fg: #e8ecf4;
+		--fg-2: #a6b0c3;
+		--fg-3: #6c778d;
+
+		--brand: #e8ecf4;
+		--brand-hover: #ffffff;
+		--on-brand: #1a2b4c;
+		--brand-soft: #1f2a42;
+
+		--accent-ink: #4fd0e7;
+		--accent-soft: #0f2b38;
+		color-scheme: dark;
+	}
+}
+
+:root[data-theme='dark'] {
+	--canvas: #0c1322;
+	--surface: #131c2f;
+	--subtle: #1a2439;
+	--line: #222e47;
+	--line-strong: #2f3d5c;
+
+	--fg: #e8ecf4;
+	--fg-2: #a6b0c3;
+	--fg-3: #6c778d;
+
+	--brand: #e8ecf4;
+	--brand-hover: #ffffff;
+	--on-brand: #1a2b4c;
+	--brand-soft: #1f2a42;
+
+	--accent-ink: #4fd0e7;
+	--accent-soft: #0f2b38;
+	color-scheme: dark;
+}
+
+@theme inline {
+	--font-sans:
+		'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+		'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+
+	--color-canvas: var(--canvas);
+	--color-surface: var(--surface);
+	--color-subtle: var(--subtle);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-fg: var(--fg);
+	--color-fg-2: var(--fg-2);
+	--color-fg-3: var(--fg-3);
+	--color-brand: var(--brand);
+	--color-brand-hover: var(--brand-hover);
+	--color-on-brand: var(--on-brand);
+	--color-brand-soft: var(--brand-soft);
+	--color-accent: var(--accent);
+	--color-accent-ink: var(--accent-ink);
+	--color-accent-soft: var(--accent-soft);
+
+	/* 로고 고정색 (테마와 무관) */
+	--color-navy: #1a2b4c;
+	--color-cyan: #12b8d6;
+}
+
+@layer base {
+	html {
+		-webkit-text-size-adjust: 100%;
+		-webkit-tap-highlight-color: transparent;
+	}
+	body {
+		background: var(--canvas);
+		color: var(--fg);
+		font-family: var(--font-sans);
+		font-feature-settings: 'ss06';
+		letter-spacing: -0.01em;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+	}
+	:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+		border-radius: 6px;
+	}
+	button {
+		cursor: pointer;
+	}
+	button:disabled {
+		cursor: default;
+	}
+}
+
+@utility tabular {
+	font-variant-numeric: tabular-nums;
+}
+
+@utility pb-safe {
+	padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+	padding-top: env(safe-area-inset-top);
+}

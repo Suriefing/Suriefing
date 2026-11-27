@@ -1,0 +1,163 @@
+<script lang="ts">
+	import { api } from '#lib/api/index.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
+	import Icon from '#lib/components/Icon.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Skeleton from '#lib/components/Skeleton.svelte';
+	import type { Cafeteria } from '#lib/types.ts';
+	import {
+		addDays,
+		formatDayShort,
+		parseISODate,
+		startOfDay,
+		toISODate,
+		weekday
+	} from '#lib/utils/date.ts';
+
+	const today = toISODate(startOfDay());
+	let selected = $state(today);
+	let weekOffset = $state(0);
+	let cafeterias = $state<Cafeteria[] | null>(null);
+	let failed = $state(false);
+
+	/** 이번 주 월~일 */
+	const week = $derived.by(() => {
+		const base = addDays(startOfDay(), weekOffset * 7);
+		const monday = addDays(base, -((base.getDay() + 6) % 7));
+		return Array.from({ length: 7 }, (_, i) => toISODate(addDays(monday, i)));
+	});
+
+	const weekLabel = $derived.by(() => {
+		const d = parseISODate(week[0]);
+		return t('meal.week', {
+			m: d.getMonth() + 1,
+			w: Math.ceil(d.getDate() / 7),
+			date: formatDayShort(d)
+		});
+	});
+
+	$effect(() => {
+		const date = selected;
+		let stale = false;
+		cafeterias = null;
+		failed = false;
+		api
+			.getMeals(date)
+			.then((c) => !stale && (cafeterias = c))
+			.catch(() => !stale && (failed = true));
+		return () => (stale = true);
+	});
+
+	function shiftWeek(n: number) {
+		weekOffset += n;
+		selected = weekOffset === 0 ? today : week[0];
+	}
+
+	const won = (n: number) => t('meal.price', { n: n.toLocaleString('ko-KR') });
+</script>
+
+<svelte:head>
+	<title>{t('meal.title')} — Suriefing</title>
+</svelte:head>
+
+<div class="mx-auto w-full max-w-3xl md:px-8 xl:max-w-6xl">
+	<PageHeader title={t('meal.title')} description={t('meal.description')} />
+
+	<div class="px-4 md:px-0">
+		<!-- 주간 날짜 선택 -->
+		<div class="mt-4 flex items-center justify-between md:mt-0">
+			<p class="text-[15px] font-semibold">{weekLabel}</p>
+			<div class="flex gap-1">
+				<button
+					type="button"
+					onclick={() => shiftWeek(-1)}
+					class="flex size-9 items-center justify-center rounded-full text-fg-2 hover:bg-subtle"
+					aria-label={t('meal.prevWeek')}
+				>
+					<Icon name="chevron-left" />
+				</button>
+				<button
+					type="button"
+					onclick={() => shiftWeek(1)}
+					class="flex size-9 items-center justify-center rounded-full text-fg-2 hover:bg-subtle"
+					aria-label={t('meal.nextWeek')}
+				>
+					<Icon name="chevron-right" />
+				</button>
+			</div>
+		</div>
+
+		<div
+			class="mt-3 grid grid-cols-7 gap-1 rounded-2xl border border-line bg-surface p-1.5 xl:max-w-xl"
+		>
+			{#each week as date (date)}
+				{@const d = parseISODate(date)}
+				{@const active = date === selected}
+				<button
+					type="button"
+					onclick={() => (selected = date)}
+					aria-pressed={active}
+					class="flex flex-col items-center gap-0.5 rounded-xl py-2 transition-colors
+						{active ? 'bg-brand text-on-brand' : 'hover:bg-subtle'}"
+				>
+					<span
+						class="text-[11.5px] {active
+							? 'text-on-brand/70'
+							: d.getDay() === 0 || d.getDay() === 6
+								? 'text-fg-3'
+								: 'text-fg-2'}">{weekday(d)}</span
+					>
+					<span class="text-[15px] font-semibold tabular">{d.getDate()}</span>
+					<span
+						class="size-1 rounded-full {date === today && !active ? 'bg-accent' : 'bg-transparent'}"
+					></span>
+				</button>
+			{/each}
+		</div>
+
+		<!-- 식당별 메뉴 -->
+		<div class="mt-6 grid gap-4 pb-10 md:grid-cols-2">
+			{#if failed}
+				<p class="col-span-full py-16 text-center text-[14px] text-fg-3">
+					{t('meal.loadFailed')}
+				</p>
+			{:else if cafeterias === null}
+				{#each { length: 2 }, i (i)}
+					<div class="space-y-3 rounded-2xl border border-line bg-surface p-5">
+						<Skeleton class="h-4 w-24" />
+						<Skeleton class="h-3 w-32" />
+						<Skeleton class="mt-4 h-20 w-full" />
+					</div>
+				{/each}
+			{:else}
+				{#each cafeterias as c (c.id)}
+					<section class="rounded-2xl border border-line bg-surface">
+						<header class="border-b border-line px-5 py-4">
+							<h2 class="text-[16px] font-bold">{c.name}</h2>
+							<p class="mt-0.5 text-[13px] text-fg-3">{c.location}</p>
+						</header>
+						{#if c.meals.length === 0}
+							<p class="px-5 py-8 text-center text-[14px] text-fg-3">{t('meal.closed')}</p>
+						{:else}
+							<div class="divide-y divide-line">
+								{#each c.meals as m (m.time)}
+									<div class="px-5 py-4">
+										<div class="flex items-baseline justify-between gap-2">
+											<h3 class="text-[14px] font-semibold">{t(`meal.${m.time}`)}</h3>
+											<p class="text-[12.5px] text-fg-3 tabular">
+												{m.hours}{#if m.price}<span class="mx-1.5">·</span>{won(m.price)}{/if}
+											</p>
+										</div>
+										<p class="mt-2 text-[14.5px] leading-relaxed text-fg-2">
+											{m.items.join(' · ')}
+										</p>
+									</div>
+								{/each}
+							</div>
+						{/if}
+					</section>
+				{/each}
+			{/if}
+		</div>
+	</div>
+</div>

@@ -1,0 +1,54 @@
+<script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.ts';
+	import type { ScheduleEvent } from '#lib/types.ts';
+	import { daysUntil, ddayLabel, formatDayShort } from '#lib/utils/date.ts';
+
+	interface Props {
+		events: ScheduleEvent[];
+		limit?: number;
+		/** 'list' 세로 목록 / 'scroll' 모바일 가로 스크롤 카드 */
+		variant?: 'list' | 'scroll';
+	}
+
+	let { events, limit = 5, variant = 'list' }: Props = $props();
+
+	const items = $derived(events.slice(0, limit));
+
+	function meta(e: ScheduleEvent) {
+		if (e.source === 'academic') return t('schedule.academic');
+		if (e.channel) return t(`channel.${e.channel}`);
+		return t('schedule.myEvent');
+	}
+	function when(e: ScheduleEvent) {
+		return daysUntil(e.date) < 0 ? t('schedule.ongoing') : ddayLabel(e.date);
+	}
+</script>
+
+{#if variant === 'scroll'}
+	<ul class="-mx-4 flex snap-x [scrollbar-width:none] gap-2.5 overflow-x-auto px-4 pb-1">
+		{#each items as e (e.id)}
+			<li class="w-[11.5rem] shrink-0 snap-start rounded-2xl border border-line bg-surface p-4">
+				<p class="text-[13px] font-semibold text-fg tabular">{when(e)}</p>
+				<p class="mt-1.5 line-clamp-2 min-h-[2.6em] text-[14px] leading-snug font-medium">
+					{e.title}
+				</p>
+				<p class="mt-2 text-[12px] text-fg-3 tabular">{formatDayShort(e.date)} · {meta(e)}</p>
+			</li>
+		{/each}
+	</ul>
+{:else}
+	<ul class="divide-y divide-line">
+		{#each items as e (e.id)}
+			<li class="flex items-center gap-3 py-3">
+				<div class="w-11 shrink-0 text-center">
+					<p class="text-[12px] text-fg-3 tabular">{formatDayShort(e.date)}</p>
+				</div>
+				<div class="min-w-0 flex-1">
+					<p class="truncate text-[14px] font-medium">{e.title}</p>
+					<p class="text-[12px] text-fg-3">{meta(e)}</p>
+				</div>
+				<span class="shrink-0 text-[12.5px] font-semibold text-fg-2 tabular">{when(e)}</span>
+			</li>
+		{/each}
+	</ul>
+{/if}

@@ -1,0 +1,18 @@
+{
+	"name": "Suriefing — 수원대 공지 브리핑",
+	"short_name": "Suriefing",
+	"description": "흩어진 수원대학교 공지를 한곳에서, 한 줄 요약으로.",
+	"lang": "ko",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"orientation": "any",
+	"background_color": "#f6f7f9",
+	"theme_color": "#1a2b4c",
+	"icons": [
+		{ "src": "/round-logo/logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/round-logo/logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "/logo/logo-avatar-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+		{ "src": "/logo/logo-avatar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	]
+}
