@@ -1,0 +1,22 @@
+from datetime import date
+
+from pydantic import BaseModel
+
+from suriefing.api.schemas.cafeteria import CafeteriaDayOut
+from suriefing.api.schemas.schedule import EventOut
+
+
+class TopDeadlineOut(BaseModel):
+    post_id: int
+    title: str
+    d_day: int
+
+
+class HomeOut(BaseModel):
+    date: date
+    nickname: str | None             # 비로그인 시 null
+    new_count: int                   # 새 공지 N건
+    deadline_week_count: int         # 이번 주 마감 N건
+    top_deadline: TopDeadlineOut | None
+    upcoming_events: list[EventOut]  # '다가오는 일정'
+    today_meals: list[CafeteriaDayOut]  # '오늘 학식'

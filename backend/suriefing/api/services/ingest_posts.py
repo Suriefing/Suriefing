@@ -1,0 +1,44 @@
+"""크롤러가 보낸 공지를 DB에 반영한다(신규/기존 판별, 분석 결과 저장)."""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from suriefing.api.services.building_linker import link_buildings
+from suriefing.shared.logger import getLogger
+from suriefing.shared.models import Channel, Post
+from suriefing.shared.schemas.ingest import FilterNewIn, PostIn
+from suriefing.shared.time_utils import to_utc_naive, utcnow
+
+logger = getLogger(__name__)
+
+
+def find_new(db: Session, body: FilterNewIn) -> list:
+    """이미 DB에 있는 글을 제외한 키 목록 (크롤러가 불필요한 상세 조회/AI 분석을 건너뛰도록)."""
+    existing = set(db.execute(select(Channel.key, Post.external_id).join(Channel, Post.channel_id == Channel.id)
+                              .where(Post.external_id.in_([i.external_id for i in body.items]))).all())
+    return [i for i in body.items if (i.channel_key, i.external_id) not in existing]
+
+
+def upsert_post(db: Session, data: PostIn) -> tuple[Post, bool]:
+    """(게시글, 신규 여부). 원본 필드는 갱신하고, 분석 결과가 오면 덮어쓴다."""
+    channel = db.scalar(select(Channel).where(Channel.key == data.channel_key))
+    if channel is None:
+        raise ValueError(f'알 수 없는 채널: {data.channel_key}')
+    post = db.scalar(select(Post).where(Post.channel_id == channel.id, Post.external_id == data.external_id))
+    created = post is None
+    if created:
+        post = Post(channel_id=channel.id, external_id=data.external_id, posted_at=to_utc_naive(data.posted_at))
+        db.add(post)
+    post.channel = channel
+    post.title, post.url, post.author = data.title, data.url, data.author
+    post.content, post.has_attachment, post.is_pinned = data.content or post.content or '', data.has_attachment, data.is_pinned
+    if data.analysis:
+        a = data.analysis
+        post.category, post.importance, post.summary = a.category.value, a.importance.value, a.summary[:500] or None
+        post.deadline, post.target = a.deadline, a.target.model_dump()
+        post.analysis_model, post.analyzed_at = a.model, utcnow()
+    db.flush()
+    link_buildings(db, post)
+    db.commit()
+    if created:
+        logger.info('새 공지 저장: [%s] %s (중요도=%s, 마감=%s)', data.channel_key, data.title, post.importance, post.deadline)
+    return post, created

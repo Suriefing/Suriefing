@@ -1,0 +1,83 @@
+# API 명세
+
+서버 실행 후 **`/docs`(Swagger UI)**, **`/openapi.json`** 에서 요청/응답 스키마 전체를 볼 수 있다(프론트 타입 생성용). 이 문서는 엔드포인트 개요다.
+
+- 인증: `Authorization: Bearer <JWT>` (Kakao 로그인 후 발급). 🔓 = 토큰이 있으면 개인화, 없어도 동작.
+- 내부(크롤러): `X-API-Key: <INTERNAL_API_KEY>`. 일반 사용자/프론트는 사용하지 않는다.
+- 시각은 UTC(`Z`), 날짜는 `YYYY-MM-DD`(KST 기준). `d_day`는 오늘=0, 지난 날짜는 음수.
+- 오류: `{"detail": "메시지"}` + HTTP 상태코드(401 로그인 필요, 404, 422 검증 실패).
+
+| 분류 | 메서드 | 경로 | 인증 | 설명 |
+|---|---|---|---|---|
+| health | `GET` | `/health` | 공개 | health |
+| auth | `GET` | `/auth/kakao/login` | 공개 | 카카오 로그인 시작(브라우저 이동용) |
+| auth | `GET` | `/auth/kakao/callback` | 공개 | 카카오 콜백(카카오 콘솔 Redirect URI로 등록) |
+| auth | `POST` | `/auth/dev-login` | 공개 | 개발용 로그인(DEV_LOGIN_ENABLED=true 일 때만) |
+| home | `GET` | `/home` | 🔓 선택(로그인 시 개인화) | 홈 브리핑(새 공지·이번 주 마감·다가오는 일정·오늘 학식) |
+| posts | `GET` | `/posts` | 🔓 선택(로그인 시 개인화) | 공지 목록(홈) |
+| posts | `GET` | `/posts/{post_id}` | 🔓 선택(로그인 시 개인화) | 공지 상세(AI 요약 + 본문) |
+| channels | `GET` | `/channels` | 공개 | 공지 채널 목록(홈 필터 칩 순서) |
+| schedule | `GET` | `/schedule/month` | 🔓 선택(로그인 시 개인화) | 월간 달력(내가 담은 일정 + 학사일정) |
+| schedule | `GET` | `/schedule/upcoming` | 🔓 선택(로그인 시 개인화) | 다가오는 일정 |
+| my-events | `POST` | `/me/events` | 🔒 로그인 | 일정 담기(공지의 "+ 일정" 버튼 또는 직접 추가) |
+| my-events | `DELETE` | `/me/events/{event_id}` | 🔒 로그인 | 담은 일정 삭제 |
+| cafeteria | `GET` | `/cafeteria` | 공개 | 하루 식단(식당별) |
+| cafeteria | `GET` | `/cafeteria/week` | 공개 | 주간 식단(월~일, 학식 화면의 날짜 탭용) |
+| buildings | `GET` | `/buildings` | 🔓 선택(로그인 시 개인화) | 캠퍼스맵 건물 목록(공지 수·팔로우 여부 포함) |
+| buildings | `PUT` | `/buildings/{building_id}/follow` | 🔒 로그인 | 건물 팔로우(관련 공지 우선 알림) |
+| buildings | `DELETE` | `/buildings/{building_id}/follow` | 🔒 로그인 | 건물 팔로우 해제 |
+| users | `GET` | `/users/me` | 🔒 로그인 | 내 정보(프로필·설정·팔로우 건물) |
+| users | `PUT` | `/users/me/profile` | 🔒 로그인 | 내 정보 저장(마이 > 저장) |
+| users | `PATCH` | `/users/me/settings` | 🔒 로그인 | 앱 설정(알림/테마/언어) 부분 수정 |
+| users | `DELETE` | `/users/me` | 🔒 로그인 | 회원 탈퇴(모든 개인 데이터 삭제) |
+| push | `GET` | `/push/vapid-key` | 공개 | 프론트가 pushManager.subscribe에 쓸 공개키 |
+| push | `POST` | `/push/subscriptions` | 🔒 로그인 | 이 기기의 푸시 구독 등록(같은 endpoint면 갱신) |
+| push | `DELETE` | `/push/subscriptions` | 🔒 로그인 | 이 기기의 푸시 구독 해제 |
+| internal | `POST` | `/internal/posts/filter-new` | 🔑 내부 키 | 아직 DB에 없는 공지만 골라내기 |
+| internal | `POST` | `/internal/posts` | 🔑 내부 키 | 공지 저장(신규면 푸시 알림 예약) |
+| internal | `PUT` | `/internal/meals` | 🔑 내부 키 | 식단 입력(식당·날짜·식사·코너 기준 upsert) |
+| internal | `PUT` | `/internal/academic-events` | 🔑 내부 키 | 학사일정 입력((제목, 시작일) 기준 upsert) |
+| internal | `POST` | `/internal/crawl-runs` | 🔑 내부 키 | 크롤러 소스별 실행 결과 기록 |
+| internal | `POST` | `/internal/reminders/run` | 🔑 내부 키 | 담은 일정 D-n 푸시 알림 실행(매일 1회 호출) |
+
+## 주요 요청/응답 메모
+
+### GET /posts
+쿼리: `channel`(채널 key), `sort`(`importance`\|`latest`\|`deadline`), `q`, `building_id`, `page`(1~), `size`(1~100)
+```json
+{"items":[{"id":12,"channel":{"key":"dorm","name":"기숙사"},"title":"동계방학 기숙사 잔류 신청 안내",
+  "summary":"방학 중 거주 희망자는 기간 내 신청","category":"기숙사","importance":"required",
+  "posted_at":"2026-11-25T15:00:00Z","deadline":"2026-11-30","d_day":3,"url":"https://…","is_new":true,
+  "is_pinned":false,"has_attachment":false,"buildings":[{"id":14,"name":"기숙사"}],"matches_me":true,"saved":false}],
+ "total":120,"page":1,"size":20}
+```
+`importance`: `urgent`(긴급) `required`(필수) `recommended`(권장) `normal`(일반). 홈의 `중요` 배지는 urgent/required에 붙이는 것을 권장.
+
+### GET /home
+```json
+{"date":"2026-11-27","nickname":"수원이","new_count":2,"deadline_week_count":5,
+ "top_deadline":{"post_id":79,"title":"…","d_day":2},
+ "upcoming_events":[{"id":3,"kind":"academic","title":"학기말고사","start_date":"2026-12-08","end_date":"2026-12-14","d_day":11}],
+ "today_meals":[{"key":"student","name":"학생식당","location":"종합강의동","meals":[{"meal_type":"lunch","label":"중식","corner":"Little Kitchen","menu":["장칼국수","…"],"start_time":"11:00","end_time":"14:00","price":5500}]}]}
+```
+
+### POST /me/events
+`{"post_id": 12}` (제목·날짜 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 공지면 200과 기존 일정.
+
+### PUT /users/me/profile
+`{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false}`
+
+### 푸시 구독 (프론트)
+1. `GET /push/vapid-key` → `public_key`로 `registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey})`
+2. 결과 `subscription.toJSON()` 그대로 `POST /push/subscriptions`
+3. service worker `push` 이벤트에서 `event.data.json()` = `{title, body, url, tag}` 로 알림 표시, `notificationclick`에서 `url` 열기.
+
+### 내부(크롤러) 입력
+| 엔드포인트 | 본문 |
+|---|---|
+| `POST /internal/posts/filter-new` | `{"items":[{"channel_key","external_id"}]}` → 아직 없는 것만 `new` 로 반환 |
+| `POST /internal/posts` | `shared/schemas/ingest.py` 의 `PostIn` (분석 결과 `analysis` 포함). `(channel_key, external_id)` 기준 upsert, 신규면 푸시 예약 |
+| `PUT /internal/meals` | `MealsIn` |
+| `PUT /internal/academic-events` | `AcademicEventsIn` |
+| `POST /internal/crawl-runs` | `CrawlRunIn` |
+| `POST /internal/reminders/run` | (본문 없음) 일정 D-n 알림 실행 |
