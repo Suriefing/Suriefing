@@ -13,11 +13,13 @@ CHANNEL_NAMES = {'notice_main': '통합공지', 'notice_scholarship': '대출·�
                  'dorm': '기숙사 공지', 'library': '중앙도서관 공지', 'dsml': 'DS&ML센터 공지'}
 
 
-def run_post_source(source: PostSource, api: ApiClient, analyzer: Analyzer) -> tuple[int, int]:
-    """(수집한 목록 수, 신규 저장 수). 목록 수집이 실패하면 예외를 그대로 올린다."""
+def run_post_source(source: PostSource, api: ApiClient, analyzer: Analyzer, limit: int | None = None) -> tuple[int, int]:
+    """(수집한 목록 수, 신규 저장 수). 목록 수집이 실패하면 예외를 그대로 올린다. limit 이 있으면 신규 중 최신 limit 건만 처리(테스트용)."""
     raws = source.list_posts()
     new_keys = {k.external_id for k in api.filter_new([PostKey(channel_key=source.key, external_id=r.external_id) for r in raws])}
     todo = [r for r in raws if r.external_id in new_keys]
+    if limit is not None:
+        todo = todo[:limit]
     logger.info('[%s] 신규 %d건 / 목록 %d건', source.key, len(todo), len(raws))
 
     created = failed = 0

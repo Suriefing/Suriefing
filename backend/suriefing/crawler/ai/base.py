@@ -1,4 +1,4 @@
-"""AI 분석기 인터페이스. 로컬 LLM / Claude / Gemini / 규칙 기반이 모두 이 인터페이스를 구현한다."""
+"""AI 분석기 인터페이스. Claude 와 규칙 기반(heuristic)이 이 인터페이스를 구현한다."""
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import date

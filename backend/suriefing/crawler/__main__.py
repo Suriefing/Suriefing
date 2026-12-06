@@ -1,4 +1,4 @@
-"""크롤러 실행: uv run python -m suriefing.crawler [--only dorm,library] [--reminders]
+"""크롤러 실행: uv run python -m suriefing.crawler [--only dorm,library] [--limit 1] [--reminders]
 
 GitHub Actions self-hosted runner의 cron에서 이 명령을 실행한다. 한 소스가 실패해도 나머지는 계속 진행하며,
 실패가 하나라도 있으면 종료 코드 1로 끝나 Actions에서 실패로 표시된다.
@@ -23,6 +23,7 @@ logger = getLogger(__name__)
 def main() -> int:
     parser = argparse.ArgumentParser(description='Suriefing 크롤러')
     parser.add_argument('--only', help='실행할 소스 키(쉼표 구분). 기본: .env의 CRAWLER_SOURCES')
+    parser.add_argument('--limit', type=int, help='공지 소스당 신규 최신 N건만 처리(테스트용). 나머지는 다음 실행 때 처리된다')
     parser.add_argument('--reminders', action='store_true', help='크롤링 후 일정 D-n 푸시 알림도 실행')
     args = parser.parse_args()
 
@@ -40,7 +41,7 @@ def main() -> int:
         try:
             source = REGISTRY[key](fetcher)
             if isinstance(source, PostSource):
-                fetched, created = run_post_source(source, api, analyzer)
+                fetched, created = run_post_source(source, api, analyzer, args.limit)
             elif isinstance(source, DataSource):
                 fetched = created = source.run(api)
             logger.info('[%s] 완료: 수집 %d, 저장/갱신 %d', key, fetched, created)

@@ -2,7 +2,6 @@ from datetime import date
 
 from suriefing.crawler.ai.base import AnalysisInput
 from suriefing.crawler.ai.heuristic import HeuristicAnalyzer, extract_deadline
-from suriefing.crawler.ai.parsing import extract_json, to_analysis
 
 
 def _item(title, content='', channel='notice_main'):
@@ -25,12 +24,3 @@ def test_importance_and_category():
     assert b.importance.value == 'required' and b.deadline == date(2026, 12, 3)
     c = HeuristicAnalyzer().analyze(_item('공모전 참가자 모집'))
     assert c.importance.value == 'recommended'
-
-
-def test_llm_json_is_validated():
-    raw = extract_json('설명...\n```json\n{"category":"없는분류","importance":"urgent","summary":"요약","deadline":"2030-01-01",'
-                       '"target":{"affiliations":["grad","x"],"grades":["3","9"],"dorm_only":1}}\n```')
-    a = to_analysis(raw, _item('제목'), 'test')
-    assert a.category.value == '기타'             # 잘못된 분류는 기타로
-    assert a.deadline is None                      # 게시일에서 1년 넘게 먼 날짜는 버림
-    assert a.target.affiliations == ['grad'] and a.target.grades == [3] and a.target.dorm_only

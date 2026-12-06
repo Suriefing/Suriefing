@@ -12,7 +12,7 @@ def _split(value: str) -> list[str]:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ROOT_DIR / '.env', env_file_encoding='utf-8', extra='ignore')
+    model_config = SettingsConfigDict(env_file=ROOT_DIR / '.env', env_file_encoding='utf-8', extra='ignore', env_ignore_empty=True)
 
     # ── 공통 ──────────────────────────────
     app_name: str = 'Suriefing API'
@@ -61,16 +61,12 @@ class Settings(BaseSettings):
     library_base_url: str = 'https://lib.suwon.ac.kr'
 
     # ── AI 분석 ───────────────────────────
-    ai_provider: str = 'heuristic'             # local | claude | gemini | heuristic(LLM 없이 규칙 기반)
+    ai_provider: str = 'claude'                # claude | heuristic(LLM 없이 규칙 기반). claude는 키가 없거나 실패하면 heuristic으로 대체
     ai_timeout: float = 120.0
     ai_max_content_chars: int = 6000
-    local_llm_base_url: str = 'http://localhost:11434/v1'  # OpenAI 호환(Ollama, llama.cpp, vLLM ...)
-    local_llm_model: str = 'qwen2.5:7b'
-    local_llm_api_key: str = ''
+    ai_prompt_cache: bool = False              # 시스템 프롬프트 캐시 사용 여부. 프롬프트가 최소 캐시 길이(512토큰)보다 짧으면 켜도 적용되지 않는다
     anthropic_api_key: str = ''
     anthropic_model: str = 'claude-haiku-5-5'
-    gemini_api_key: str = ''
-    gemini_model: str = 'gemini-2.5-flash'
 
     @cached_property
     def cors_origin_list(self) -> list[str]:

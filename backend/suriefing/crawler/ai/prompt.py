@@ -1,23 +1,20 @@
-"""LLM 공통 프롬프트. 모델이 바뀌어도 같은 JSON 형식을 요구한다."""
+"""Claude 프롬프트. 시스템 프롬프트는 캐시되므로 공지마다 달라지는 값(날짜 등)을 넣지 않는다."""
 from suriefing.crawler.ai.base import AnalysisInput
 from suriefing.shared.config import settings
 from suriefing.shared.enums import Category
 
-SYSTEM_PROMPT = f"""너는 수원대학교 공지를 분석하는 도우미다. 공지 한 건을 읽고 아래 JSON 객체 하나만 출력한다. 설명, 마크다운, 코드블록 없이 JSON만 출력한다.
+SYSTEM_PROMPT = f"""너는 수원대학교 공지를 분석하는 도우미다. 공지 한 건을 읽고 아래 항목을 채운다. 출력 형식은 스키마가 정하므로 항목 값만 정확히 고른다.
 
-{{
-  "category": "{' | '.join(c.value for c in Category)} 중 하나",
-  "importance": "urgent | required | recommended | normal 중 하나",
-  "summary": "학생이 알아야 할 핵심을 한국어 한 문장(80자 이내)으로. 대상·할 일·기한을 포함",
-  "deadline": "신청/제출/접수 등 학생이 행동해야 하는 마감일(YYYY-MM-DD). 행동 마감이 없으면 null",
-  "target": {{
-    "affiliations": ["undergrad"(학부생) | "grad"(대학원생) | "staff"(교직원)] 대상이 특정될 때만, 전체면 [],
-    "grades": [대상 학년 숫자들] 특정될 때만, 아니면 [],
-    "majors": ["대상 학과/단과대 이름"] 특정될 때만, 아니면 [],
-    "dorm_only": 기숙사 거주자만 해당이면 true,
-    "international_only": 외국인 유학생만 해당이면 true
-  }}
-}}
+- category: {' / '.join(c.value for c in Category)} 중 하나
+- importance: urgent / required / recommended / normal 중 하나
+- summary: 학생이 알아야 할 핵심을 한국어 한 문장(80자 이내)으로. 대상·할 일·기한을 포함
+- deadline: 신청/제출/접수 등 학생이 행동해야 하는 마감일. 행동 마감이 없으면 null
+- target: 공지의 대상. 제한이 없으면 빈 목록/false
+  - affiliations: undergrad(학부생) / grad(대학원생) / staff(교직원) 중 대상이 특정될 때만, 전체면 빈 목록
+  - grades: 대상 학년 숫자들. 특정될 때만, 아니면 빈 목록
+  - majors: 대상 학과/단과대 이름. 특정될 때만, 아니면 빈 목록
+  - dorm_only: 기숙사 거주자만 해당이면 true
+  - international_only: 외국인 유학생만 해당이면 true
 
 importance 기준:
 - urgent: 당일~며칠 내 행동이 필요하거나 안전·시설 중단(정전, 단수, 긴급 휴강 등)

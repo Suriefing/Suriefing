@@ -29,18 +29,23 @@ CAFETERIAS = {
 
 class CafeteriaMenu(DataSource):
     key = 'cafeteria'
+    tables_found = 0   # 마지막 parse()에서 인식한 식단표 수 (0이면 사이트 구조가 바뀐 것)
 
     def run(self, api: ApiClient) -> int:
         html = self.fetcher.get_text(f'{settings.suwon_base_url.rstrip("/")}/index.html?menuno={MENUNO}')
         meals = self.parse(html)
         if not meals:
-            raise ValueError('식단을 한 건도 파싱하지 못함 (사이트 구조 변경 가능성)')
+            if self.tables_found:   # 식단표는 있는데 칸이 비어 있음 = 다음 주 식단이 아직 안 올라온 것 (실패 아님)
+                logger.info('[cafeteria] 식단표 %d개가 비어 있음: 아직 게시 전으로 보고 건너뜀', self.tables_found)
+                return 0
+            raise ValueError('식단표를 찾지 못함 (사이트 구조 변경 가능성)')
         api.put_meals(MealsIn(meals=meals))
         return len(meals)
 
     def parse(self, html: str) -> list[MealIn]:
         soup = BeautifulSoup(html, 'html.parser')
         meals: list[MealIn] = []
+        self.tables_found = 0
         for table in soup.select('table'):
             label = (table.get('summary') or (table.caption.get_text() if table.caption else '')).strip()
             cafe = next((c for k, c in CAFETERIAS.items() if k in label), None)
@@ -49,6 +54,7 @@ class CafeteriaMenu(DataSource):
                 continue
             m = _RANGE_RE.search(rng)
             monday = date(int(m[1]), int(m[2]), int(m[3]))
+            self.tables_found += 1
             meals += self._parse_table(table, cafe, monday)
         logger.info('[cafeteria] 식단 %d건 파싱', len(meals))
         return meals
