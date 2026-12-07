@@ -38,6 +38,12 @@ class Session {
 		this.expire();
 	}
 
+	/** 회원 탈퇴 — 서버의 모든 개인 데이터가 삭제되고 비로그인 상태로 돌아간다 */
+	async deleteAccount() {
+		await api.deleteAccount();
+		this.expire();
+	}
+
 	/** 토큰이 만료됐거나 로그아웃했을 때 */
 	expire() {
 		this.user = null;

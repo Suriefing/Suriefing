@@ -77,6 +77,11 @@ export const realApi: Api = {
 		);
 	},
 
+	async deleteAccount() {
+		await request<void>('/users/me', { method: 'DELETE' });
+		clearToken();
+	},
+
 	async getHome() {
 		return toHome(await request<RawHome>('/home'));
 	},

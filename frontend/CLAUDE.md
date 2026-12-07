@@ -217,7 +217,7 @@ static/manifest.webmanifest
 - 내용은 [src/lib/legal/](src/lib/legal/) 의 `terms.ts`·`privacy.ts`(구조화된 문서), 운영자 이름·문의 이메일·**시행일**은 `info.ts`. 화면은 [LegalPage.svelte](src/lib/components/LegalPage.svelte)
 - 법적 문서라 번역하지 않고 한국어로만 보여준다 (영어 UI 에서는 안내 문구만 영어)
 - **유지 규칙**: 수집하는 정보(백엔드 `models.py`, 로컬 저장소 키), 외부 서비스(호스팅·지도·푸시·AI·로그인)가 바뀌면 `privacy.ts` 도 같이 고치고 `info.ts` 의 `EFFECTIVE`(시행일)를 갱신한다. 약관·방침 변경은 시행 7일 전(불리한 변경은 30일 전) 서비스 안에 알려야 한다고 문서에 적어 두었다
-- 현재 처리방침에는 '회원 탈퇴는 이메일 요청'이라고 적혀 있다 (백엔드 `DELETE /users/me` 는 있으나 프론트에 탈퇴 화면은 아직 없음). 탈퇴 화면을 만들면 `privacy.ts`·`terms.ts` 의 해당 문장도 고친다
+- 회원 탈퇴: 마이 > 회원 탈퇴 ([WithdrawDialog.svelte](src/lib/components/WithdrawDialog.svelte)) → `DELETE /users/me` (서버가 프로필·설정·일정·팔로우·읽음·알림 구독·알림 이력을 연쇄 삭제) + 이 기기의 푸시 구독 해제 + 토큰 삭제. 처리방침·약관에도 '탈퇴 즉시 삭제'로 적혀 있으니, 삭제 범위가 바뀌면(백엔드 테이블 추가 등) 같이 고친다
 
 ### 배포 (Vercel, 정적 SPA)
 
@@ -249,4 +249,3 @@ static/manifest.webmanifest
 - [ ] 푸시 알림 실제 수신 확인 — 구독·서버 등록까지는 확인함 (알림 표시는 크롤러가 새 공지를 저장할 때 발송되는 것을 운영 환경에서 확인)
 - [ ] 첫 로그인 온보딩 — 현재는 이용 가이드 마지막 버튼 → 마이 '내 정보' 폼
 - [ ] 직접 일정 추가(제목·날짜 입력) — 백엔드 `POST /me/events` 는 지원, 프론트 화면 없음
-- [ ] 회원 탈퇴(`DELETE /users/me`) — 백엔드는 지원, 프론트 화면 없음

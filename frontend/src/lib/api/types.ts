@@ -33,6 +33,8 @@ export interface Api {
 	logout(): Promise<void>;
 	updateProfile(profile: UserProfile): Promise<User>;
 	updateSettings(settings: Partial<UserSettings>): Promise<User>;
+	/** 회원 탈퇴 — 서버가 계정과 모든 개인 데이터(프로필·설정·일정·팔로우·읽음·알림 구독)를 삭제한다 */
+	deleteAccount(): Promise<void>;
 
 	getHome(): Promise<HomeData>;
 	getChannels(): Promise<Channel[]>;

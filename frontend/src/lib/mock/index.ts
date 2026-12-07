@@ -169,6 +169,11 @@ export const mockApi: Api = {
 		return delay(setUser({ ...user, settings: { ...user.settings, ...settings } }), 80);
 	},
 
+	async deleteAccount() {
+		[USER_KEY, EVENTS_KEY, READ_KEY, FOLLOW_KEY].forEach(remove);
+		await delay(undefined, 100);
+	},
+
 	async getHome() {
 		const notices = buildNotices().map((f) => toNotice(f));
 		const soon = notices

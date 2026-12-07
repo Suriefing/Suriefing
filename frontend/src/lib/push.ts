@@ -61,6 +61,16 @@ export async function enablePush(): Promise<void> {
 	await session.updateSettings({ notifyEnabled: true });
 }
 
+/** 이 기기(브라우저)의 푸시 구독만 지운다. 서버 쪽 구독은 회원 탈퇴로 함께 삭제된다 */
+export async function forgetDevicePush(): Promise<void> {
+	if (!pushSupported()) return;
+	try {
+		await (await (await registration()).pushManager.getSubscription())?.unsubscribe();
+	} catch {
+		/* 구독이 없거나 서비스 워커가 없으면 지울 것이 없다 */
+	}
+}
+
 /** 이 기기의 구독을 서버와 브라우저에서 지우고 설정(notify_enabled) 끄기 */
 export async function disablePush(): Promise<void> {
 	if (pushSupported()) {

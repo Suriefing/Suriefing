@@ -14,17 +14,22 @@
 		weekday
 	} from '#lib/utils/date.ts';
 
-	const today = toISODate(startOfDay());
-	let selected = $state(today);
-	let weekOffset = $state(0);
+	// 식당은 주말에 운영하지 않으므로 월~금만 보여준다. 주말에 열면 다음 주 월요일부터 보여준다
+	const todayDate = startOfDay();
+	const today = toISODate(todayDate);
+	const isWeekend = todayDate.getDay() === 0 || todayDate.getDay() === 6;
+	let weekOffset = $state(isWeekend ? 1 : 0);
+	let selected = $state(
+		isWeekend ? toISODate(addDays(todayDate, (8 - todayDate.getDay()) % 7)) : today
+	);
 	let days = $state<MealDay[] | null>(null);
 	let failed = $state(false);
 
-	/** 이번 주 월~일 */
+	/** 이번 주 월~금 */
 	const week = $derived.by(() => {
 		const base = addDays(startOfDay(), weekOffset * 7);
 		const monday = addDays(base, -((base.getDay() + 6) % 7));
-		return Array.from({ length: 7 }, (_, i) => toISODate(addDays(monday, i)));
+		return Array.from({ length: 5 }, (_, i) => toISODate(addDays(monday, i)));
 	});
 
 	const weekLabel = $derived.by(() => {
@@ -36,7 +41,7 @@
 		});
 	});
 
-	// 주(월~일)가 바뀔 때만 그 주 식단을 받는다. 날짜 탭은 받아 둔 주에서 고른다
+	// 주(월~금)가 바뀔 때만 그 주 식단을 받는다. 날짜 탭은 받아 둔 주에서 고른다
 	$effect(() => {
 		const weekStart = week[0];
 		let stale = false;
@@ -55,7 +60,7 @@
 
 	function shiftWeek(n: number) {
 		weekOffset += n;
-		selected = weekOffset === 0 ? today : week[0];
+		selected = weekOffset === 0 && !isWeekend ? today : week[0];
 	}
 
 	const won = (n: number) => t('meal.price', { n: n.toLocaleString('ko-KR') });
@@ -93,7 +98,7 @@
 		</div>
 
 		<div
-			class="mt-3 grid grid-cols-7 gap-1 rounded-2xl border border-line bg-surface p-1.5 xl:max-w-xl"
+			class="mt-3 grid grid-cols-5 gap-1 rounded-2xl border border-line bg-surface p-1.5 xl:max-w-lg"
 		>
 			{#each week as date (date)}
 				{@const d = parseISODate(date)}
@@ -105,12 +110,7 @@
 					class="flex flex-col items-center gap-0.5 rounded-xl py-2 transition-colors
 						{active ? 'bg-brand text-on-brand' : 'hover:bg-subtle'}"
 				>
-					<span
-						class="text-[11.5px] {active
-							? 'text-on-brand/70'
-							: d.getDay() === 0 || d.getDay() === 6
-								? 'text-fg-3'
-								: 'text-fg-2'}">{weekday(d)}</span
+					<span class="text-[11.5px] {active ? 'text-on-brand/70' : 'text-fg-2'}">{weekday(d)}</span
 					>
 					<span class="text-[15px] font-semibold tabular">{d.getDate()}</span>
 					<span

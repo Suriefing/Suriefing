@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { buildingName } from '#lib/campus.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -7,11 +8,12 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import Switch from '#lib/components/Switch.svelte';
+	import WithdrawDialog from '#lib/components/WithdrawDialog.svelte';
 	import { api } from '#lib/api/index.ts';
 	import { LANGUAGES, i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 	import { CONTACT_EMAIL } from '#lib/legal/info.ts';
-	import { disablePush, enablePush, hasPushSubscription } from '#lib/push.ts';
+	import { disablePush, enablePush, forgetDevicePush, hasPushSubscription } from '#lib/push.ts';
 	import { guide } from '#lib/stores/guide.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
@@ -138,6 +140,26 @@
 			toast.show(t('my.notifyFailed'));
 		} finally {
 			notifyPermission = readPermission();
+		}
+	}
+
+	let withdrawOpen = $state(false);
+	let withdrawing = $state(false);
+
+	/** 회원 탈퇴: 이 기기의 푸시 구독을 먼저 지우고, 서버의 계정·개인 데이터를 삭제한 뒤 홈으로 */
+	async function withdraw() {
+		withdrawing = true;
+		try {
+			await forgetDevicePush();
+			await session.deleteAccount();
+			filledFor = null;
+			withdrawOpen = false;
+			toast.show(t('my.withdrawn'));
+			await goto(resolve('/'), { replace: true });
+		} catch {
+			toast.show(t('my.withdrawFailed'));
+		} finally {
+			withdrawing = false;
 		}
 	}
 
@@ -396,6 +418,13 @@
 					<Icon name="logout" size={18} />
 					{t('my.logout')}
 				</button>
+				<button
+					type="button"
+					onclick={() => (withdrawOpen = true)}
+					class="mx-auto block px-3 py-1 text-[13px] text-fg-3 underline underline-offset-2 hover:text-fg-2"
+				>
+					{t('my.withdraw')}
+				</button>
 			{/if}
 
 			<!-- 서비스 정보: 약관·처리방침·문의 (로그인하지 않아도 보인다) -->
@@ -437,3 +466,10 @@
 		</div>
 	</div>
 </div>
+
+<WithdrawDialog
+	open={withdrawOpen}
+	busy={withdrawing}
+	onconfirm={withdraw}
+	onclose={() => (withdrawOpen = false)}
+/>
