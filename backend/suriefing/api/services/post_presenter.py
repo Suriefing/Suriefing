@@ -1,4 +1,5 @@
 """Post(DB) → PostOut/PostDetailOut 변환."""
+from dataclasses import dataclass, field
 from datetime import timezone
 
 from suriefing.api.schemas.post import BuildingRef, ChannelOut, PostDetailOut, PostOut
@@ -9,7 +10,14 @@ from suriefing.shared.schemas.ingest import Target
 from suriefing.shared.time_utils import d_day, is_recent, today_kst
 
 
-def _base(post: Post, profile: UserProfile | None, saved_ids: set[int] | None) -> dict:
+@dataclass
+class UserPostState:
+    """로그인 사용자의 공지별 상태: 담은 일정(공지 id → 일정 id)과 읽은 공지 id."""
+    saved: dict[int, int] = field(default_factory=dict)
+    read: set[int] = field(default_factory=set)
+
+
+def _base(post: Post, profile: UserProfile | None, state: UserPostState | None) -> dict:
     today = today_kst()
     return dict(
         id=post.id,
@@ -27,13 +35,15 @@ def _base(post: Post, profile: UserProfile | None, saved_ids: set[int] | None) -
         has_attachment=post.has_attachment,
         buildings=[BuildingRef(id=b.id, name=b.name) for b in post.buildings],
         matches_me=target_matches(profile, post.target) if profile else None,
-        saved=(post.id in saved_ids) if saved_ids is not None else None,
+        saved=(post.id in state.saved) if state else None,
+        saved_event_id=state.saved.get(post.id) if state else None,
+        is_read=(post.id in state.read) if state else None,
     )
 
 
-def to_post_out(post: Post, profile: UserProfile | None = None, saved_ids: set[int] | None = None) -> PostOut:
-    return PostOut(**_base(post, profile, saved_ids))
+def to_post_out(post: Post, profile: UserProfile | None = None, state: UserPostState | None = None) -> PostOut:
+    return PostOut(**_base(post, profile, state))
 
 
-def to_post_detail(post: Post, profile: UserProfile | None = None, saved_ids: set[int] | None = None) -> PostDetailOut:
-    return PostDetailOut(**_base(post, profile, saved_ids), content=post.content, author=post.author, target=Target(**(post.target or {})))
+def to_post_detail(post: Post, profile: UserProfile | None = None, state: UserPostState | None = None) -> PostDetailOut:
+    return PostDetailOut(**_base(post, profile, state), content=post.content, author=post.author, target=Target(**(post.target or {})))

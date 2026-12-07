@@ -16,6 +16,7 @@
 | home | `GET` | `/home` | 🔓 선택(로그인 시 개인화) | 홈 브리핑(새 공지·이번 주 마감·다가오는 일정·오늘 학식) |
 | posts | `GET` | `/posts` | 🔓 선택(로그인 시 개인화) | 공지 목록(홈) |
 | posts | `GET` | `/posts/{post_id}` | 🔓 선택(로그인 시 개인화) | 공지 상세(AI 요약 + 본문) |
+| posts | `PUT` | `/posts/{post_id}/read` | 🔒 로그인 | 공지 읽음 처리(상세를 열 때 호출, 여러 번 불러도 안전) |
 | channels | `GET` | `/channels` | 공개 | 공지 채널 목록(홈 필터 칩 순서) |
 | schedule | `GET` | `/schedule/month` | 🔓 선택(로그인 시 개인화) | 월간 달력(내가 담은 일정 + 학사일정) |
 | schedule | `GET` | `/schedule/upcoming` | 🔓 선택(로그인 시 개인화) | 다가오는 일정 |
@@ -48,9 +49,11 @@
 {"items":[{"id":12,"channel":{"key":"dorm","name":"기숙사"},"title":"동계방학 기숙사 잔류 신청 안내",
   "summary":"방학 중 거주 희망자는 기간 내 신청","category":"기숙사","importance":"required",
   "posted_at":"2026-11-25T15:00:00Z","deadline":"2026-11-30","d_day":3,"url":"https://…","is_new":true,
-  "is_pinned":false,"has_attachment":false,"buildings":[{"id":14,"name":"기숙사"}],"matches_me":true,"saved":false}],
+  "is_pinned":false,"has_attachment":false,"buildings":[{"id":14,"name":"기숙사"}],"matches_me":true,"saved":false,"saved_event_id":null,"is_read":false}],
  "total":120,"page":1,"size":20}
 ```
+로그인하지 않으면 `matches_me`·`saved`·`saved_event_id`·`is_read` 는 null. `saved_event_id` 는 일정에 담았을 때 그 일정 id(`DELETE /me/events/{id}` 에 사용), `is_read` 는 상세를 열어 `PUT /posts/{id}/read` 로 기록한 공지.
+
 `importance`: `urgent`(긴급) `required`(필수) `recommended`(권장) `normal`(일반). 홈의 `중요` 배지는 urgent/required에 붙이는 것을 권장.
 
 ### GET /home

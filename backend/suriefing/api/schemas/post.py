@@ -32,6 +32,8 @@ class PostOut(BaseModel):
     buildings: list[BuildingRef]
     matches_me: bool | None = None   # 로그인 시: 내 프로필에 해당하는 공지인지
     saved: bool | None = None        # 로그인 시: 내 일정에 담았는지
+    saved_event_id: int | None = None  # 담았다면 그 일정 id (취소할 때 DELETE /me/events/{id} 에 쓴다)
+    is_read: bool | None = None      # 로그인 시: 상세를 열어 본 공지인지 (PUT /posts/{id}/read 로 기록)
 
 
 class PostDetailOut(PostOut):

@@ -145,3 +145,37 @@ def test_dev_login_disabled_by_default(client, monkeypatch):
     from suriefing.shared.config import settings
     monkeypatch.setattr(settings, 'dev_login_enabled', False)
     assert client.post('/auth/dev-login').status_code == 404
+
+
+def test_read_state(client, internal, auth):
+    """읽음: 로그인 사용자만 기록·조회, 여러 번 불러도 안전, 사용자별로 따로."""
+    a = client.post('/internal/posts', json=_post(1), headers=internal).json()['id']
+    b = client.post('/internal/posts', json=_post(2), headers=internal).json()['id']
+    # 비로그인: is_read 는 null, 읽음 처리는 401
+    assert client.get('/posts').json()['items'][0]['is_read'] is None
+    assert client.put(f'/posts/{a}/read').status_code == 401
+    assert client.get('/posts', headers=auth).json()['items'][0]['is_read'] is False
+    # 읽음 처리 (멱등) → 목록·상세에 반영
+    assert client.put(f'/posts/{a}/read', headers=auth).status_code == 204
+    assert client.put(f'/posts/{a}/read', headers=auth).status_code == 204
+    by_id = {p['id']: p for p in client.get('/posts', headers=auth).json()['items']}
+    assert by_id[a]['is_read'] is True and by_id[b]['is_read'] is False
+    assert client.get(f'/posts/{a}', headers=auth).json()['is_read'] is True
+    assert client.put('/posts/9999/read', headers=auth).status_code == 404
+    # 다른 사용자에게는 영향 없음
+    other = client.post('/auth/dev-login', params={'nickname': '다른사람'}).json()['access_token']
+    other_auth = {'Authorization': f'Bearer {other}'}
+    assert all(p['is_read'] is False for p in client.get('/posts', headers=other_auth).json()['items'])
+
+
+def test_saved_event_id(client, internal, auth):
+    """담은 공지는 일정 id 를 같이 줘서, 취소할 때 일정 id 를 따로 찾지 않아도 된다."""
+    pid = client.post('/internal/posts', json=_post(1), headers=internal).json()['id']
+    assert client.get('/posts', headers=auth).json()['items'][0]['saved_event_id'] is None
+    ev = client.post('/me/events', json={'post_id': pid}, headers=auth).json()['id']
+    item = client.get('/posts', headers=auth).json()['items'][0]
+    assert item['saved'] is True and item['saved_event_id'] == ev
+    assert client.get(f'/posts/{pid}', headers=auth).json()['saved_event_id'] == ev
+    assert client.get('/posts').json()['items'][0]['saved_event_id'] is None   # 비로그인
+    client.delete(f'/me/events/{ev}', headers=auth)
+    assert client.get('/posts', headers=auth).json()['items'][0]['saved_event_id'] is None

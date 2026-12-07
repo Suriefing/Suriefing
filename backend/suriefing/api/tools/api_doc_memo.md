@@ -6,9 +6,11 @@
 {"items":[{"id":12,"channel":{"key":"dorm","name":"기숙사"},"title":"동계방학 기숙사 잔류 신청 안내",
   "summary":"방학 중 거주 희망자는 기간 내 신청","category":"기숙사","importance":"required",
   "posted_at":"2026-11-25T15:00:00Z","deadline":"2026-11-30","d_day":3,"url":"https://…","is_new":true,
-  "is_pinned":false,"has_attachment":false,"buildings":[{"id":14,"name":"기숙사"}],"matches_me":true,"saved":false}],
+  "is_pinned":false,"has_attachment":false,"buildings":[{"id":14,"name":"기숙사"}],"matches_me":true,"saved":false,"saved_event_id":null,"is_read":false}],
  "total":120,"page":1,"size":20}
 ```
+로그인하지 않으면 `matches_me`·`saved`·`saved_event_id`·`is_read` 는 null. `saved_event_id` 는 일정에 담았을 때 그 일정 id(`DELETE /me/events/{id}` 에 사용), `is_read` 는 상세를 열어 `PUT /posts/{id}/read` 로 기록한 공지.
+
 `importance`: `urgent`(긴급) `required`(필수) `recommended`(권장) `normal`(일반). 홈의 `중요` 배지는 urgent/required에 붙이는 것을 권장.
 
 ### GET /home
