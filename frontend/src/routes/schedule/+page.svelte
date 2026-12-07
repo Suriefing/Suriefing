@@ -8,6 +8,7 @@
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import type { ScheduleEvent } from '#lib/types.ts';
+	import { chunk, layoutWeek } from '#lib/utils/calendar.ts';
 	import {
 		addDays,
 		formatDayLong,
@@ -40,6 +41,21 @@
 			};
 		});
 	});
+
+	/** 한 칸에 겹쳐 보여줄 최대 줄 수. 넘치는 일정은 '+n' 으로 줄이고 아래 목록에서 본다 */
+	const MAX_LANES = 3;
+
+	/** 주마다 일정 막대 배치 — 기간 일정은 한 막대로 이어 그린다 */
+	const weeks = $derived(
+		chunk(days, 7).map((week) => ({
+			days: week,
+			layout: layoutWeek(
+				week.map((d) => d.iso),
+				schedule.monthEvents,
+				MAX_LANES
+			)
+		}))
+	);
 
 	// 보이는 달과 앞뒤 달 일정을 받아 둔다 (로그인 상태가 바뀌면 스토어가 비워지므로 다시 받는다)
 	$effect(() => {
@@ -118,47 +134,58 @@
 			<div class="mt-4 grid grid-cols-7 text-center text-[12px] font-medium text-fg-3">
 				{#each weekdays() as w (w)}<div class="pb-2">{w}</div>{/each}
 			</div>
-			<div class="grid grid-cols-7 gap-y-1">
-				{#each days as d (d.iso)}
-					{@const evs = eventsOn(d.iso)}
-					{@const isSel = d.iso === selected}
-					<button
-						type="button"
-						onclick={() => (selected = d.iso)}
-						aria-pressed={isSel}
-						aria-label={t('schedule.dayLabel', { date: formatDayLong(d.iso), n: evs.length })}
-						class="flex min-h-14 flex-col items-center rounded-xl px-0.5 pt-1.5 pb-1 transition-colors md:min-h-20 xl:min-h-24 xl:items-stretch xl:px-1.5
-							{isSel ? 'bg-brand-soft' : 'hover:bg-subtle'}
-							{d.inMonth ? '' : 'opacity-35'}"
-					>
-						<span
-							class="flex size-7 items-center justify-center self-center rounded-full text-[14px] tabular xl:self-start
-								{d.iso === today ? 'bg-brand font-semibold text-on-brand' : d.dow === 0 ? 'text-fg-3' : ''}"
-						>
-							{d.date}
-						</span>
-						<!-- 모바일·태블릿: 점 / PC: 제목 -->
-						<span class="mt-1 flex gap-0.5 xl:hidden">
-							{#each evs.slice(0, 3) as e (e.id)}
+			<div class="space-y-1">
+				{#each weeks as w (w.days[0].iso)}
+					<!-- 한 주: 날짜 칸(버튼) 위에 일정 막대 레이어를 겹쳐 그린다. 막대는 클릭을 아래 날짜 칸으로 넘긴다 -->
+					<div class="week relative grid grid-cols-7" style="--lanes: {w.layout.lanes}">
+						{#each w.days as d, i (d.iso)}
+							{@const isSel = d.iso === selected}
+							<button
+								type="button"
+								onclick={() => (selected = d.iso)}
+								aria-pressed={isSel}
+								aria-label={t('schedule.dayLabel', {
+									date: formatDayLong(d.iso),
+									n: eventsOn(d.iso).length
+								})}
+								class="flex flex-col items-center rounded-xl px-0.5 pt-1.5 pb-1 transition-colors
+									{isSel ? 'bg-brand-soft' : 'hover:bg-subtle'}
+									{d.inMonth ? '' : 'opacity-35'}"
+							>
 								<span
-									class="size-1.5 rounded-full {e.kind === 'academic'
-										? 'bg-line-strong'
-										: 'bg-accent'}"
-								></span>
-							{/each}
-						</span>
-						<span class="mt-1 hidden w-full space-y-0.5 xl:block">
-							{#each evs.slice(0, 2) as e (e.id)}
-								<span
-									class="block truncate rounded px-1 py-px text-left text-[11.5px]
-										{e.kind === 'academic' ? 'bg-subtle text-fg-2' : 'bg-accent-soft text-accent-ink'}">{e.title}</span
+									class="flex size-7 items-center justify-center rounded-full text-[14px] tabular
+										{d.iso === today ? 'bg-brand font-semibold text-on-brand' : d.dow === 0 ? 'text-fg-3' : ''}"
 								>
+									{d.date}
+								</span>
+								{#if w.layout.hidden[i] > 0}
+									<span class="mt-auto text-[10.5px] text-fg-3 tabular">+{w.layout.hidden[i]}</span>
+								{/if}
+							</button>
+						{/each}
+
+						<div
+							class="pointer-events-none absolute inset-x-0 top-9 grid auto-rows-[4px] grid-cols-7 gap-y-[3px] md:auto-rows-[18px] md:gap-y-[2px]"
+							aria-hidden="true"
+						>
+							{#each w.layout.bars as b (b.event.id + ':' + b.col)}
+								<div
+									style="grid-column: {b.col + 1} / span {b.span}; grid-row: {b.lane + 1}"
+									class="min-w-0 overflow-hidden
+										{b.event.kind === 'academic'
+										? 'bg-line-strong md:bg-subtle md:text-fg-2'
+										: 'bg-accent md:bg-accent-soft md:text-accent-ink'}
+										{b.startsHere ? 'ml-0.5 rounded-l-full md:rounded-l-md' : ''}
+										{b.endsHere ? 'mr-0.5 rounded-r-full md:rounded-r-md' : ''}"
+								>
+									<!-- 모바일은 가는 선, 태블릿·PC는 제목이 있는 막대 -->
+									<span class="hidden truncate px-1.5 text-[11px] leading-[18px] md:block"
+										>{b.event.title}</span
+									>
+								</div>
 							{/each}
-							{#if evs.length > 2}
-								<span class="block px-1 text-left text-[11px] text-fg-3">+{evs.length - 2}</span>
-							{/if}
-						</span>
-					</button>
+						</div>
+					</div>
 				{/each}
 			</div>
 
@@ -245,3 +272,15 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	/* 한 주의 높이: 날짜 숫자 영역 + 막대 줄 수만큼 (막대 높이: 모바일 4px+3px, md 이상 18px+2px) */
+	.week {
+		min-height: calc(2.25rem + var(--lanes) * 7px + 0.9rem);
+	}
+	@media (min-width: 768px) {
+		.week {
+			min-height: max(4.5rem, calc(2.25rem + var(--lanes) * 20px + 1.1rem));
+		}
+	}
+</style>

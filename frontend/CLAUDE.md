@@ -154,6 +154,7 @@ src/
     campus.ts             캠퍼스 건물·시설 32곳 (OSM 기반 실제 좌표, 한/영 이름) — 프론트 정적 데이터
     floors.ts             건물 층별 안내 데이터 로더 (static/data/suwon_campusmap)
     i18n/                 ko.ts(기준)·en.ts 사전 + t() 함수
+    utils/calendar.ts     달력 한 주의 일정 막대 배치 (기간 일정을 한 막대로 이어 그리고, 겹치면 줄을 나눈다)
     api/types.ts          Api 인터페이스 (실제·목업 공통)
     api/real.ts           실제 백엔드 호출 + 변환
     api/mappers.ts        백엔드 응답(snake_case, 숫자 id) → 화면 모델
