@@ -41,7 +41,15 @@
 		});
 	});
 
-	const eventsOn = (iso: string) => schedule.events.filter((e) => inRange(iso, e.date, e.endDate));
+	// 보이는 달과 앞뒤 달 일정을 받아 둔다 (로그인 상태가 바뀌면 스토어가 비워지므로 다시 받는다)
+	$effect(() => {
+		void session.status;
+		void schedule.loaded;
+		schedule.loadAround(cursor.getFullYear(), cursor.getMonth() + 1);
+	});
+
+	const eventsOn = (iso: string) =>
+		schedule.monthEvents.filter((e) => inRange(iso, e.date, e.endDate));
 	const selectedEvents = $derived(eventsOn(selected));
 
 	function move(n: number) {
@@ -54,15 +62,12 @@
 	}
 
 	function label(e: ScheduleEvent) {
-		if (e.source === 'academic') return t('schedule.academic');
-		return e.channel
-			? t('schedule.fromNotice', { channel: t(`channel.${e.channel}`) })
-			: t('schedule.myEvent');
+		return e.kind === 'academic' ? t('schedule.academic') : t('schedule.myEvent');
 	}
 
 	async function remove(e: ScheduleEvent) {
 		try {
-			await schedule.remove(e.id);
+			await schedule.remove(e);
 			toast.show(t('toast.scheduleRemoved'));
 		} catch {
 			toast.show(t('common.retryLater'));
@@ -136,7 +141,7 @@
 						<span class="mt-1 flex gap-0.5 xl:hidden">
 							{#each evs.slice(0, 3) as e (e.id)}
 								<span
-									class="size-1.5 rounded-full {e.source === 'academic'
+									class="size-1.5 rounded-full {e.kind === 'academic'
 										? 'bg-line-strong'
 										: 'bg-accent'}"
 								></span>
@@ -146,8 +151,7 @@
 							{#each evs.slice(0, 2) as e (e.id)}
 								<span
 									class="block truncate rounded px-1 py-px text-left text-[11.5px]
-										{e.source === 'academic' ? 'bg-subtle text-fg-2' : 'bg-accent-soft text-accent-ink'}"
-									>{e.title}</span
+										{e.kind === 'academic' ? 'bg-subtle text-fg-2' : 'bg-accent-soft text-accent-ink'}">{e.title}</span
 								>
 							{/each}
 							{#if evs.length > 2}
@@ -179,14 +183,14 @@
 								class="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5"
 							>
 								<span
-									class="h-9 w-1 shrink-0 rounded-full {e.source === 'academic'
+									class="h-9 w-1 shrink-0 rounded-full {e.kind === 'academic'
 										? 'bg-line-strong'
 										: 'bg-accent'}"
 								></span>
 								<div class="min-w-0 flex-1">
-									{#if e.noticeId}
+									{#if e.postId}
 										<a
-											href={resolve('/notices/[id]', { id: e.noticeId })}
+											href={resolve('/notices/[id]', { id: e.postId })}
 											class="block truncate text-[14.5px] font-semibold hover:underline"
 											>{e.title}</a
 										>
@@ -198,7 +202,7 @@
 											· {formatDayShort(e.date)} – {formatDayShort(e.endDate)}{/if}
 									</p>
 								</div>
-								{#if e.source !== 'academic'}
+								{#if e.kind !== 'academic'}
 									<button
 										type="button"
 										onclick={() => remove(e)}

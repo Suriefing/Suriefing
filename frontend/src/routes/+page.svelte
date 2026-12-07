@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { asset, resolve } from '$app/paths';
 	import { api } from '#lib/api/index.ts';
-	import { CHANNEL_IDS } from '#lib/constants.ts';
-	import { t } from '#lib/i18n/index.svelte.ts';
+	import { t, channelName } from '#lib/i18n/index.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import NoticeItem from '#lib/components/NoticeItem.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
@@ -10,31 +9,47 @@
 	import UpcomingList from '#lib/components/UpcomingList.svelte';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
-	import type { Cafeteria, ChannelId, Notice, NoticeSort } from '#lib/types.ts';
-	import { daysUntil, ddayLabel, formatDayLong, startOfDay, toISODate } from '#lib/utils/date.ts';
+	import type { Channel, HomeData, Notice, NoticeSort } from '#lib/types.ts';
+	import { ddayText, formatDayLong, startOfDay, toISODate } from '#lib/utils/date.ts';
+
+	const PAGE_SIZE = 20;
 
 	let sort = $state<NoticeSort>('importance');
-	let channel = $state<ChannelId | null>(null);
+	let channel = $state<string | null>(null);
+	let channels = $state<Channel[]>([]);
 	let notices = $state<Notice[] | null>(null);
+	let total = $state(0);
+	let page = $state(1);
 	let failed = $state(false);
+	let loadingMore = $state(false);
 
-	// 브리핑 카드는 필터와 무관하게 전체 공지 기준
-	let all = $state<Notice[]>([]);
-	let meals = $state<Cafeteria[] | null>(null);
+	let home = $state<HomeData | null>(null);
 
 	const today = toISODate(startOfDay());
 
+	// 채널 칩은 한 번만 받는다
 	$effect(() => {
-		const query = { sort, channel };
+		api
+			.getChannels()
+			.then((c) => (channels = c))
+			.catch(() => {});
+	});
+
+	// 정렬·채널·로그인 상태가 바뀌면 목록을 처음부터 다시 받는다 (개인화 결과가 달라진다)
+	$effect(() => {
+		if (session.status === 'loading') return;
+		void session.user?.id;
+		const query = { sort, channel, page: 1, size: PAGE_SIZE };
 		let stale = false;
 		notices = null;
 		failed = false;
+		page = 1;
 		api
 			.getNotices(query)
-			.then((list) => {
+			.then((r) => {
 				if (stale) return;
-				notices = list;
-				if (!query.channel) all = list;
+				notices = r.items;
+				total = r.total;
 			})
 			.catch(() => {
 				if (!stale) failed = true;
@@ -43,23 +58,36 @@
 	});
 
 	$effect(() => {
+		if (session.status === 'loading') return;
+		void session.user?.id;
+		let stale = false;
 		api
-			.getMeals(today)
-			.then((m) => (meals = m))
-			.catch(() => (meals = []));
+			.getHome()
+			.then((h) => !stale && (home = h))
+			.catch(() => {});
+		return () => (stale = true);
 	});
 
-	const postedToday = $derived(all.filter((n) => toISODate(new Date(n.postedAt)) === today).length);
-	const closingSoon = $derived(
-		all
-			.filter((n) => n.deadline && daysUntil(n.deadline) >= 0 && daysUntil(n.deadline) <= 7)
-			.toSorted((a, b) => a.deadline!.localeCompare(b.deadline!))
-	);
+	async function loadMore() {
+		if (!notices || loadingMore) return;
+		loadingMore = true;
+		try {
+			const r = await api.getNotices({ sort, channel, page: page + 1, size: PAGE_SIZE });
+			const seen = new Set(notices.map((n) => n.id));
+			notices = [...notices, ...r.items.filter((n) => !seen.has(n.id))];
+			total = r.total;
+			page += 1;
+		} catch {
+			/* 다음에 다시 누르면 된다 */
+		} finally {
+			loadingMore = false;
+		}
+	}
 
+	/** 지금 시간대(점심 전이면 점심, 이후엔 저녁)에 맞는 식단 하나 */
 	const todayMeal = $derived.by(() => {
-		const hour = new Date().getHours();
-		const time = hour < 14 ? 'lunch' : 'dinner';
-		for (const c of meals ?? []) {
+		const time = new Date().getHours() < 14 ? 'lunch' : 'dinner';
+		for (const c of home?.todayMeals ?? []) {
 			const m = c.meals.find((x) => x.time === time) ?? c.meals[0];
 			if (m) return { cafeteria: c, meal: m };
 		}
@@ -111,19 +139,19 @@
 					{formatDayLong(today)}
 				</p>
 				<p class="mt-1 text-[22px] leading-snug font-bold tracking-tight md:mt-0 md:text-[26px]">
-					{t('home.newNotices', { n: postedToday })}<br class="sm:hidden" />
-					{t('home.closingThisWeek', { n: closingSoon.length })}
+					{t('home.newNotices', { n: home?.newCount ?? 0 })}<br class="sm:hidden" />
+					{t('home.closingThisWeek', { n: home?.deadlineWeekCount ?? 0 })}
 				</p>
-				{#if closingSoon[0]}
+				{#if home?.topDeadline}
 					<a
-						href={resolve('/notices/[id]', { id: closingSoon[0].id })}
+						href={resolve('/notices/[id]', { id: home.topDeadline.postId })}
 						class="mt-5 flex items-center gap-3 rounded-2xl bg-white/[0.07] px-4 py-3 transition-colors hover:bg-white/[0.11]"
 					>
 						<span class="shrink-0 text-[13px] font-semibold text-cyan tabular">
-							{ddayLabel(closingSoon[0].deadline!)}
+							{ddayText(home.topDeadline.dDay)}
 						</span>
 						<span class="min-w-0 flex-1 truncate text-[14.5px] text-white/90"
-							>{closingSoon[0].title}</span
+							>{home.topDeadline.title}</span
 						>
 						<Icon name="chevron-right" size={18} class="text-white/40" />
 					</a>
@@ -165,17 +193,28 @@
 					role="group"
 					aria-label={t('home.channelFilter')}
 				>
-					{#each [null, ...CHANNEL_IDS] as id (id)}
+					<button
+						type="button"
+						onclick={() => (channel = null)}
+						aria-pressed={channel === null}
+						class="h-8 shrink-0 rounded-full px-3.5 text-[13.5px] font-medium transition-colors
+							{channel === null
+							? 'bg-brand text-on-brand'
+							: 'border border-line bg-surface text-fg-2 hover:border-line-strong'}"
+					>
+						{t('common.all')}
+					</button>
+					{#each channels as c (c.key)}
 						<button
 							type="button"
-							onclick={() => (channel = id)}
-							aria-pressed={channel === id}
+							onclick={() => (channel = c.key)}
+							aria-pressed={channel === c.key}
 							class="h-8 shrink-0 rounded-full px-3.5 text-[13.5px] font-medium transition-colors
-								{channel === id
+								{channel === c.key
 								? 'bg-brand text-on-brand'
 								: 'border border-line bg-surface text-fg-2 hover:border-line-strong'}"
 						>
-							{id ? t(`channel.${id}`) : t('common.all')}
+							{channelName(c)}
 						</button>
 					{/each}
 				</div>
@@ -184,9 +223,7 @@
 					class="-mx-4 mt-4 divide-y divide-line border-y border-line bg-surface md:mx-0 md:overflow-hidden md:rounded-2xl md:border"
 				>
 					{#if failed}
-						<p class="px-5 py-12 text-center text-[14px] text-fg-3">
-							{t('home.loadFailed')}
-						</p>
+						<p class="px-5 py-12 text-center text-[14px] text-fg-3">{t('home.loadFailed')}</p>
 					{:else if notices === null}
 						{#each { length: 5 }, i (i)}
 							<div class="space-y-2.5 px-5 py-5">
@@ -203,9 +240,19 @@
 						{/each}
 					{/if}
 				</div>
-				<p class="mt-3 px-1 pb-8 text-[12px] text-fg-3">
-					{t('home.aiNotice')}
-				</p>
+
+				{#if notices && notices.length < total}
+					<button
+						type="button"
+						onclick={loadMore}
+						disabled={loadingMore}
+						class="mt-4 h-11 w-full rounded-xl border border-line bg-surface text-[14px] font-medium text-fg-2 hover:text-fg disabled:opacity-60"
+					>
+						{t('home.loadMore')}
+						<span class="text-fg-3 tabular">({notices.length}/{total})</span>
+					</button>
+				{/if}
+				<p class="mt-3 px-1 pb-8 text-[12px] text-fg-3">{t('home.aiNotice')}</p>
 			</section>
 		</div>
 
@@ -224,9 +271,7 @@
 							<UpcomingList events={schedule.upcoming} limit={5} />
 						</div>
 					{:else}
-						<p class="mt-4 text-[13.5px] text-fg-3">
-							{t('home.upcomingEmpty')}
-						</p>
+						<p class="mt-4 text-[13.5px] text-fg-3">{t('home.upcomingEmpty')}</p>
 					{/if}
 				</section>
 
@@ -237,14 +282,17 @@
 							>{t('common.more')}</a
 						>
 					</div>
-					{#if meals === null}
+					{#if home === null}
 						<div class="mt-4 space-y-2">
 							<Skeleton class="h-3.5 w-24" />
 							<Skeleton class="h-3.5 w-full" />
 						</div>
 					{:else if todayMeal}
 						<p class="mt-3 text-[13px] text-fg-3">
-							{todayMeal.cafeteria.name} · {t(`meal.${todayMeal.meal.time}`)}
+							{todayMeal.cafeteria.name} · {t(
+								`meal.${todayMeal.meal.time}`
+							)}{#if todayMeal.meal.corner}
+								· {todayMeal.meal.corner}{/if}
 						</p>
 						<p class="mt-1.5 text-[14px] leading-relaxed text-fg-2">
 							{todayMeal.meal.items.join(', ')}

@@ -1,5 +1,6 @@
 import { api } from '#lib/api/index.ts';
-import type { User, UserProfile } from '#lib/types.ts';
+import { setUnauthorizedHandler } from '#lib/api/client.ts';
+import type { User, UserProfile, UserSettings } from '#lib/types.ts';
 
 type Status = 'loading' | 'authed' | 'guest';
 
@@ -11,11 +12,12 @@ class Session {
 		return this.status === 'authed';
 	}
 
-	/** 앱 시작 시 1회: /api/me 로 로그인 상태 확인 */
+	/** 앱 시작·로그인 직후: 토큰으로 내 정보를 받아 로그인 상태를 정한다 */
 	async load() {
 		try {
 			this.user = await api.getMe();
 		} catch {
+			// 서버가 꺼져 있는 등 — 일단 비로그인으로 보여준다 (토큰은 남겨 둔다)
 			this.user = null;
 		}
 		this.status = this.user ? 'authed' : 'guest';
@@ -25,8 +27,19 @@ class Session {
 		api.login();
 	}
 
+	/** 개발용 로그인 (PUBLIC_DEV_LOGIN) */
+	async devLogin(nickname = '수원이') {
+		await api.devLogin(nickname);
+		await this.load();
+	}
+
 	async logout() {
 		await api.logout();
+		this.expire();
+	}
+
+	/** 토큰이 만료됐거나 로그아웃했을 때 */
+	expire() {
 		this.user = null;
 		this.status = 'guest';
 	}
@@ -35,25 +48,10 @@ class Session {
 		this.user = await api.updateProfile(profile);
 	}
 
-	isFollowing(buildingId: string) {
-		return this.user?.followedBuildings.includes(buildingId) ?? false;
-	}
-
-	/** 낙관적 업데이트 후 실패하면 되돌린다 */
-	async toggleFollow(buildingId: string) {
-		if (!this.user) return;
-		const prev = this.user.followedBuildings;
-		const follow = !prev.includes(buildingId);
-		this.user.followedBuildings = follow
-			? [...prev, buildingId]
-			: prev.filter((id) => id !== buildingId);
-		try {
-			await api.setFollow(buildingId, follow);
-		} catch (e) {
-			this.user.followedBuildings = prev;
-			throw e;
-		}
+	async updateSettings(settings: Partial<UserSettings>) {
+		this.user = await api.updateSettings(settings);
 	}
 }
 
 export const session = new Session();
+setUnauthorizedHandler(() => session.expire());

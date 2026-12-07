@@ -15,9 +15,7 @@
 	const items = $derived(events.slice(0, limit));
 
 	function meta(e: ScheduleEvent) {
-		if (e.source === 'academic') return t('schedule.academic');
-		if (e.channel) return t(`channel.${e.channel}`);
-		return t('schedule.myEvent');
+		return e.kind === 'academic' ? t('schedule.academic') : t('schedule.myEvent');
 	}
 	function when(e: ScheduleEvent) {
 		return daysUntil(e.date) < 0 ? t('schedule.ongoing') : ddayLabel(e.date);

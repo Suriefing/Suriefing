@@ -29,10 +29,14 @@ export function daysUntil(date: string, today = startOfDay()): number {
 	return Math.round((parseISODate(date).getTime() - today.getTime()) / 86_400_000);
 }
 
-export function ddayLabel(date: string): string {
-	const n = daysUntil(date);
+/** 남은 일수 → D-Day / D-3 / D+2 */
+export function ddayText(n: number): string {
 	if (n === 0) return 'D-Day';
 	return n > 0 ? `D-${n}` : `D+${-n}`;
+}
+
+export function ddayLabel(date: string): string {
+	return ddayText(daysUntil(date));
 }
 
 const toDate = (date: string | Date) => (typeof date === 'string' ? parseISODate(date) : date);

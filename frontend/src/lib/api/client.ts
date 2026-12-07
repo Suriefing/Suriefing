@@ -1,4 +1,5 @@
 import { PUBLIC_API_BASE_URL } from '$app/env/public';
+import { clearToken, getToken } from './auth.ts';
 
 export class ApiError extends Error {
 	constructor(
@@ -11,41 +12,39 @@ export class ApiError extends Error {
 
 export const API_BASE = PUBLIC_API_BASE_URL;
 
-let refreshing: Promise<boolean> | null = null;
-
-/** 액세스 토큰 갱신. 동시에 여러 요청이 401을 받아도 refresh 는 한 번만 보낸다. */
-function refresh(): Promise<boolean> {
-	refreshing ??= fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
-		.then((r) => r.ok)
-		.catch(() => false)
-		.finally(() => {
-			refreshing = null;
-		});
-	return refreshing;
-}
+/** 401 을 받으면(토큰 만료·무효) 토큰을 지우고 이 콜백을 부른다 — 세션 상태를 비로그인으로 돌린다 */
+let onUnauthorized: (() => void) | null = null;
+export const setUnauthorizedHandler = (fn: () => void) => (onUnauthorized = fn);
 
 /**
- * 공통 API 요청. 토큰은 HttpOnly 쿠키라 프론트는 다루지 않는다.
- * 401 → /auth/refresh → 원 요청 1회 재시도.
+ * 공통 API 요청. 응답이 JSON 이면 파싱해서 돌려준다 (204 는 undefined).
+ * 오류 본문은 {"detail": "메시지"} 형태.
  */
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-	const doFetch = () =>
-		fetch(`${API_BASE}${path}`, {
-			...init,
-			credentials: 'include',
-			headers: {
-				Accept: 'application/json',
-				...(init.body ? { 'Content-Type': 'application/json' } : {}),
-				...init.headers
-			}
-		});
+	const token = getToken();
+	const res = await fetch(`${API_BASE}${path}`, {
+		...init,
+		headers: {
+			Accept: 'application/json',
+			...(init.body ? { 'Content-Type': 'application/json' } : {}),
+			...(token ? { Authorization: `Bearer ${token}` } : {}),
+			...init.headers
+		}
+	});
 
-	let res = await doFetch();
-	if (res.status === 401 && (await refresh())) {
-		res = await doFetch();
+	if (res.status === 401 && token) {
+		clearToken();
+		onUnauthorized?.();
 	}
 	if (!res.ok) {
-		throw new ApiError(res.status, `${init.method ?? 'GET'} ${path} → ${res.status}`);
+		let detail = '';
+		try {
+			const body = await res.json();
+			detail = typeof body?.detail === 'string' ? body.detail : '';
+		} catch {
+			/* 본문 없음 */
+		}
+		throw new ApiError(res.status, detail || `${init.method ?? 'GET'} ${path} → ${res.status}`);
 	}
 	if (res.status === 204) return undefined as T;
 	return res.json() as Promise<T>;

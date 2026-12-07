@@ -2,7 +2,7 @@
  * 목업 데이터 — 백엔드 연동 전 화면 확인용.
  * 날짜는 오늘 기준 상대값으로 만들어 언제 열어도 자연스럽게 보이게 한다.
  */
-import type { Cafeteria, MealMenu, Notice, ScheduleEvent } from '#lib/types.ts';
+import type { Cafeteria, Meal, ScheduleEvent } from '#lib/types.ts';
 import { addDays, parseISODate, startOfDay, toISODate } from '#lib/utils/date.ts';
 
 const SOURCE = 'https://www.suwon.ac.kr';
@@ -17,7 +17,24 @@ function at(daysAgo: number, hour = 10): string {
 }
 const inDays = (n: number) => toISODate(addDays(startOfDay(), n));
 
-export function buildNotices(): Notice[] {
+/** 목업 공지 원본 (화면 모델 Notice 로는 mock/index.ts 에서 바꾼다) */
+export interface NoticeFixture {
+	id: string;
+	channel: 'general' | 'scholarship' | 'dorm' | 'career' | 'library' | 'it';
+	title: string;
+	summary: string;
+	points: string[];
+	targets: string[];
+	importance: 'high' | 'normal' | 'low';
+	score: number;
+	postedAt: string;
+	deadline?: string;
+	url: string;
+	/** campus.ts 건물 id */
+	buildingId?: string;
+}
+
+export function buildNotices(): NoticeFixture[] {
 	return [
 		{
 			id: 'n1',
@@ -213,17 +230,17 @@ export function buildAcademicEvents(): ScheduleEvent[] {
 			title: '2학기 기말고사',
 			date: inDays(21),
 			endDate: inDays(27),
-			source: 'academic'
+			kind: 'academic'
 		},
-		{ id: 'a2', title: '2학기 종강', date: inDays(28), source: 'academic' },
+		{ id: 'a2', title: '2학기 종강', date: inDays(28), kind: 'academic' },
 		{
 			id: 'a3',
 			title: '성적 공시 기간',
 			date: inDays(31),
 			endDate: inDays(34),
-			source: 'academic'
+			kind: 'academic'
 		},
-		{ id: 'a4', title: '동계 계절학기 개강', date: inDays(35), source: 'academic' }
+		{ id: 'a4', title: '동계 계절학기 개강', date: inDays(35), kind: 'academic' }
 	];
 }
 
@@ -258,10 +275,11 @@ function pick<T>(arr: T[], seed: number, n = 1): T[] {
 	return [...new Set(out)];
 }
 
-function meal(time: MealMenu['time'], s: number, price: number, hours: string): MealMenu {
-	if (time === 'breakfast') return { time, items: pick(BREAKFAST, s, 3), price, hours };
+function meal(time: Meal['time'], s: number, price: number, hours: string): Meal {
+	if (time === 'breakfast') return { time, corner: '', items: pick(BREAKFAST, s, 3), price, hours };
 	return {
 		time,
+		corner: '',
 		items: [...pick(RICE, s), ...pick(SOUP, s + 1), ...pick(MAIN, s + 2), ...pick(SIDE, s + 3, 3)],
 		price,
 		hours

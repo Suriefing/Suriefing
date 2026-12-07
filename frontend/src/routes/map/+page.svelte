@@ -15,7 +15,7 @@
 	import type { Building, Notice } from '#lib/types.ts';
 
 	let buildings = $state<Building[] | null>(null);
-	let notices = $state<Notice[]>([]);
+	let relatedNotices = $state<{ id: string; items: Notice[] } | null>(null);
 	let selectedId = $state<string | null>(null);
 	let filter = $state<'all' | 'followed'>('all');
 	let query = $state('');
@@ -23,19 +23,20 @@
 	let floorBuilding = $state<Building | null>(null);
 	let floorSummary = $state<{ id: string; data: BuildingFloors } | null>(null);
 
+	// 건물 목록(공지 수·팔로우 여부 포함) — 로그인 상태가 바뀌면 다시 받는다
 	$effect(() => {
+		if (session.status === 'loading') return;
+		void session.user?.id;
+		let stale = false;
 		api
 			.getBuildings()
-			.then((b) => (buildings = b))
-			.catch(() => (buildings = []));
-		api
-			.getNotices({ sort: 'latest' })
-			.then((n) => (notices = n))
-			.catch(() => {});
+			.then((b) => !stale && (buildings = b))
+			.catch(() => !stale && (buildings = []));
+		return () => (stale = true);
 	});
 
 	const name = (b: Building) => buildingName(b, i18n.lang);
-	const followed = $derived(session.user?.followedBuildings ?? []);
+	const followed = $derived((buildings ?? []).filter((b) => b.followed).map((b) => b.id));
 	const visible = $derived.by(() => {
 		const q = query.trim().toLowerCase().replace(/\s/g, '');
 		return (buildings ?? []).filter(
@@ -45,7 +46,18 @@
 		);
 	});
 	const selected = $derived(buildings?.find((b) => b.id === selectedId) ?? null);
-	const noticesFor = (id: string) => notices.filter((n) => n.buildingId === id);
+
+	// 선택한 건물의 최근 공지 (백엔드에 연결된 건물만)
+	$effect(() => {
+		const b = selected;
+		if (!b || b.apiId === undefined) return;
+		let stale = false;
+		api
+			.getNotices({ buildingId: b.apiId, sort: 'latest', size: 3 })
+			.then((r) => !stale && (relatedNotices = { id: b.id, items: r.items }))
+			.catch(() => {});
+		return () => (stale = true);
+	});
 
 	// 선택한 건물의 층·호실 수 (카드에 요약 표시)
 	$effect(() => {
@@ -61,11 +73,18 @@
 			toast.show(t('map.loginToFollow'), { label: t('common.login'), href: resolve('/login') });
 			return;
 		}
-		const was = session.isFollowing(b.id);
+		const follow = !b.followed;
+		// 같은 백엔드 건물을 가리키는 건물(기숙사 A·B·C동 등)은 함께 바꾼다
+		const setFollowed = (value: boolean) =>
+			(buildings = (buildings ?? []).map((x) =>
+				x.apiId !== undefined && x.apiId === b.apiId ? { ...x, followed: value } : x
+			));
+		setFollowed(follow);
 		try {
-			await session.toggleFollow(b.id);
-			toast.show(t(was ? 'map.unfollowed' : 'map.followed', { name: name(b) }));
+			await api.setFollow(b, follow);
+			toast.show(t(follow ? 'map.followed' : 'map.unfollowed', { name: name(b) }));
 		} catch {
+			setFollowed(!follow);
 			toast.show(t('common.retryLater'));
 		}
 	}
@@ -76,26 +95,29 @@
 </svelte:head>
 
 {#snippet followButton(b: Building, size: 'sm' | 'md' = 'sm')}
-	{@const on = followed.includes(b.id)}
-	<button
-		type="button"
-		onclick={(e) => {
-			e.stopPropagation();
-			toggleFollow(b);
-		}}
-		aria-pressed={on}
-		class="shrink-0 rounded-full font-medium transition-colors
+	<!-- 백엔드에 없는 건물(apiId 없음)은 팔로우할 수 없다 -->
+	{#if b.apiId !== undefined}
+		{@const on = !!b.followed}
+		<button
+			type="button"
+			onclick={(e) => {
+				e.stopPropagation();
+				toggleFollow(b);
+			}}
+			aria-pressed={on}
+			class="shrink-0 rounded-full font-medium transition-colors
 			{size === 'sm' ? 'h-8 px-3 text-[12.5px]' : 'h-10 px-4 text-[14px]'}
 			{on
-			? 'border border-line-strong bg-surface text-fg-2 hover:text-fg'
-			: 'bg-brand text-on-brand hover:bg-brand-hover'}"
-	>
-		{on ? t('map.following') : t('map.follow')}
-	</button>
+				? 'border border-line-strong bg-surface text-fg-2 hover:text-fg'
+				: 'bg-brand text-on-brand hover:bg-brand-hover'}"
+		>
+			{on ? t('map.following') : t('map.follow')}
+		</button>
+	{/if}
 {/snippet}
 
 {#snippet buildingDetail(b: Building)}
-	{@const related = noticesFor(b.id)}
+	{@const related = relatedNotices?.id === b.id ? relatedNotices.items : []}
 	<div class="flex items-start justify-between gap-3">
 		<div class="min-w-0">
 			<p class="text-[12.5px] text-fg-3">{t(`map.category.${b.category}`)}</p>
@@ -230,7 +252,7 @@
 				{:else}
 					<ul class="divide-y divide-line border-y border-line bg-surface md:border-0">
 						{#each visible as b (b.id)}
-							{@const count = noticesFor(b.id).length}
+							{@const count = b.noticeCount ?? 0}
 							<li>
 								<div
 									role="button"

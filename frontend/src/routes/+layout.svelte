@@ -1,7 +1,7 @@
 <script lang="ts">
 	import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 	import './layout.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { LayoutProps } from './$types';
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import BottomNav from '#lib/components/BottomNav.svelte';
@@ -18,10 +18,19 @@
 	onMount(() => {
 		i18n.init();
 		app.init();
-		session.load().then(() => {
-			i18n.adoptProfile(session.user?.profile?.language);
-			schedule.load();
-			guide.autoShow();
+		session.load().then(() => guide.autoShow());
+	});
+
+	// 로그인 상태가 정해지거나(처음·로그인·로그아웃·토큰 만료) 바뀔 때마다 개인 데이터를 다시 받는다.
+	// 프로필 저장처럼 같은 사용자의 정보만 바뀐 경우에는 다시 받지 않는다.
+	const authKey = $derived(`${session.status}:${session.user?.id ?? ''}`);
+	$effect(() => {
+		void authKey;
+		untrack(() => {
+			if (session.status === 'loading') return;
+			i18n.adoptServer(session.user?.settings.language);
+			schedule.reset();
+			schedule.loadUpcoming();
 		});
 	});
 </script>

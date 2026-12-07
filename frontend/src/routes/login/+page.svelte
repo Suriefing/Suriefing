@@ -3,10 +3,11 @@
 	import { asset, resolve } from '$app/paths';
 	import KakaoButton from '#lib/components/KakaoButton.svelte';
 	import { session } from '#lib/stores/session.svelte.ts';
+	import { PUBLIC_DEV_LOGIN } from '$app/env/public';
 	import { t } from '#lib/i18n/index.svelte.ts';
 
 	$effect(() => {
-		if (session.status === 'authed') goto(resolve('/'), { replaceState: true });
+		if (session.status === 'authed') goto(resolve('/'), { replace: true });
 	});
 
 	const FEATURES = [
@@ -41,6 +42,15 @@
 		</ul>
 
 		<KakaoButton class="mt-10" />
+		{#if PUBLIC_DEV_LOGIN}
+			<button
+				type="button"
+				onclick={() => session.devLogin()}
+				class="mt-2 flex h-11 w-full items-center justify-center rounded-xl border border-dashed border-line-strong text-[13.5px] font-medium text-fg-3 hover:text-fg-2"
+			>
+				{t('login.dev')}
+			</button>
+		{/if}
 		<a
 			href={resolve('/')}
 			class="mt-3 flex h-12 items-center justify-center rounded-xl text-[14.5px] font-medium text-fg-3 hover:text-fg-2"

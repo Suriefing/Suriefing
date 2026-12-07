@@ -27,8 +27,8 @@ class I18n {
 		this.apply(stored ?? (navigator.language.toLowerCase().startsWith('ko') ? 'ko' : 'en'));
 	}
 
-	/** 기기에 저장된 선택이 없을 때만 프로필 언어를 따른다 */
-	adoptProfile(lang: Language | undefined) {
+	/** 기기에 저장된 선택이 없을 때만 서버에 저장된 언어를 따른다 */
+	adoptServer(lang: Language | undefined) {
 		if (lang && load<Language | null>('lang', null) === null) this.apply(lang);
 	}
 
@@ -42,6 +42,11 @@ class I18n {
 		document.documentElement.lang = lang;
 	}
 
+	/** 사전에 없는 키(백엔드가 주는 채널 등)는 fallback 을 그대로 쓴다 */
+	tr(key: string, fallback: string): string {
+		return DICTS[this.lang][key as MessageKey] ?? fallback;
+	}
+
 	t(key: MessageKey, params?: Record<string, string | number>): string {
 		let s = DICTS[this.lang][key] ?? ko[key];
 		if (params) for (const [k, v] of Object.entries(params)) s = s.replaceAll(`{${k}}`, String(v));
@@ -53,3 +58,7 @@ export const i18n = new I18n();
 
 /** 템플릿에서 쓰는 번역 함수 — i18n.lang 이 바뀌면 다시 그려진다 */
 export const t = (key: MessageKey, params?: Record<string, string | number>) => i18n.t(key, params);
+
+/** 백엔드 채널 이름 — 사전에 있으면 현재 언어로, 없으면 백엔드가 준 이름 */
+export const channelName = (c: { key: string; name: string }) =>
+	i18n.tr(`channelKey.${c.key}`, c.name);

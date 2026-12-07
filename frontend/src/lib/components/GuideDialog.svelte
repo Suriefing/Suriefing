@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
-	import { CHANNEL_IDS } from '#lib/constants.ts';
+	import { GUIDE_CHANNEL_KEYS } from '#lib/constants.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { guide } from '#lib/stores/guide.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
@@ -65,10 +65,10 @@
 				<div class="flex flex-col items-center gap-4">
 					<img src={asset('logo.svg')} alt="" width="44" height="44" class="size-11" />
 					<div class="flex max-w-[16rem] flex-wrap justify-center gap-1.5">
-						{#each CHANNEL_IDS as id (id)}
+						{#each GUIDE_CHANNEL_KEYS as id (id)}
 							<span
 								class="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11.5px] font-medium text-fg-2"
-								>{t(`channel.${id}`)}</span
+								>{t(`channelKey.${id}`)}</span
 							>
 						{/each}
 					</div>

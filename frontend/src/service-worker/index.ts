@@ -67,10 +67,10 @@ self.addEventListener('fetch', (event) => {
 });
 
 /* ── 푸시 알림 ───────────────────────────
- * 백엔드 payload (합의 필요): { title, body, url }
+ * 백엔드 payload: { title, body, url, tag }
  */
 self.addEventListener('push', (event) => {
-	let data: { title?: string; body?: string; url?: string };
+	let data: { title?: string; body?: string; url?: string; tag?: string };
 	try {
 		data = event.data?.json() ?? {};
 	} catch {
@@ -79,6 +79,8 @@ self.addEventListener('push', (event) => {
 	event.waitUntil(
 		self.registration.showNotification(data.title ?? 'Suriefing', {
 			body: data.body,
+			// 같은 tag 의 알림은 겹쳐 쌓이지 않고 갱신된다
+			tag: data.tag,
 			icon: '/round-logo/logo-192.png',
 			badge: '/round-logo/logo-64.png',
 			data: { url: data.url ?? '/' }

@@ -4,7 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import type { Cafeteria } from '#lib/types.ts';
+	import type { MealDay } from '#lib/types.ts';
 	import {
 		addDays,
 		formatDayShort,
@@ -17,7 +17,7 @@
 	const today = toISODate(startOfDay());
 	let selected = $state(today);
 	let weekOffset = $state(0);
-	let cafeterias = $state<Cafeteria[] | null>(null);
+	let days = $state<MealDay[] | null>(null);
 	let failed = $state(false);
 
 	/** 이번 주 월~일 */
@@ -36,17 +36,22 @@
 		});
 	});
 
+	// 주(월~일)가 바뀔 때만 그 주 식단을 받는다. 날짜 탭은 받아 둔 주에서 고른다
 	$effect(() => {
-		const date = selected;
+		const weekStart = week[0];
 		let stale = false;
-		cafeterias = null;
+		days = null;
 		failed = false;
 		api
-			.getMeals(date)
-			.then((c) => !stale && (cafeterias = c))
+			.getMealWeek(weekStart)
+			.then((d) => !stale && (days = d))
 			.catch(() => !stale && (failed = true));
 		return () => (stale = true);
 	});
+
+	const cafeterias = $derived(
+		days ? (days.find((d) => d.date === selected)?.cafeterias ?? []) : null
+	);
 
 	function shiftWeek(n: number) {
 		weekOffset += n;
@@ -140,12 +145,17 @@
 							<p class="px-5 py-8 text-center text-[14px] text-fg-3">{t('meal.closed')}</p>
 						{:else}
 							<div class="divide-y divide-line">
-								{#each c.meals as m (m.time)}
+								{#each c.meals as m, i (i)}
 									<div class="px-5 py-4">
 										<div class="flex items-baseline justify-between gap-2">
-											<h3 class="text-[14px] font-semibold">{t(`meal.${m.time}`)}</h3>
+											<h3 class="text-[14px] font-semibold">
+												{t(`meal.${m.time}`)}{#if m.corner}<span
+														class="ml-1.5 font-medium text-fg-3">{m.corner}</span
+													>{/if}
+											</h3>
 											<p class="text-[12.5px] text-fg-3 tabular">
-												{m.hours}{#if m.price}<span class="mx-1.5">·</span>{won(m.price)}{/if}
+												{m.hours ?? ''}{#if m.price}{#if m.hours}<span class="mx-1.5">·</span
+														>{/if}{won(m.price)}{/if}
 											</p>
 										</div>
 										<p class="mt-2 text-[14.5px] leading-relaxed text-fg-2">
