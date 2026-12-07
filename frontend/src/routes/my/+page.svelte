@@ -10,6 +10,7 @@
 	import { api } from '#lib/api/index.ts';
 	import { LANGUAGES, i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
+	import { CONTACT_EMAIL } from '#lib/legal/info.ts';
 	import { disablePush, enablePush, hasPushSubscription } from '#lib/push.ts';
 	import { guide } from '#lib/stores/guide.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
@@ -396,6 +397,43 @@
 					{t('my.logout')}
 				</button>
 			{/if}
+
+			<!-- 서비스 정보: 약관·처리방침·문의 (로그인하지 않아도 보인다) -->
+			<section class="rounded-2xl border border-line bg-surface">
+				<h2 class="border-b border-line px-5 py-4 text-[16px] font-bold">{t('legal.section')}</h2>
+				<ul class="divide-y divide-line">
+					<li>
+						<a
+							href={resolve('/terms')}
+							class="flex items-center justify-between gap-4 px-5 py-4 text-[14.5px] font-medium hover:bg-subtle/60"
+						>
+							{t('legal.terms')}
+							<Icon name="chevron-right" size={18} class="text-fg-3" />
+						</a>
+					</li>
+					<li>
+						<a
+							href={resolve('/privacy')}
+							class="flex items-center justify-between gap-4 px-5 py-4 text-[14.5px] font-medium hover:bg-subtle/60"
+						>
+							{t('legal.privacy')}
+							<Icon name="chevron-right" size={18} class="text-fg-3" />
+						</a>
+					</li>
+					<li>
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- mailto 링크 -->
+						<a
+							href="mailto:{CONTACT_EMAIL}?subject={encodeURIComponent(t('legal.mailSubject'))}"
+							class="flex items-center justify-between gap-4 px-5 py-4 text-[14.5px] font-medium hover:bg-subtle/60"
+						>
+							{t('legal.contact')}
+							<span class="min-w-0 truncate text-[13px] font-normal text-fg-3">{CONTACT_EMAIL}</span
+							>
+						</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					</li>
+				</ul>
+			</section>
 		</div>
 	</div>
 </div>

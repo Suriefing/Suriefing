@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
+	import ConsentText from '#lib/components/ConsentText.svelte';
 	import KakaoButton from '#lib/components/KakaoButton.svelte';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { PUBLIC_DEV_LOGIN } from '$app/env/public';
@@ -42,6 +43,7 @@
 		</ul>
 
 		<KakaoButton class="mt-10" />
+		<ConsentText class="mt-3 text-center" />
 		{#if PUBLIC_DEV_LOGIN}
 			<button
 				type="button"

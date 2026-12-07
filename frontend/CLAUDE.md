@@ -166,7 +166,7 @@ src/
   routes/
     /                     홈 (브리핑 카드, 다가오는 일정, 공지 목록·정렬·채널 필터 / PC 우측 패널)
     /notices/[id]         공지 상세 (AI 요약, 원문 링크, 일정 추가)
-    /meal /schedule /map /my /login
+    /meal /schedule /map /my /login /terms /privacy
     /auth/callback        카카오 로그인 후 토큰 받는 곳
   service-worker/         PWA 캐시 + 푸시 수신
 static/manifest.webmanifest
@@ -209,6 +209,15 @@ static/manifest.webmanifest
 - 공지에 일정을 담았는지는 목록의 `saved`(boolean)만 있어서, 담은 일정을 **취소할 때** 일정 id 를 모르면 `POST /me/events` 를 한 번 더 불러(이미 담았으면 기존 일정을 돌려준다) id 를 얻어 삭제한다 ([schedule.svelte.ts](src/lib/stores/schedule.svelte.ts))
 - 시각은 UTC(`Z`), 날짜(`deadline` 등)는 KST 기준 `YYYY-MM-DD`
 - 공지 AI 요약은 크롤러의 `AI_PROVIDER` 에 따라 달라진다 (`heuristic` 이면 본문 첫 줄 수준, `claude` 면 Haiku 요약)
+
+### 이용약관·개인정보 처리방침
+
+- 주소: `/terms`(이용약관), `/privacy`(개인정보 처리방침) — 로그인 없이 볼 수 있다. 카카오 개발자 콘솔의 '개인정보 처리방침 URL'·'서비스 이용약관 URL'에는 `{배포된 프론트 주소}/privacy`, `/terms` 를 넣는다
+- 접근 경로: 로그인 화면(카카오 버튼 아래 동의 문구) · 마이 > 서비스 정보 · PC 사이드바 하단 링크. 문의 이메일은 마이와 각 문서 하단
+- 내용은 [src/lib/legal/](src/lib/legal/) 의 `terms.ts`·`privacy.ts`(구조화된 문서), 운영자 이름·문의 이메일·**시행일**은 `info.ts`. 화면은 [LegalPage.svelte](src/lib/components/LegalPage.svelte)
+- 법적 문서라 번역하지 않고 한국어로만 보여준다 (영어 UI 에서는 안내 문구만 영어)
+- **유지 규칙**: 수집하는 정보(백엔드 `models.py`, 로컬 저장소 키), 외부 서비스(호스팅·지도·푸시·AI·로그인)가 바뀌면 `privacy.ts` 도 같이 고치고 `info.ts` 의 `EFFECTIVE`(시행일)를 갱신한다. 약관·방침 변경은 시행 7일 전(불리한 변경은 30일 전) 서비스 안에 알려야 한다고 문서에 적어 두었다
+- 현재 처리방침에는 '회원 탈퇴는 이메일 요청'이라고 적혀 있다 (백엔드 `DELETE /users/me` 는 있으나 프론트에 탈퇴 화면은 아직 없음). 탈퇴 화면을 만들면 `privacy.ts`·`terms.ts` 의 해당 문장도 고친다
 
 ### 배포 (Vercel, 정적 SPA)
 
