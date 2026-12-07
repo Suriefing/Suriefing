@@ -47,9 +47,14 @@ def kakao_callback(code: str | None = None, state: str | None = None, error: str
     except httpx.HTTPError as e:
         logger.error('카카오 로그인 실패: %s', e)
         return _redirect_with_error('kakao_failed')
-    profile = (me.get('kakao_account') or {}).get('profile') or me.get('properties') or {}
-    user = user_service.get_or_create_by_kakao(
-        db, me['id'], profile.get('nickname'), profile.get('profile_image_url') or profile.get('profile_image'))
+    account_profile = (me.get('kakao_account') or {}).get('profile') or {}
+    properties = me.get('properties') or {}
+    nickname = account_profile.get('nickname') or properties.get('nickname')
+    image = (account_profile.get('profile_image_url') or properties.get('profile_image')
+             or account_profile.get('profile_image') or properties.get('thumbnail_image'))
+    if not nickname:  # 동의항목에서 '닉네임'을 켜지 않으면 카카오가 닉네임을 주지 않는다 → 기본 닉네임으로 가입된다
+        logger.warning('카카오 응답에 닉네임이 없습니다. 카카오 개발자 콘솔 > 카카오 로그인 > 동의항목에서 닉네임(profile_nickname)을 설정하세요. (kakao_id=%s)', me['id'])
+    user = user_service.get_or_create_by_kakao(db, me['id'], nickname, image)
     logger.info('카카오 로그인: user=%s', user.id)
     return _redirect_with_token(user.id)
 
