@@ -210,6 +210,15 @@ static/manifest.webmanifest
 - 시각은 UTC(`Z`), 날짜(`deadline` 등)는 KST 기준 `YYYY-MM-DD`
 - 공지 AI 요약은 크롤러의 `AI_PROVIDER` 에 따라 달라진다 (`heuristic` 이면 본문 첫 줄 수준, `claude` 면 Haiku 요약)
 
+### 배포 (Vercel, 정적 SPA)
+
+- 백엔드 API: `https://api.suriefing.com` (HTTPS 필수 — 브라우저가 http API 호출을 막고, 웹 푸시도 HTTPS 에서만 동작)
+- Vercel 프로젝트 설정: **Root Directory `frontend`**, 빌드·출력은 [vercel.json](vercel.json) 이 지정(`npm run build` → `build/`)
+- Vercel 환경 변수 (Production): `PUBLIC_API_BASE_URL=https://api.suriefing.com`, `PUBLIC_USE_MOCK=false`, `PUBLIC_DEV_LOGIN=false` — 값은 **빌드 때 번들에 박히므로** 바꾸면 재배포해야 한다
+- [vercel.json](vercel.json) 의 `rewrites` 가 없으면 `/auth/callback`·`/notices/8` 같은 주소를 직접 열 때 404 가 난다 (SPA fallback). 로그인 후 돌아오는 주소도 이 경로다
+- 백엔드 `.env`: `CLIENT_URL=<배포된 프론트 주소>`, `CORS_ORIGINS=<배포된 프론트 주소>` (여러 개면 쉼표), `KAKAO_REDIRECT_URI=https://api.suriefing.com/auth/kakao/callback`(카카오 콘솔 Redirect URI 와 동일), `DEV_LOGIN_ENABLED=false`
+- 레포가 public 이므로 `.env`·키를 커밋하지 않는다 (`.gitignore` 에 `.env` 포함)
+
 ### 백엔드 협업 메모
 
 이 저장소에는 백엔드(`backend/`)도 들어 있어 프론트와 같이 고친다 (2026-12-07 이후). 프론트가 필요로 해서 백엔드에 추가한 것:
