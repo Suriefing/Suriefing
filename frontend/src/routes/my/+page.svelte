@@ -175,7 +175,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('my.title')} — Suriefing</title>
+	<title>{t('my.title')} | Suriefing</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-2xl md:px-8 xl:max-w-6xl">

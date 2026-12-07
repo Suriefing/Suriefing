@@ -32,7 +32,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('auth.signingIn')} — Suriefing</title>
+	<title>{t('auth.signingIn')} | Suriefing</title>
 </svelte:head>
 
 <p class="flex min-h-dvh items-center justify-center text-[14px] text-fg-3">

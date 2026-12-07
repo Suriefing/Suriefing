@@ -297,13 +297,13 @@ export function buildMeals(date: string): Cafeteria[] {
 			location: '학생회관',
 			meals: weekend
 				? []
-				: [meal('lunch', s, 5500, '11:00–14:00'), meal('dinner', s + 5, 5500, '17:00–18:30')]
+				: [meal('lunch', s, 6500, '11:00–14:00'), meal('dinner', s + 5, 6500, '17:00–18:30')]
 		},
 		{
 			id: 'staff',
 			name: '교직원식당',
 			location: '대학본부',
-			meals: weekend ? [] : [meal('lunch', s + 2, 7000, '11:30–13:30')]
+			meals: weekend ? [] : [meal('lunch', s + 2, 9000, '11:30–13:30')]
 		}
 	];
 }

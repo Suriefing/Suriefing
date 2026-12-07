@@ -100,7 +100,7 @@
 </script>
 
 <svelte:head>
-	<title>Suriefing — {t('app.tagline')}</title>
+	<title>Suriefing</title>
 </svelte:head>
 
 <!-- 모바일 상단 바 -->
@@ -235,8 +235,9 @@
 					{:else if notices.length === 0}
 						<p class="px-5 py-12 text-center text-[14px] text-fg-3">{t('home.empty')}</p>
 					{:else}
-						{#each notices as notice (notice.id)}
-							<NoticeItem {notice} />
+						{#each notices as notice, i (notice.id)}
+							<!-- 더 보기로 추가된 항목도 처음부터 다시 세지 않게 페이지 안 순서로 지연 -->
+							<NoticeItem {notice} index={i % PAGE_SIZE} />
 						{/each}
 					{/if}
 				</div>

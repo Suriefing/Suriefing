@@ -190,6 +190,13 @@ static/manifest.webmanifest
 - 이모지 사용 금지. 아이콘은 [Icon.svelte](src/lib/components/Icon.svelte)의 선 아이콘만 쓰고, 장식용 아이콘은 넣지 않는다
 - 다크 모드: 시스템 설정 따름 + 마이 페이지에서 수동 전환 (`data-theme`)
 - AI 요약이 보이는 곳에는 "원문 확인" 안내를 함께 둔다
+- 페이지 제목(`<title>`): `[페이지명] | Suriefing`, 홈만 `Suriefing`
+- 애니메이션은 짧고 절제해서(대략 0.25초 이내) — '동작 줄이기' 설정이면 모두 끈다
+  - 페이지 전환: View Transitions ([+layout.svelte](src/routes/+layout.svelte) 의 `onNavigate`, 스타일은 [layout.css](src/routes/layout.css)). 사이드바·하단 탭은 `view-transition-name` 으로 고정
+  - 목록·카드 등장: [motion.ts](src/lib/motion.ts) 의 `in:rise={{ delay: stagger(i) }}`
+  - 로딩: 화면 맨 위 [TopProgress](src/lib/components/TopProgress.svelte)(API 요청·페이지 이동이 150ms 넘게 걸릴 때), [Skeleton](src/lib/components/Skeleton.svelte) shimmer
+  - ⚠️ API 요청 카운터([loading.svelte.ts](src/lib/stores/loading.svelte.ts))는 `untrack` 으로 바꾼다. 화면의 `$effect` 안에서 요청이 시작되므로, 추적되면 effect 가 무한 반복된다(`effect_update_depth_exceeded`)
+- 푸시 알림: 큰 아이콘은 컬러 로고, 작은 아이콘(badge)은 [static/notification-badge.png](static/notification-badge.png) — Android 는 badge 를 투명 배경의 흰색 단색으로만 그리므로 컬러 이미지를 쓰지 않는다
 
 ### 백엔드 API 연동 (backend/docs/03_API명세.md, 로컬 `/docs`·`/openapi.json` 이 정답)
 

@@ -6,6 +6,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
+	import { rise } from '#lib/motion.ts';
 	import { toggleNoticeSchedule } from '#lib/schedule-actions.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
@@ -59,7 +60,7 @@
 </script>
 
 <svelte:head>
-	<title>{notice?.title ?? t('notice.fallbackTitle')} — Suriefing</title>
+	<title>{notice?.title ?? t('notice.fallbackTitle')} | Suriefing</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-2xl md:px-8">
@@ -78,7 +79,7 @@
 				<Skeleton class="mt-6 h-40 w-full rounded-2xl" />
 			</div>
 		{:else}
-			<div class="pt-4 md:pt-0">
+			<div in:rise class="pt-4 md:pt-0">
 				{#if badge}
 					<span
 						class="mb-2 inline-block rounded bg-accent-soft px-1.5 py-px text-[12px] font-semibold text-accent-ink"

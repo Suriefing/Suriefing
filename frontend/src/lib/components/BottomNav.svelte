@@ -8,6 +8,7 @@
 </script>
 
 <nav
+	style="view-transition-name: bottom-nav"
 	class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/90 pb-safe backdrop-blur-xl md:hidden"
 	aria-label={t('nav.main')}
 >

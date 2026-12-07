@@ -4,6 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
+	import { rise, stagger } from '#lib/motion.ts';
 	import type { MealDay } from '#lib/types.ts';
 	import {
 		addDays,
@@ -67,7 +68,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('meal.title')} — Suriefing</title>
+	<title>{t('meal.title')} | Suriefing</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-3xl md:px-8 xl:max-w-6xl">
@@ -135,8 +136,11 @@
 					</div>
 				{/each}
 			{:else}
-				{#each cafeterias as c (c.id)}
-					<section class="rounded-2xl border border-line bg-surface">
+				{#each cafeterias as c, i (c.id)}
+					<section
+						in:rise={{ delay: stagger(i, 60) }}
+						class="rounded-2xl border border-line bg-surface"
+					>
 						<header class="border-b border-line px-5 py-4">
 							<h2 class="text-[16px] font-bold">{c.name}</h2>
 							<p class="mt-0.5 text-[13px] text-fg-3">{c.location}</p>
@@ -158,9 +162,11 @@
 														>{/if}{won(m.price)}{/if}
 											</p>
 										</div>
-										<p class="mt-2 text-[14.5px] leading-relaxed text-fg-2">
-											{m.items.join(' · ')}
-										</p>
+										<ul class="mt-2 space-y-0.5">
+											{#each m.items as item, k (k)}
+												<li class="text-[14.5px] leading-relaxed text-fg-2">{item}</li>
+											{/each}
+										</ul>
 									</div>
 								{/each}
 							</div>

@@ -1,4 +1,5 @@
 import { PUBLIC_API_BASE_URL } from '$app/env/public';
+import { loading } from '#lib/stores/loading.svelte.ts';
 import { clearToken, getToken } from './auth.ts';
 
 export class ApiError extends Error {
@@ -18,9 +19,13 @@ export const setUnauthorizedHandler = (fn: () => void) => (onUnauthorized = fn);
 
 /**
  * 공통 API 요청. 응답이 JSON 이면 파싱해서 돌려준다 (204 는 undefined).
- * 오류 본문은 {"detail": "메시지"} 형태.
+ * 오류 본문은 {"detail": "메시지"} 형태. 진행 중인 요청은 화면 맨 위 로딩 표시줄에 반영된다.
  */
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+	return loading.track(send<T>(path, init));
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
 	const token = getToken();
 	const res = await fetch(`${API_BASE}${path}`, {
 		...init,

@@ -6,8 +6,10 @@
 	import type { Notice } from '#lib/types.ts';
 	import { daysUntil, ddayLabel, formatRelative } from '#lib/utils/date.ts';
 	import Icon from './Icon.svelte';
+	import { rise, stagger } from '#lib/motion.ts';
 
-	let { notice }: { notice: Notice } = $props();
+	/** index: 목록에서의 순서 — 앞쪽 항목부터 차례로 나타나게 한다 */
+	let { notice, index = 0 }: { notice: Notice; index?: number } = $props();
 
 	const added = $derived(schedule.isSaved(notice));
 	const left = $derived(notice.deadline ? daysUntil(notice.deadline) : null);
@@ -18,7 +20,10 @@
 	);
 </script>
 
-<article class="group relative flex gap-4 px-5 py-4.5 transition-colors hover:bg-subtle/60">
+<article
+	in:rise={{ delay: stagger(index) }}
+	class="group relative flex gap-4 px-5 py-4.5 transition-colors hover:bg-subtle/60"
+>
 	<div class="min-w-0 flex-1">
 		<div class="flex items-center gap-2 text-[12.5px]">
 			<span class="font-medium {notice.read ? 'text-fg-3' : 'text-fg-2'}"

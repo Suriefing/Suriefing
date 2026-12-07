@@ -9,6 +9,7 @@
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import type { ScheduleEvent } from '#lib/types.ts';
 	import { chunk, layoutWeek } from '#lib/utils/calendar.ts';
+	import { rise, stagger } from '#lib/motion.ts';
 	import {
 		addDays,
 		formatDayLong,
@@ -92,7 +93,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('schedule.title')} — Suriefing</title>
+	<title>{t('schedule.title')} | Suriefing</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-3xl md:px-8 xl:max-w-6xl">
@@ -131,13 +132,18 @@
 				</div>
 			</div>
 
-			<div class="mt-4 grid grid-cols-7 text-center text-[12px] font-medium text-fg-3">
+			<div
+				class="mt-4 grid grid-cols-7 gap-x-1 text-center text-[12px] font-medium text-fg-3 md:gap-x-1.5"
+			>
 				{#each weekdays() as w (w)}<div class="pb-2">{w}</div>{/each}
 			</div>
 			<div class="space-y-1">
 				{#each weeks as w (w.days[0].iso)}
 					<!-- 한 주: 날짜 칸(버튼) 위에 일정 막대 레이어를 겹쳐 그린다. 막대는 클릭을 아래 날짜 칸으로 넘긴다 -->
-					<div class="week relative grid grid-cols-7" style="--lanes: {w.layout.lanes}">
+					<div
+						class="week relative grid grid-cols-7 gap-x-1 md:gap-x-1.5"
+						style="--lanes: {w.layout.lanes}"
+					>
 						{#each w.days as d, i (d.iso)}
 							{@const isSel = d.iso === selected}
 							<button
@@ -165,7 +171,7 @@
 						{/each}
 
 						<div
-							class="pointer-events-none absolute inset-x-0 top-9 grid auto-rows-[4px] grid-cols-7 gap-y-[3px] md:auto-rows-[18px] md:gap-y-[2px]"
+							class="pointer-events-none absolute inset-x-0 top-9 grid auto-rows-[4px] grid-cols-7 gap-x-1 gap-y-[3px] md:auto-rows-[18px] md:gap-x-1.5 md:gap-y-[2px]"
 							aria-hidden="true"
 						>
 							{#each w.layout.bars as b (b.event.id + ':' + b.col)}
@@ -175,8 +181,8 @@
 										{b.event.kind === 'academic'
 										? 'bg-line-strong md:bg-subtle md:text-fg-2'
 										: 'bg-accent md:bg-accent-soft md:text-accent-ink'}
-										{b.startsHere ? 'ml-0.5 rounded-l-full md:rounded-l-md' : ''}
-										{b.endsHere ? 'mr-0.5 rounded-r-full md:rounded-r-md' : ''}"
+										{b.startsHere ? 'rounded-l-full md:rounded-l-md' : ''}
+										{b.endsHere ? 'rounded-r-full md:rounded-r-md' : ''}"
 								>
 									<!-- 모바일은 가는 선, 태블릿·PC는 제목이 있는 막대 -->
 									<span class="hidden truncate px-1.5 text-[11px] leading-[18px] md:block"
@@ -205,8 +211,9 @@
 				<h2 class="text-[15px] font-bold tabular">{formatDayLong(selected)}</h2>
 				{#if selectedEvents.length}
 					<ul class="mt-3 space-y-2">
-						{#each selectedEvents as e (e.id)}
+						{#each selectedEvents as e, i (e.id)}
 							<li
+								in:rise={{ delay: stagger(i, 40) }}
 								class="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5"
 							>
 								<span

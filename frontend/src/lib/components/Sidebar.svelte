@@ -9,6 +9,7 @@
 </script>
 
 <aside
+	style="view-transition-name: sidebar"
 	class="sticky top-0 hidden h-dvh w-20 shrink-0 flex-col border-r border-line bg-surface md:flex xl:w-64"
 >
 	<a

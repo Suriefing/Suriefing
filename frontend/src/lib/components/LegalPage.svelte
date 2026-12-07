@@ -13,7 +13,7 @@
 </script>
 
 <svelte:head>
-	<title>{doc.title} — Suriefing</title>
+	<title>{doc.title} | Suriefing</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-2xl md:px-8">

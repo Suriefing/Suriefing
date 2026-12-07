@@ -19,7 +19,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('common.login')} — Suriefing</title>
+	<title>{t('common.login')} | Suriefing</title>
 </svelte:head>
 
 <div class="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-5 py-12 md:min-h-dvh">

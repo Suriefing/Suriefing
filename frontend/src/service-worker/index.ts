@@ -81,8 +81,11 @@ self.addEventListener('push', (event) => {
 			body: data.body,
 			// 같은 tag 의 알림은 겹쳐 쌓이지 않고 갱신된다
 			tag: data.tag,
-			icon: '/round-logo/logo-192.png',
-			badge: '/round-logo/logo-64.png',
+			// 알림 본문 옆 큰 아이콘: 컬러 로고 (절대 주소로 줘야 플랫폼마다 안정적으로 불러온다)
+			icon: new URL('/round-logo/logo-192.png', self.location.origin).href,
+			// 상태 표시줄의 작은 아이콘: Android 는 투명 배경의 흰색 단색 이미지만 제대로 그린다.
+			// 컬러 로고를 넣으면 흰 사각형이나 기본 아이콘으로 바뀐다
+			badge: new URL('/notification-badge.png', self.location.origin).href,
 			data: { url: data.url ?? '/' }
 		})
 	);

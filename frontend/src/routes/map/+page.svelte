@@ -91,7 +91,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('map.title')} — Suriefing</title>
+	<title>{t('map.title')} | Suriefing</title>
 </svelte:head>
 
 {#snippet followButton(b: Building, size: 'sm' | 'md' = 'sm')}
