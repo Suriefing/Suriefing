@@ -53,7 +53,7 @@ export interface RawPost {
 	buildings: { id: number; name: string }[];
 	matches_me?: boolean | null;
 	saved?: boolean | null;
-	/** 백엔드에 추가를 요청한 필드 (아직 없으면 undefined) */
+	saved_event_id?: number | null;
 	is_read?: boolean | null;
 	content?: string;
 	author?: string | null;
@@ -152,6 +152,7 @@ export function toNotice(p: RawPost): Notice {
 		buildings: p.buildings,
 		matchesMe: !!p.matches_me,
 		saved: !!p.saved,
+		savedEventId: p.saved_event_id != null ? String(p.saved_event_id) : undefined,
 		read: p.is_read ?? undefined,
 		content: p.content,
 		author: p.author,

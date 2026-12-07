@@ -38,7 +38,7 @@ export interface Api {
 	getChannels(): Promise<Channel[]>;
 	getNotices(query?: NoticeQuery): Promise<NoticePage>;
 	getNotice(id: string): Promise<Notice>;
-	/** 읽음 처리 — 백엔드 지원 전에는 아무 일도 하지 않는다 (READ_SUPPORTED) */
+	/** 읽음 처리 (로그인 사용자, 공지 상세를 열 때) */
 	markRead(id: string): Promise<void>;
 
 	getMonthEvents(year: number, month: number): Promise<ScheduleEvent[]>;

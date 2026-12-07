@@ -76,8 +76,9 @@ class Schedule {
 			const event = await api.saveNotice(notice.id);
 			this.#saved[notice.id] = event.id;
 		} else {
-			// 일정 id 를 모르면(이전에 담은 것) 담기 API가 기존 일정을 돌려주므로 그걸로 id 를 얻는다
-			const id = this.#saved[notice.id] ?? (await api.saveNotice(notice.id)).id;
+			// 일정 id: 이번 방문에서 담은 것 → 공지 응답의 saved_event_id → (둘 다 없으면) 담기 API가 기존 일정을 돌려주므로 그걸로 얻는다
+			const id =
+				this.#saved[notice.id] ?? notice.savedEventId ?? (await api.saveNotice(notice.id)).id;
 			await api.removeEvent(id);
 			this.#saved[notice.id] = null;
 		}

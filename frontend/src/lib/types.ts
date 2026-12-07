@@ -48,10 +48,9 @@ export interface Notice {
 	matchesMe: boolean;
 	/** 내 일정에 담았는지 */
 	saved: boolean;
-	/**
-	 * 읽음 여부 — ⚠️ 백엔드에 아직 없는 필드(요청 중, CLAUDE.md 참고).
-	 * 값이 오면 목록에서 제목을 흐리게 표시한다.
-	 */
+	/** 담았다면 그 일정 id — 취소할 때 바로 쓴다 */
+	savedEventId?: string;
+	/** 읽음 여부(로그인 시). 읽은 공지는 목록에서 제목을 흐리게 표시한다 */
 	read?: boolean;
 	/* 상세에서만 */
 	content?: string;

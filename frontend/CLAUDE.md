@@ -126,8 +126,8 @@ npm run format
 ### 캠퍼스 건물 데이터
 
 - [src/lib/campus.ts](src/lib/campus.ts): OpenStreetMap(Overpass API)에서 캠퍼스 범위의 이름 있는 건물·시설을 조회하고 지도 라벨과 대조해 정리 (2026-11-17). 캠퍼스 밖 시설(화성여객 등)은 제외
-- 건물 이름·좌표는 이 정적 데이터가 기준이다. 백엔드 `/buildings`(DB 숫자 id, 공지 수, 팔로우 여부)와는 **이름으로 연결**한다 → [building-map.ts](src/lib/building-map.ts) (`API_BUILDING_NAME` 표). 연결된 건물만 팔로우·관련 공지가 동작하고, 백엔드에 없는 건물(사회관·ACE교육관·조형관 등 11곳)은 지도에는 보이지만 팔로우 버튼이 숨겨진다
-- 백엔드 시드(`backend/suriefing/shared/seed/buildings.py`)를 이 목록 기준으로 바꾸면 `API_BUILDING_NAME` 표는 필요 없어진다
+- 건물 이름·좌표는 이 정적 데이터가 기준이다. 백엔드 `/buildings`(DB 숫자 id, 공지 수, 팔로우 여부)와는 **이름으로 연결**한다 → [building-map.ts](src/lib/building-map.ts). 백엔드 시드가 이 목록과 같은 이름·좌표로 만들어져 있어 거의 그대로 연결되고, 고운기숙사 A·B·C동만 백엔드의 '기숙사' 한 곳으로 연결하는 예외 표가 있다. 연결된 건물만 팔로우·관련 공지가 동작한다 (연결 안 되면 팔로우 버튼이 숨겨진다)
+- **건물을 추가·수정하면 백엔드 시드(`backend/suriefing/shared/seed/buildings.py`)도 같이 고치고 `uv run python -m suriefing.shared.seed` 를 다시 실행**한다 (백엔드 테스트 `tests/test_seed.py` 가 프론트 `campus.ts` 와 이름·좌표가 같은지 검사한다)
 - 지도 출처 표기(© OpenStreetMap)는 지우지 않는다 (ODbL)
 - 이름은 수원대 공식 캠퍼스맵 기준: OSM '체육대학' → '체육관'(id `gym`). '문화예술융합대학(아마랜스홀)'은 OSM에 이름이 없어 공식 지도의 위치·모양으로 건물(way 485980397)을 추정해 추가함 — 실제 위치 확인 필요
 
@@ -155,7 +155,7 @@ src/
     floors.ts             건물 층별 안내 데이터 로더 (static/data/suwon_campusmap)
     i18n/                 ko.ts(기준)·en.ts 사전 + t() 함수
     api/types.ts          Api 인터페이스 (실제·목업 공통)
-    api/real.ts           실제 백엔드 호출 + 변환 (READ_SUPPORTED 플래그 주의)
+    api/real.ts           실제 백엔드 호출 + 변환
     api/mappers.ts        백엔드 응답(snake_case, 숫자 id) → 화면 모델
     api/client.ts         fetch 래퍼 — Bearer 토큰, 401 → 토큰 삭제·비로그인 전환
     api/auth.ts           토큰 저장 (localStorage)
@@ -210,24 +210,22 @@ static/manifest.webmanifest
 - 시각은 UTC(`Z`), 날짜(`deadline` 등)는 KST 기준 `YYYY-MM-DD`
 - 공지 AI 요약은 크롤러의 `AI_PROVIDER` 에 따라 달라진다 (`heuristic` 이면 본문 첫 줄 수준, `claude` 면 Haiku 요약)
 
-### 백엔드에 요청한 것 (아직 반영 전 — 프론트는 대비해 둠)
+### 백엔드 협업 메모
 
-| 요청                                                                    | 프론트 상태                                                                                    |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 공지 읽음: 목록·상세 응답에 `is_read`(boolean)                          | 매퍼가 `is_read` 를 `read` 로 읽는다. 값이 오면 목록 제목·요약이 흐려진다                      |
-| 읽음 처리: `PUT /posts/{id}/read`                                       | [api/real.ts](src/lib/api/real.ts) 의 `READ_SUPPORTED = false` → API가 생기면 `true` 로 바꾼다 |
-| 공지에 `saved_event_id`                                                 | 있으면 취소할 때 `POST` 를 한 번 덜 부를 수 있다 (선택)                                        |
-| 건물 시드를 `campus.ts` 기준(32곳, 실제 좌표)으로                       | 지금은 이름 연결표로 맞춤. 백엔드에 없는 11곳은 팔로우 불가. 시드 좌표는 실제 캠퍼스와 다르다  |
-| '맞춤 이유'(어떤 설정과 맞는지)                                         | 보류 — 지금은 `matches_me`(boolean)만 쓰고 '맞춤' 태그만 표시                                  |
-| Windows 개발 환경: `alembic.ini` 한글 주석(cp949 오류), `tzdata` 의존성 | 백엔드 담당 확인 (아래 참고)                                                                   |
+이 저장소에는 백엔드(`backend/`)도 들어 있어 프론트와 같이 고친다 (2026-12-07 이후). 프론트가 필요로 해서 백엔드에 추가한 것:
 
-Windows(한국어 로케일)에서 백엔드를 로컬로 돌릴 때: `alembic upgrade head` 가 `alembic.ini` 의 한글 주석 때문에 cp949 디코딩 오류로 실패하고, `Asia/Seoul` 타임존을 찾지 못한다(`tzdata` 패키지 필요). 위 둘이 해결되면 `uv sync` 후 README 순서대로 동작한다.
+- 공지 읽음: `post_reads` 테이블, `PUT /posts/{id}/read`(멱등), 공지 응답의 `is_read`
+- 공지 응답의 `saved_event_id` (일정 취소 때 일정 id)
+- 건물 시드를 `campus.ts` 기준(실제 좌표)으로 정리
+- Windows(한국어)에서 서버 실행: `alembic.ini` ASCII 전용, `tzdata` 의존성
+
+로컬에서 백엔드 돌리기: `backend/README.md` 의 빠른 시작. 기존 DB가 있으면 `uv run alembic upgrade head`(읽음 테이블)와 `uv run python -m suriefing.shared.seed`(건물 이름·좌표 갱신)를 다시 실행한다.
+
+보류: '맞춤 이유'(어떤 설정과 맞는지)는 아직 필요한지 정하지 못해 `matches_me`(boolean)만 쓰고 '맞춤' 태그만 보여준다.
 
 ## 9. 미정 / 확인할 것
 
-- [ ] 공지 읽음 표시 — 백엔드 `is_read`·`PUT /posts/{id}/read` (위 표)
-- [ ] 건물 시드 정리 — 백엔드 건물 목록을 `campus.ts` 기준으로 (위 표)
-- [ ] '맞춤 이유' 표시 여부 — 필요하면 백엔드에 `matches` 이유 목록 요청
+- [ ] '맞춤 이유' 표시 여부 — 필요하면 백엔드에 `matches` 이유 목록 추가
 - [ ] 영어 사용자에게 공지 요약을 영어로도 줄 수 있는지 (현재 화면 문구만 영어, 공지·학식 데이터는 한국어 그대로)
 - [ ] 배포처 (Vercel / Netlify / GitHub Pages 등) — SPA fallback 설정이 배포처마다 다름. 백엔드 HTTPS 노출·`CORS_ORIGINS` 필요
 - [ ] 푸시 알림 실제 수신 확인 — 구독·서버 등록까지는 확인함 (알림 표시는 크롤러가 새 공지를 저장할 때 발송되는 것을 운영 환경에서 확인)

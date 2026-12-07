@@ -106,6 +106,7 @@ function toNotice(f: NoticeFixture, detail = false): Notice {
 			: [],
 		matchesMe,
 		saved: userEvents().some((e) => e.postId === f.id),
+		savedEventId: userEvents().find((e) => e.postId === f.id)?.id,
 		read: user ? load<string[]>(READ_KEY, []).includes(f.id) : undefined,
 		...(detail ? { content: f.points.map((x) => `• ${x}`).join('\n'), author: null, target } : {})
 	};

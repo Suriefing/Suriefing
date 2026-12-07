@@ -27,12 +27,6 @@ import {
 
 const json = (body: unknown) => JSON.stringify(body);
 
-/**
- * 읽음 처리 API(PUT /posts/{id}/read)와 공지의 is_read 필드가 백엔드에 생기면 true 로 바꾼다.
- * (CLAUDE.md '백엔드에 요청한 것' 참고)
- */
-export const READ_SUPPORTED = false;
-
 export const realApi: Api = {
 	async getMe() {
 		if (!getToken()) return null;
@@ -103,7 +97,6 @@ export const realApi: Api = {
 	},
 
 	async markRead(id) {
-		if (!READ_SUPPORTED) return;
 		await request<void>(`/posts/${id}/read`, { method: 'PUT' });
 	},
 
