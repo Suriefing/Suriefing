@@ -1,0 +1,40 @@
+name: crawler
+
+# 외부 cronjob.org 가 GitHub API(workflow_dispatch)를 호출해 실행한다. schedule 트리거는 없다.
+# 노트북의 크롤러 전용 self-hosted runner(라벨 crawler)에서 돈다. 배포 러너(라벨 api)와 라벨로 분리되어 서로 job 을 가져가지 않는다.
+# 설정은 Secret ENV_FILE(deploy-api 와 같은 .env 전체)을 이 러너 작업 폴더에 .env 로 써서 쓴다. 러너에 인터넷만 되면 된다(uv 는 아래에서 설치).
+on:
+  workflow_dispatch:
+    inputs:
+      reminders:
+        description: '크롤링 후 일정 D-n 푸시 알림도 실행'
+        type: boolean
+        default: false
+      only:
+        description: '일부 소스만 실행(쉼표 구분, 비우면 전체)'
+        type: string
+        default: ''
+
+concurrency: { group: crawler, cancel-in-progress: false }   # 이전 실행이 안 끝났으면 겹쳐 돌리지 않음
+
+jobs:
+  crawl:
+    runs-on: [self-hosted, crawler]
+    timeout-minutes: 30
+    defaults: { run: { working-directory: backend } }
+    env:
+      ENV_FILE: ${{ secrets.ENV_FILE }}
+      REMINDERS: ${{ inputs.reminders }}
+      ONLY: ${{ inputs.only }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: .env 생성
+        run: (umask 077; printf '%s\n' "$ENV_FILE" | tr -d '\r' | grep -v '^TUNNEL_TOKEN=' > .env)
+      - run: uv sync --frozen --no-dev
+      - name: crawl
+        run: |
+          args=()
+          [ "$REMINDERS" = true ] && args+=(--reminders)
+          [ -n "$ONLY" ] && args+=(--only "$ONLY")
+          uv run python -m suriefing.crawler "${args[@]}"
