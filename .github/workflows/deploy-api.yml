@@ -1,0 +1,67 @@
+name: deploy-api
+
+# main 에 push(backend/ 변경 시) → 테스트 → API 이미지만 빌드해 GHCR 에 push → 노트북의 self-hosted runner 가 docker compose 로 배포.
+# 터널은 공식 cloudflare/cloudflared 이미지를 compose 가 그대로 쓴다(빌드 없음). 설정은 Secret ENV_FILE(.env 전체) 하나.
+# 반드시 push 트리거만 쓴다 — self-hosted runner 는 외부 PR 코드를 실행하면 안 된다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'                  # backend 폴더가 바뀔 때만 (프론트 변경은 배포하지 않는다)
+      - '!backend/docs/**'            # 문서만 바뀐 push 는 재배포하지 않는다
+      - '!backend/**/*.md'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+
+concurrency: { group: deploy-api, cancel-in-progress: false }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run pytest
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-api" >> "$GITHUB_OUTPUT"   # GHCR 은 소문자만 허용
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          platforms: ${{ vars.DOCKER_PLATFORMS || 'linux/amd64' }}   # 노트북이 arm64 면 변수 DOCKER_PLATFORMS=linux/arm64
+          tags: |
+            ${{ steps.name.outputs.image }}:${{ github.sha }}
+            ${{ steps.name.outputs.image }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: [self-hosted, api]    # 라벨 api 인 러너만 받는다 (크롤러 러너는 라벨 crawler 라 서로 job 을 가져가지 않는다)
+    timeout-minutes: 15
+    permissions: { contents: read, packages: read }
+    defaults: { run: { working-directory: backend } }
+    env:
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}    # 비우면 ~/suriefing. .env, tunnel.env 생성 + data/(DB), backups/ 보관. 러너 작업 폴더 밖이어야 한다
+      API_IMAGE: ${{ needs.build.outputs.image }}
+      IMAGE_TAG: ${{ github.sha }}
+      ENV_FILE: ${{ secrets.ENV_FILE }}     # .env 전체 (TUNNEL_TOKEN 줄 포함)
+    steps:
+      - uses: actions/checkout@v4
+      - name: GHCR 로그인
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: ./deploy/deploy.sh

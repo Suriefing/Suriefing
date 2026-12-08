@@ -18,7 +18,7 @@
 {"date":"2026-11-27","nickname":"수원이","new_count":2,"deadline_week_count":5,
  "top_deadline":{"post_id":79,"title":"…","d_day":2},
  "upcoming_events":[{"id":3,"kind":"academic","title":"학기말고사","start_date":"2026-12-08","end_date":"2026-12-14","d_day":11}],
- "today_meals":[{"key":"student","name":"학생식당","location":"종합강의동","meals":[{"meal_type":"lunch","label":"중식","corner":"Little Kitchen","menu":["장칼국수","…"],"start_time":"11:00","end_time":"14:00","price":5500}]}]}
+ "today_meals":[{"key":"student","name":"학생식당","location":"종합강의동","meals":[{"meal_type":"lunch","label":"중식","corner":"Little Kitchen","menu":["장칼국수","…"],"start_time":"11:00","end_time":"14:00","price":6500}]}]}
 ```
 
 ### POST /me/events

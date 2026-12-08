@@ -17,6 +17,8 @@ def get_or_create_by_kakao(db: Session, kakao_id: int, nickname: str | None, ima
                     profile=UserProfile(), settings=UserSettings())
         db.add(user)
         logger.info('신규 가입: kakao_id=%s', kakao_id)
+    elif nickname and user.nickname == '수원이':    # 기본값이던 계정은 카카오 닉네임을 받으면 채운다 (직접 바꾼 이름은 유지)
+        user.nickname = nickname
     user.last_login_at = utcnow()
     if image:
         user.profile_image = image

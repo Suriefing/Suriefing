@@ -52,7 +52,9 @@ suriefing/
    └─ ai/                  분석기 (claude = Haiku 5.5(프롬프트 캐시 선택), heuristic = 대체용, factory.py 가 선택)
 alembic/                   마이그레이션
 tests/
-.github/workflows/crawler.yml   self-hosted runner 에서 30분마다 크롤링
+.github/workflows/ (저장소 루트)    crawler.yml 수동 실행 전용(cronjob.org 가 호출, crawler 러너)
+                                   deploy-api.yml main 의 backend/ 변경 push → 테스트·이미지 빌드·노트북 배포
+Dockerfile, compose.yml, deploy/   API 이미지, api+tunnel(공식 이미지) 구성, 배포 스크립트
 ```
 
 ## 설정 (.env)
@@ -71,11 +73,71 @@ tests/
 - **AI 분석**: 기본은 Claude Haiku 5.5(`ANTHROPIC_API_KEY` 필요). 응답 형식은 structured output(JSON 스키마)으로 강제하고, 시스템 프롬프트 캐시는 기본 꺼짐(`AI_PROMPT_CACHE=true` 로 켬. 프롬프트가 최소 캐시 길이 512토큰보다 짧으면 켜도 적용되지 않음). 키가 없거나 호출이 실패하면 규칙 기반(heuristic)으로 자동 대체되어 크롤링이 멈추지 않는다. LLM 없이 돌리려면 `AI_PROVIDER=heuristic`.
 - 일부만 실행: `uv run python -m suriefing.crawler --only dorm,library`
 
-## 운영 (노트북 서버 + self-hosted runner)
-1. API: `uv run uvicorn suriefing.api.main:app --host 0.0.0.0 --port 8000` (프로세스 유지는 tmux/systemd 등).
-2. 러너: 같은 PC에 GitHub self-hosted runner 설치(+ `uv`). 저장소 Secrets/Variables 에 `.env` 와 같은 이름으로 `API_BASE_URL`(예: `http://localhost:8000`), `INTERNAL_API_KEY`, `AI_PROVIDER`, 필요한 AI 키 등록 → `.github/workflows/crawler.yml` 이 30분마다 크롤링, 매일 08:00(KST)에는 일정 D-n 알림까지 실행.
-3. 로그: 콘솔 출력. 파일로 남기려면 `uv run uvicorn ... >> api.log 2>&1`. 크롤 결과 이력은 `crawl_runs` 테이블.
-4. 프론트(Vercel, HTTPS)에서 호출하려면 API도 HTTPS로 노출해야 하고(브라우저 mixed-content 차단, 푸시도 HTTPS 필요), `CORS_ORIGINS` 에 프론트 주소를 넣는다.
+## 운영 (노트북 + Docker + Cloudflare Tunnel, 크롤러는 cronjob.org)
+- **배포**: `main` 에 push(`backend/` 가 바뀐 경우, 문서만 바뀐 경우 제외, 수동 실행도 가능) → 저장소 루트 `.github/workflows/deploy-api.yml` 이 **테스트 → API 이미지만 빌드해 GHCR push → 노트북의 `api` 러너가 `docker compose` 로 배포**. 터널은 공식 `cloudflare/cloudflared` 이미지를 그대로 쓴다(빌드 없음). 배포 전 DB 백업, `/health` 실패 시 이전 태그로 롤백.
+- **크롤러**: `crawler.yml` 은 수동 실행(workflow_dispatch) 전용. 외부 **cronjob.org** 가 GitHub API 로 호출하고, 노트북의 `crawler` 러너에서 돈다.
+- **설정**: Secret **`ENV_FILE` 하나**에 `.env` 파일 내용 전체. API·크롤러·터널이 모두 이것만 쓴다.
+- **DB**: 노트북의 `DEPLOY_DIR/data/suriefing.db`(기본 `~/suriefing/data`)에 저장된다. 컨테이너를 지우고 다시 만들어도, 이미지를 바꿔도 남는다(호스트 폴더 마운트). `~/suriefing/data` 는 러너 작업 폴더(`runners/*/_work`) 바깥이라 체크아웃 정리에 영향받지 않는다. `docker compose down -v` 와 `rm -rf ~/suriefing/data`, `~/suriefing` 통째 삭제만 조심한다.
+
+### 폴더 구성: 전부 `~/suriefing` 안에
+```
+~/suriefing/
+├─ .env, tunnel.env        배포 때마다 Secret ENV_FILE 에서 생성 (API용 / 터널용)
+├─ data/suriefing.db       DB (재배포해도 유지)
+├─ backups/                배포 전 DB 백업 (최근 14개)
+└─ runners/
+   ├─ api/                 배포용 러너 (라벨 api)      작업 폴더: runners/api/_work
+   └─ crawler/             크롤러용 러너 (라벨 crawler)  작업 폴더: runners/crawler/_work
+```
+- 러너의 작업 폴더(`runners/*/_work`)는 체크아웃마다 정리되지만, DB·설정은 그 바깥인 `~/suriefing/data` 등에 있어서 영향이 없다. `~/suriefing/runners` 를 통째로 지우지 않는 한 안전하다.
+- `deploy.sh` 는 `DEPLOY_DIR`(= `~/suriefing`)이 러너 작업 폴더 *안쪽*일 때만 중단한다. 이 구성은 반대(러너가 `DEPLOY_DIR` 안)라 해당하지 않는다.
+
+### 러너 두 개가 충돌하지 않게 하는 법
+같은 노트북에 러너를 둘 설치해도 아래 4가지만 지키면 부딪히지 않는다.
+1. **라벨로 job 분리**: 배포 job 은 `[self-hosted, api]`, 크롤러 job 은 `[self-hosted, crawler]`. 라벨이 맞는 러너만 job 을 받으므로 크롤러가 배포 러너로, 배포가 크롤러 러너로 가는 일이 없다. (라벨 없이 `self-hosted` 만 쓰면 아무 러너나 가져간다.)
+2. **폴더·이름 분리**: 러너마다 별도 폴더(`~/suriefing/runners/api`, `~/suriefing/runners/crawler`)에 압축을 풀고 이름도 다르게 한다. 작업 폴더(`_work`)가 각자 따로라 체크아웃과 `.env` 가 섞이지 않는다.
+3. **서비스도 따로**: 각 폴더에서 `sudo ./svc.sh install && sudo ./svc.sh start` (systemd 유닛이 폴더별로 생긴다).
+4. **공유 자원은 러너 밖에**: DB·설정은 `~/suriefing` 바로 아래(배포 러너만 씀)에 있고, 크롤러는 DB 에 직접 접근하지 않고 공개 주소 `API_BASE_URL` 로 API 를 호출한다. 두 워크플로의 `concurrency` 그룹(`deploy-api`, `crawler`)도 달라서 서로 기다리지 않는다.
+
+```bash
+# 저장소 Settings > Actions > Runners > New self-hosted runner 에서 받은 다운로드 주소·토큰을 쓴다 (토큰은 러너마다 새로 발급)
+mkdir -p ~/suriefing/data ~/suriefing/backups ~/suriefing/runners/api ~/suriefing/runners/crawler
+
+cd ~/suriefing/runners/api        # 여기서 러너 압축 해제 (curl -o … && tar xzf …)
+./config.sh --url https://github.com/<소유자>/<저장소> --token <토큰> --name suriefing-api     --labels api     --unattended
+sudo ./svc.sh install && sudo ./svc.sh start
+
+cd ~/suriefing/runners/crawler    # 여기서 러너 압축 해제
+./config.sh --url https://github.com/<소유자>/<저장소> --token <토큰> --name suriefing-crawler --labels crawler --unattended
+sudo ./svc.sh install && sudo ./svc.sh start
+```
+- `api` 러너는 실행 계정이 `docker` 그룹이어야 한다. `crawler` 러너는 인터넷만 되면 된다(워크플로가 uv 를 설치).
+- 러너가 둘 다 같은 계정이면 서로의 파일을 읽을 수 있다. 신경 쓰이면 계정을 나눈다(`api` 러너만 docker 권한).
+- 상태 확인/중지: 각 러너 폴더에서 `sudo ./svc.sh status` / `stop`. 제거: `sudo ./svc.sh uninstall` 후 `./config.sh remove --token <토큰>`.
+
+**한 번만 준비**
+1. 노트북에 Docker + compose 설치, 위 명령으로 `~/suriefing/runners/` 아래에 러너 2개 등록.
+2. 저장소 Secret `ENV_FILE` 에 `.env` 전체를 붙여 넣는다 ([.env.example](.env.example) 기준 운영 값).
+   - `JWT_SECRET`·`INTERNAL_API_KEY` 변경, `DEV_LOGIN_ENABLED=false`, `CLIENT_URL`/`CORS_ORIGINS`=프론트 주소, `KAKAO_REDIRECT_URI=https://api.suriefing.com/auth/kakao/callback`, `ROOT_PATH` 는 비움
+   - `API_BASE_URL=https://api.suriefing.com` (크롤러가 공개 주소로 호출. 컨테이너 포트는 밖에 열지 않는다)
+   - `TUNNEL_TOKEN=<Cloudflare 터널 토큰>` — 한 줄, 줄 끝에 주석을 붙이지 않는다. 배포 시 `tunnel.env` 로 분리되어 터널 컨테이너에만 전달된다(크롤러 `.env` 에서도 제외).
+   - 값을 바꾸면 Secret 수정 후 deploy-api 수동 실행. 크롤러는 다음 실행부터 반영.
+3. Cloudflare 터널 Public hostname: `api.suriefing.com` → **`http://api:8000`** (compose 서비스 이름. `localhost` 가 아니다).
+4. 노트북이 arm64 면 저장소 변수 `DOCKER_PLATFORMS=linux/arm64`. 설정 폴더 변경은 변수 `DEPLOY_DIR`.
+5. 이전 서버의 DB 를 옮기려면 배포 전에 `suriefing.db` 를 `~/suriefing/data/` 에 복사한다.
+6. 저장소가 public 이면 외부 PR 이 러너에서 실행되지 않도록 fork PR 승인 필수로 설정.
+
+**cronjob.org 설정** (작업 2개)
+- 공통: `POST https://api.github.com/repos/<소유자>/<저장소>/actions/workflows/crawler.yml/dispatches`, 헤더 `Authorization: Bearer <토큰>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, 성공 응답은 204.
+- 토큰: GitHub fine-grained PAT, **이 저장소만** + 권한 `Actions: Read and write` 하나만.
+- 30분마다: 본문 `{"ref":"main"}`
+- 매일 08:00(KST, 시간대를 Asia/Seoul 로): 본문 `{"ref":"main","inputs":{"reminders":"true"}}`
+
+**운영 팁**
+- 로그: `docker logs -f suriefing-api` / `suriefing-tunnel`. 백업: `~/suriefing/backups/` 최근 14개. 롤백 후 마이그레이션은 되돌리지 않으므로 필요하면 최신 백업을 `data/suriefing.db` 로 복원.
+- 수동 배포: `DEPLOY_DIR=~/suriefing API_IMAGE=ghcr.io/<소문자 아이디>/<저장소>-api IMAGE_TAG=<SHA 또는 latest> ./deploy/deploy.sh` (`ENV_FILE` 이 없으면 폴더의 `.env`·`tunnel.env` 사용)
+- 로컬 개발: `uv run uvicorn suriefing.api.main:app --port 8000`.
+- 프론트(Vercel, HTTPS)에서 호출하려면 API 도 HTTPS 여야 하고(푸시도 HTTPS 필요) `CORS_ORIGINS` 에 프론트 주소를 넣는다.
 
 ## 알려진 한계
 - 수원대 게시판이 2페이지 이후를 지원하지 않아 소스당 최근 1페이지(10~30건)만 수집.

@@ -23,7 +23,7 @@ CAFETERIAS = {
     '학생': dict(key='student', name='학생식당', location='종합강의동', info={
         MealType.LUNCH: ('11:00', '14:00', 6500), MealType.DINNER: ('17:00', '18:30', 6500)}),
     '교직원': dict(key='staff', name='교직원식당', location='종합강의동', info={
-        MealType.LUNCH: ('11:30', '13:30', 9000)}),
+        MealType.LUNCH: ('11:00', '14:00', 9000)}),
 }
 
 
