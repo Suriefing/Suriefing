@@ -1,6 +1,6 @@
 """크롤러 실행: uv run python -m suriefing.crawler [--only dorm,library] [--limit 1] [--reminders]
 
-GitHub Actions self-hosted runner의 cron에서 이 명령을 실행한다. 한 소스가 실패해도 나머지는 계속 진행하며,
+GitHub Actions(crawler.yml, 외부 cronjob.org 가 호출)에서 이 명령을 실행한다. 한 소스가 실패해도 나머지는 계속 진행하며,
 실패가 하나라도 있으면 종료 코드 1로 끝나 Actions에서 실패로 표시된다.
 """
 import argparse

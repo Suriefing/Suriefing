@@ -61,7 +61,7 @@ def test_academic_and_cafeteria(client, internal):
     d = today_kst()
     client.put('/internal/academic-events', headers=internal, json={'events': [{'title': '기말고사', 'start_date': d.isoformat()}]})
     client.put('/internal/meals', headers=internal, json={'meals': [dict(
-        cafeteria_key='student', cafeteria_name='학생식당', date=d.isoformat(), meal_type='lunch', menu=['밥', '국'], price=5500)]})
+        cafeteria_key='student', cafeteria_name='학생식당', date=d.isoformat(), meal_type='lunch', menu=['밥', '국'], price=6500)]})
     home = client.get('/home').json()
     assert home['upcoming_events'][0]['title'] == '기말고사' and home['nickname'] is None
     assert home['today_meals'][0]['meals'][0]['menu'] == ['밥', '국']

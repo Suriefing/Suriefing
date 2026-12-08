@@ -17,7 +17,7 @@ def test_cafeteria_parse():
     meals = CafeteriaMenu(None).parse(CAFETERIA_HTML)
     assert len(meals) == 5   # 학생 중식 2일 + 석식 1일(빈 칸 제외) + 교직원 중식 2일
     first = meals[0]
-    assert (first.cafeteria_key, first.corner, first.menu, first.start_time, first.price) == ('student', 'Little Kitchen', ['장칼국수', '군만두'], '11:00', 5500)
+    assert (first.cafeteria_key, first.corner, first.menu, first.start_time, first.price) == ('student', 'Little Kitchen', ['장칼국수', '군만두'], '11:00', 6500)
     staff = [m for m in meals if m.cafeteria_key == 'staff']
     assert staff[1].date.isoformat() == '2026-11-24' and staff[1].corner == '' and staff[1].menu == ['카레']
 

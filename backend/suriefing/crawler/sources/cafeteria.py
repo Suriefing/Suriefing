@@ -21,9 +21,9 @@ _RANGE_RE = re.compile(r'(\d{4})-(\d{2})-(\d{2})\(.\)\s*~')
 # 학교 공지로 바뀌면 이 표만 고치면 된다.
 CAFETERIAS = {
     '학생': dict(key='student', name='학생식당', location='종합강의동', info={
-        MealType.LUNCH: ('11:00', '14:00', 5500), MealType.DINNER: ('17:00', '18:30', 5500)}),
+        MealType.LUNCH: ('11:00', '14:00', 6500), MealType.DINNER: ('17:00', '18:30', 6500)}),
     '교직원': dict(key='staff', name='교직원식당', location='종합강의동', info={
-        MealType.LUNCH: ('11:30', '13:30', 7000)}),
+        MealType.LUNCH: ('11:00', '14:00', 9000)}),
 }
 
 
