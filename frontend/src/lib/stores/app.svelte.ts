@@ -1,6 +1,7 @@
+import type { Theme } from '#lib/types.ts';
 import { load, save } from '#lib/utils/storage.ts';
 
-export type Theme = 'system' | 'light' | 'dark';
+export type { Theme } from '#lib/types.ts';
 
 interface BeforeInstallPromptEvent extends Event {
 	prompt(): Promise<void>;

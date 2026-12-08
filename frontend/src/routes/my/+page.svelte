@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { buildingName } from '#lib/campus.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -7,11 +8,13 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import Switch from '#lib/components/Switch.svelte';
+	import WithdrawDialog from '#lib/components/WithdrawDialog.svelte';
 	import { api } from '#lib/api/index.ts';
 	import { LANGUAGES, i18n, t } from '#lib/i18n/index.svelte.ts';
-	import { app, type Theme } from '#lib/stores/app.svelte.ts';
+	import { app } from '#lib/stores/app.svelte.ts';
+	import { CONTACT_EMAIL } from '#lib/legal/info.ts';
+	import { disablePush, enablePush, forgetDevicePush, hasPushSubscription } from '#lib/push.ts';
 	import { guide } from '#lib/stores/guide.svelte.ts';
-	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import type {
@@ -19,6 +22,7 @@
 		Building,
 		EnrollmentStatus,
 		Language,
+		Theme,
 		UserProfile
 	} from '#lib/types.ts';
 
@@ -28,14 +32,16 @@
 		status: 'enrolled',
 		grade: null,
 		major: '',
-		dormitory: false,
-		language: 'ko'
+		dormitory: false
 	};
 
 	let form = $state<UserProfile>({ ...EMPTY });
 	let saving = $state(false);
 	let buildings = $state<Building[]>([]);
-	let notifyPermission = $state<NotificationPermission | 'unsupported'>('default');
+	const readPermission = (): NotificationPermission | 'unsupported' =>
+		'Notification' in window ? Notification.permission : 'unsupported';
+	/** 브라우저 알림 권한 (스위치를 누른 뒤 다시 읽는다) */
+	let notifyPermission = $derived(readPermission());
 
 	// 로그인 사용자가 바뀔 때만 저장된 프로필로 폼을 채운다 (작성 중인 값 유지)
 	let filledFor: string | null = null;
@@ -43,22 +49,37 @@
 		const user = session.user;
 		if (user && filledFor !== user.id) {
 			filledFor = user.id;
-			form = { ...EMPTY, ...user.profile, language: i18n.lang };
+			form = { ...EMPTY, ...user.profile };
 		}
 	});
 
+	// 팔로우한 건물 — 로그인 상태가 바뀌면 다시 받는다
 	$effect(() => {
+		if (session.status === 'loading') return;
+		void session.user?.id;
+		let stale = false;
 		api
 			.getBuildings()
-			.then((b) => (buildings = b))
+			.then((b) => !stale && (buildings = b))
 			.catch(() => {});
-		notifyPermission = 'Notification' in window ? Notification.permission : 'unsupported';
+		return () => (stale = true);
 	});
 
-	const isStudent = $derived(form.affiliation !== 'staff');
-	const followedBuildings = $derived(
-		buildings.filter((b) => session.user?.followedBuildings.includes(b.id))
+	/** 이 기기의 푸시 구독 여부 (확인 전엔 null) */
+	let deviceSubscribed = $state<boolean | null>(null);
+	$effect(() => {
+		hasPushSubscription().then((v) => (deviceSubscribed = v));
+	});
+
+	/** 알림 스위치: 서버 설정이 켜져 있고, 브라우저 권한이 있고, 이 기기에 구독이 있어야 켜진 것 */
+	let notifyOn = $derived(
+		!!session.user?.settings.notifyEnabled &&
+			notifyPermission === 'granted' &&
+			deviceSubscribed === true
 	);
+
+	const isStudent = $derived(form.affiliation !== 'staff');
+	const followedBuildings = $derived(buildings.filter((b) => b.followed));
 	const profileLine = $derived.by(() => {
 		const p = session.user?.profile;
 		if (!p) return t('my.profileEmpty');
@@ -90,28 +111,61 @@
 		}
 	}
 
-	/** 언어는 즉시 적용 + (프로필이 있으면) 서버에도 저장 — 알림 문구 언어에 쓰인다 */
-	function changeLanguage(lang: Language) {
-		i18n.set(lang);
-		form.language = lang;
-		const profile = session.user?.profile;
-		if (profile && profile.language !== lang) {
-			session.updateProfile({ ...profile, language: lang }).catch(() => {});
+	/** 언어는 즉시 적용하고, 로그인 상태면 서버에도 저장한다 (알림 문구 언어에 쓰인다) */
+	function changeLanguage(language: Language) {
+		i18n.set(language);
+		if (session.authed) session.updateSettings({ language }).catch(() => {});
+	}
+
+	function changeTheme(theme: Theme) {
+		app.setTheme(theme);
+		if (session.authed) session.updateSettings({ theme }).catch(() => {});
+	}
+
+	/** 스위치가 바뀐 뒤 호출된다. 실패하면 원래대로 돌린다 */
+	async function toggleNotifications() {
+		const want = notifyOn;
+		if (!session.authed) {
+			notifyOn = false;
+			toast.show(t('my.notifyNeedLogin'), { label: t('common.login'), href: resolve('/login') });
+			return;
+		}
+		try {
+			if (want) await enablePush();
+			else await disablePush();
+			deviceSubscribed = want;
+			toast.show(want ? t('my.notifyEnabled') : t('my.notifyOff'));
+		} catch {
+			notifyOn = !want;
+			toast.show(t('my.notifyFailed'));
+		} finally {
+			notifyPermission = readPermission();
 		}
 	}
 
-	async function enableNotifications() {
-		if (!('Notification' in window)) return;
-		notifyPermission = await Notification.requestPermission();
-		// TODO: 백엔드 VAPID 공개키로 PushManager.subscribe → 구독 정보 서버 전송
-		if (notifyPermission === 'granted') toast.show(t('my.notifyEnabled'));
+	let withdrawOpen = $state(false);
+	let withdrawing = $state(false);
+
+	/** 회원 탈퇴: 이 기기의 푸시 구독을 먼저 지우고, 서버의 계정·개인 데이터를 삭제한 뒤 홈으로 */
+	async function withdraw() {
+		withdrawing = true;
+		try {
+			await forgetDevicePush();
+			await session.deleteAccount();
+			filledFor = null;
+			withdrawOpen = false;
+			toast.show(t('my.withdrawn'));
+			await goto(resolve('/'), { replace: true });
+		} catch {
+			toast.show(t('my.withdrawFailed'));
+		} finally {
+			withdrawing = false;
+		}
 	}
 
 	async function logout() {
 		await session.logout();
 		filledFor = null;
-		schedule.reset();
-		schedule.load();
 		toast.show(t('my.loggedOut'));
 	}
 
@@ -121,7 +175,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('my.title')} — Suriefing</title>
+	<title>{t('my.title')} | Suriefing</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-2xl md:px-8 xl:max-w-6xl">
@@ -287,7 +341,7 @@
 						<div>
 							<p class="text-[14.5px] font-medium">{t('my.notify')}</p>
 							<p class="text-[12.5px] text-fg-3">
-								{#if notifyPermission === 'granted'}{t('my.notifyOn')}
+								{#if notifyOn}{t('my.notifyOn')}
 								{:else if notifyPermission === 'denied'}{t('my.notifyDenied')}
 								{:else if notifyPermission === 'unsupported'}{t('my.notifyUnsupported')}
 								{:else}{t('my.notifyDefault')}{/if}
@@ -295,9 +349,9 @@
 						</div>
 						<Switch
 							label={t('my.notify')}
-							checked={notifyPermission === 'granted'}
-							disabled={notifyPermission !== 'default'}
-							onchange={enableNotifications}
+							bind:checked={notifyOn}
+							disabled={notifyPermission === 'denied' || notifyPermission === 'unsupported'}
+							onchange={toggleNotifications}
 						/>
 					</div>
 
@@ -305,7 +359,7 @@
 						<p class="text-[14.5px] font-medium">{t('my.theme')}</p>
 						<Segmented
 							label={t('my.theme')}
-							bind:value={() => app.theme, (v: Theme) => app.setTheme(v)}
+							bind:value={() => app.theme, (v: Theme) => changeTheme(v)}
 							options={[
 								{ value: 'system', label: t('my.theme.system') },
 								{ value: 'light', label: t('my.theme.light') },
@@ -364,7 +418,58 @@
 					<Icon name="logout" size={18} />
 					{t('my.logout')}
 				</button>
+				<button
+					type="button"
+					onclick={() => (withdrawOpen = true)}
+					class="mx-auto block px-3 py-1 text-[13px] text-fg-3 underline underline-offset-2 hover:text-fg-2"
+				>
+					{t('my.withdraw')}
+				</button>
 			{/if}
+
+			<!-- 서비스 정보: 약관·처리방침·문의 (로그인하지 않아도 보인다) -->
+			<section class="rounded-2xl border border-line bg-surface">
+				<h2 class="border-b border-line px-5 py-4 text-[16px] font-bold">{t('legal.section')}</h2>
+				<ul class="divide-y divide-line">
+					<li>
+						<a
+							href={resolve('/terms')}
+							class="flex items-center justify-between gap-4 px-5 py-4 text-[14.5px] font-medium hover:bg-subtle/60"
+						>
+							{t('legal.terms')}
+							<Icon name="chevron-right" size={18} class="text-fg-3" />
+						</a>
+					</li>
+					<li>
+						<a
+							href={resolve('/privacy')}
+							class="flex items-center justify-between gap-4 px-5 py-4 text-[14.5px] font-medium hover:bg-subtle/60"
+						>
+							{t('legal.privacy')}
+							<Icon name="chevron-right" size={18} class="text-fg-3" />
+						</a>
+					</li>
+					<li>
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- mailto 링크 -->
+						<a
+							href="mailto:{CONTACT_EMAIL}?subject={encodeURIComponent(t('legal.mailSubject'))}"
+							class="flex items-center justify-between gap-4 px-5 py-4 text-[14.5px] font-medium hover:bg-subtle/60"
+						>
+							{t('legal.contact')}
+							<span class="min-w-0 truncate text-[13px] font-normal text-fg-3">{CONTACT_EMAIL}</span
+							>
+						</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					</li>
+				</ul>
+			</section>
 		</div>
 	</div>
 </div>
+
+<WithdrawDialog
+	open={withdrawOpen}
+	busy={withdrawing}
+	onconfirm={withdraw}
+	onclose={() => (withdrawOpen = false)}
+/>

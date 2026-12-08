@@ -1,124 +1,239 @@
 /*
- * 목업 API — 실제 API(src/lib/api/index.ts)와 같은 모양을 유지한다.
- * 로그인 상태·추가한 일정·팔로우는 localStorage 에 저장해 새로고침해도 남게 한다.
+ * 목업 API — 실제 API(api/real.ts)와 같은 Api 인터페이스를 따른다.
+ * 로그인 상태·담은 일정·팔로우·읽음은 localStorage 에 저장해 새로고침해도 남게 한다.
+ * (PUBLIC_USE_MOCK=true 일 때만 쓰인다 — 백엔드 없이 데모·오프라인 개발용)
  */
+import type { Api, NoticeQuery } from '#lib/api/types.ts';
+import { BUILDINGS } from '#lib/campus.ts';
 import type {
-	Cafeteria,
+	Channel,
 	Notice,
 	NoticeSort,
+	NoticeTarget,
 	ScheduleEvent,
 	User,
-	UserProfile
+	UserSettings
 } from '#lib/types.ts';
-import type { ChannelId, MatchReason } from '#lib/types.ts';
-import { startOfDay, toISODate } from '#lib/utils/date.ts';
+import { addDays, startOfDay, toISODate } from '#lib/utils/date.ts';
 import { load, remove, save } from '#lib/utils/storage.ts';
-import { BUILDINGS } from '#lib/campus.ts';
-import { buildAcademicEvents, buildMeals, buildNotices } from './data.ts';
+import { buildAcademicEvents, buildMeals, buildNotices, type NoticeFixture } from './data.ts';
 
 const delay = <T>(value: T, ms = 220) => new Promise<T>((r) => setTimeout(() => r(value), ms));
 
-const USER_KEY = 'mock:user';
-const EVENTS_KEY = 'mock:events';
+const USER_KEY = 'mock:user:v2';
+const EVENTS_KEY = 'mock:events:v2';
+const READ_KEY = 'mock:read';
+const FOLLOW_KEY = 'mock:follows';
+
+const CHANNELS: Channel[] = [
+	{ key: 'notice_main', name: '통합공지' },
+	{ key: 'notice_scholarship', name: '대출·장학' },
+	{ key: 'dorm', name: '기숙사' },
+	{ key: 'notice_job', name: '취업지원' },
+	{ key: 'library', name: '중앙도서관' },
+	{ key: 'notice_grad', name: '대학원' },
+	{ key: 'dsml', name: 'DS&ML센터' }
+];
+const CHANNEL_OF: Record<NoticeFixture['channel'], string> = {
+	general: 'notice_main',
+	scholarship: 'notice_scholarship',
+	dorm: 'dorm',
+	career: 'notice_job',
+	library: 'library',
+	it: 'notice_main'
+};
+
+const DEFAULT_SETTINGS: UserSettings = { notifyEnabled: false, theme: 'system', language: 'ko' };
 
 const DEMO_USER: User = {
 	id: 'demo',
 	nickname: '수원이',
 	profile: null,
-	followedBuildings: ['library']
+	settings: DEFAULT_SETTINGS
 };
 
-function getUser(): User | null {
-	return load<User | null>(USER_KEY, null);
+const getUser = () => load<User | null>(USER_KEY, null);
+const setUser = (user: User) => (save(USER_KEY, user), user);
+
+/** 목업의 백엔드 건물 id — campus.ts 순서대로 1부터 */
+const mockApiId = (frontId: string) => BUILDINGS.findIndex((b) => b.id === frontId) + 1;
+
+interface StoredEvent {
+	id: string;
+	title: string;
+	date: string;
+	postId: string;
+}
+const userEvents = () => load<StoredEvent[]>(EVENTS_KEY, []);
+const follows = () => load<string[]>(FOLLOW_KEY, []);
+
+function toTarget(targets: string[]): NoticeTarget {
+	return {
+		affiliations: [],
+		grades: targets.includes('3·4학년') ? [3, 4] : [],
+		majors: [],
+		dormOnly: targets.includes('기숙사생'),
+		internationalOnly: false
+	};
 }
 
-function setUser(user: User): User {
-	save(USER_KEY, user);
-	return user;
-}
-
-const READ_KEY = 'mock:read';
-
-/**
- * 서버가 해 줄 일을 흉내 낸다: 로그인 사용자 기준 읽음 여부 + 맞춤 이유.
- * (실제 매칭 규칙은 백엔드가 정한다 — 여기는 화면 확인용 단순 규칙)
- */
-function decorate(n: Notice): Notice {
+/** 서버가 해 줄 일을 흉내 낸다: 읽음·맞춤·담은 일정 여부 */
+function toNotice(f: NoticeFixture, detail = false): Notice {
 	const user = getUser();
-	if (!user) return n;
-	const read = load<string[]>(READ_KEY, []).includes(n.id);
-	const p = user.profile;
-	const matches: MatchReason[] = [];
-	if (p?.dormitory && (n.channel === 'dorm' || n.targets.includes('기숙사생')))
-		matches.push('dorm');
-	if (p?.grade && p.grade >= 3 && n.targets.includes('3·4학년')) matches.push('grade');
-	if (p?.status === 'leave' && n.targets.includes('휴학생')) matches.push('status');
-	if (n.buildingId && user.followedBuildings.includes(n.buildingId)) matches.push('building');
-	return { ...n, read, matches };
+	const p = user?.profile;
+	const target = toTarget(f.targets);
+	const matchesMe =
+		!!user &&
+		((!!p?.dormitory && target.dormOnly) ||
+			(!!p?.grade && p.grade >= 3 && target.grades.includes(p.grade)) ||
+			(!!f.buildingId && follows().includes(f.buildingId)));
+	const importance = f.importance === 'high' ? (f.score >= 90 ? 'urgent' : 'required') : 'normal';
+	return {
+		id: f.id,
+		channel: CHANNELS.find((c) => c.key === CHANNEL_OF[f.channel])!,
+		title: f.title,
+		summary: f.summary,
+		category: null,
+		importance,
+		postedAt: f.postedAt,
+		deadline: f.deadline,
+		url: f.url,
+		isNew: Date.now() - new Date(f.postedAt).getTime() < 86_400_000,
+		isPinned: false,
+		hasAttachment: false,
+		buildings: f.buildingId
+			? [{ id: mockApiId(f.buildingId), name: BUILDINGS.find((b) => b.id === f.buildingId)!.name }]
+			: [],
+		matchesMe,
+		saved: userEvents().some((e) => e.postId === f.id),
+		savedEventId: userEvents().find((e) => e.postId === f.id)?.id,
+		read: user ? load<string[]>(READ_KEY, []).includes(f.id) : undefined,
+		...(detail ? { content: f.points.map((x) => `• ${x}`).join('\n'), author: null, target } : {})
+	};
 }
 
 const today = () => toISODate(startOfDay());
-/** 아직 안 지난 마감이 있으면 그 날짜, 없으면 정렬 맨 뒤 */
 const deadlineKey = (n: Notice) => (n.deadline && n.deadline >= today() ? n.deadline : '9999');
 
 const SORTERS: Record<NoticeSort, (a: Notice, b: Notice) => number> = {
-	importance: (a, b) => b.score - a.score,
+	importance: (a, b) => b.postedAt.localeCompare(a.postedAt),
 	latest: (a, b) => b.postedAt.localeCompare(a.postedAt),
 	deadline: (a, b) =>
 		deadlineKey(a).localeCompare(deadlineKey(b)) || b.postedAt.localeCompare(a.postedAt)
 };
+const IMPORTANCE_RANK = { urgent: 0, required: 1, recommended: 2, normal: 3 };
 
-function userEvents(): ScheduleEvent[] {
-	return load<ScheduleEvent[]>(EVENTS_KEY, []);
+function allEvents(): ScheduleEvent[] {
+	return [
+		...buildAcademicEvents(),
+		...userEvents().map<ScheduleEvent>((e) => ({
+			id: e.id,
+			kind: 'mine',
+			title: e.title,
+			date: e.date,
+			postId: e.postId
+		}))
+	];
 }
 
-export const api = {
+function requireUser(): User {
+	const user = getUser();
+	if (!user) throw new Error('로그인이 필요합니다');
+	return user;
+}
+
+export const mockApi: Api = {
 	getMe: () => delay(getUser()),
 
 	login() {
-		// 실제로는 백엔드 → 카카오 → 백엔드 콜백 → 프론트 redirect.
+		// 실제로는 백엔드 → 카카오 → 백엔드 콜백 → 프론트 redirect
 		setUser(getUser() ?? DEMO_USER);
 		window.location.href = '/';
 	},
 
-	async logout(): Promise<void> {
+	async devLogin() {
+		setUser(getUser() ?? DEMO_USER);
+	},
+
+	async logout() {
 		remove(USER_KEY);
 		await delay(undefined, 100);
 	},
 
-	async updateProfile(profile: UserProfile): Promise<User> {
-		const user = getUser();
-		if (!user) throw new Error('로그인이 필요합니다');
-		return delay(setUser({ ...user, profile }));
+	async updateProfile(profile) {
+		return delay(setUser({ ...requireUser(), profile }));
 	},
 
-	async setFollow(buildingId: string, follow: boolean): Promise<void> {
-		const user = getUser();
-		if (!user) throw new Error('로그인이 필요합니다');
-		const set = new Set(user.followedBuildings);
-		if (follow) set.add(buildingId);
-		else set.delete(buildingId);
-		setUser({ ...user, followedBuildings: [...set] });
-		await delay(undefined, 80);
+	async updateSettings(settings) {
+		const user = requireUser();
+		return delay(setUser({ ...user, settings: { ...user.settings, ...settings } }), 80);
 	},
 
-	getNotices({
+	async deleteAccount() {
+		[USER_KEY, EVENTS_KEY, READ_KEY, FOLLOW_KEY].forEach(remove);
+		await delay(undefined, 100);
+	},
+
+	async getHome() {
+		const notices = buildNotices().map((f) => toNotice(f));
+		const soon = notices
+			.filter(
+				(n) =>
+					n.deadline && n.deadline >= today() && n.deadline <= toISODate(addDays(startOfDay(), 7))
+			)
+			.sort((a, b) => a.deadline!.localeCompare(b.deadline!));
+		const top = soon[0];
+		return delay({
+			newCount: notices.filter((n) => n.isNew).length,
+			deadlineWeekCount: soon.length,
+			topDeadline: top
+				? {
+						postId: top.id,
+						title: top.title,
+						dDay: Math.round(
+							(new Date(top.deadline!).getTime() - startOfDay().getTime()) / 86_400_000
+						)
+					}
+				: null,
+			todayMeals: buildMeals(today())
+		});
+	},
+
+	getChannels: () => delay(CHANNELS, 80),
+
+	async getNotices({
 		sort = 'importance',
-		channel
-	}: { sort?: NoticeSort; channel?: ChannelId | null } = {}) {
-		let list = buildNotices().map(decorate);
-		if (channel) list = list.filter((n) => n.channel === channel);
-		list.sort(SORTERS[sort]);
-		return delay(list);
+		channel,
+		buildingId,
+		page = 1,
+		size = 20
+	}: NoticeQuery = {}) {
+		let list = buildNotices().map((f) => toNotice(f));
+		if (channel) list = list.filter((n) => n.channel.key === channel);
+		if (buildingId !== undefined)
+			list = list.filter((n) => n.buildings.some((b) => b.id === buildingId));
+		list.sort(
+			sort === 'importance'
+				? (a, b) =>
+						IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance] ||
+						b.postedAt.localeCompare(a.postedAt)
+				: SORTERS[sort]
+		);
+		return delay({
+			items: list.slice((page - 1) * size, page * size),
+			total: list.length,
+			page,
+			size
+		});
 	},
 
-	async getNotice(id: string): Promise<Notice> {
-		const notice = buildNotices().find((n) => n.id === id);
-		if (!notice) throw new Error('공지를 찾을 수 없습니다');
-		return delay(decorate(notice), 120);
+	async getNotice(id) {
+		const f = buildNotices().find((n) => n.id === id);
+		if (!f) throw new Error('공지를 찾을 수 없습니다');
+		return delay(toNotice(f, true), 120);
 	},
 
-	async markRead(id: string): Promise<void> {
+	async markRead(id) {
 		if (!getUser()) return;
 		const ids = new Set(load<string[]>(READ_KEY, []));
 		ids.add(id);
@@ -126,15 +241,42 @@ export const api = {
 		await delay(undefined, 40);
 	},
 
-	getEvents: () => delay([...buildAcademicEvents(), ...userEvents()]),
-
-	async addEvent(event: Omit<ScheduleEvent, 'id'>): Promise<ScheduleEvent> {
-		const created = { ...event, id: `e${Date.now()}` };
-		save(EVENTS_KEY, [...userEvents(), created]);
-		return delay(created, 80);
+	async getMonthEvents(year, month) {
+		const first = toISODate(new Date(year, month - 1, 1));
+		const last = toISODate(new Date(year, month, 0));
+		return delay(allEvents().filter((e) => e.date <= last && (e.endDate ?? e.date) >= first));
 	},
 
-	async removeEvent(id: string): Promise<void> {
+	async getUpcoming(limit = 8) {
+		return delay(
+			allEvents()
+				.filter((e) => (e.endDate ?? e.date) >= today())
+				.sort((a, b) => a.date.localeCompare(b.date))
+				.slice(0, limit)
+		);
+	},
+
+	async saveNotice(postId) {
+		requireUser();
+		const f = buildNotices().find((n) => n.id === postId);
+		if (!f) throw new Error('공지를 찾을 수 없습니다');
+		let stored = userEvents().find((e) => e.postId === postId);
+		if (!stored) {
+			stored = {
+				id: `e${Date.now()}`,
+				title: f.title,
+				date: f.deadline ?? toISODate(new Date(f.postedAt)),
+				postId
+			};
+			save(EVENTS_KEY, [...userEvents(), stored]);
+		}
+		return delay<ScheduleEvent>(
+			{ id: stored.id, kind: 'mine', title: stored.title, date: stored.date, postId },
+			80
+		);
+	},
+
+	async removeEvent(id) {
 		save(
 			EVENTS_KEY,
 			userEvents().filter((e) => e.id !== id)
@@ -142,7 +284,46 @@ export const api = {
 		await delay(undefined, 80);
 	},
 
-	getMeals: (date: string): Promise<Cafeteria[]> => delay(buildMeals(date)),
+	async getMealWeek(date) {
+		const d = new Date(`${date}T00:00:00`);
+		const monday = addDays(d, -((d.getDay() + 6) % 7));
+		return delay(
+			Array.from({ length: 7 }, (_, i) => {
+				const day = toISODate(addDays(monday, i));
+				return { date: day, cafeterias: buildMeals(day) };
+			})
+		);
+	},
 
-	getBuildings: () => delay(BUILDINGS, 100)
+	async getBuildings() {
+		const followed = follows();
+		const counts = new Map<string, number>();
+		for (const f of buildNotices()) {
+			if (f.buildingId) counts.set(f.buildingId, (counts.get(f.buildingId) ?? 0) + 1);
+		}
+		return delay(
+			BUILDINGS.map((b) => ({
+				...b,
+				apiId: mockApiId(b.id),
+				noticeCount: counts.get(b.id) ?? 0,
+				followed: followed.includes(b.id)
+			})),
+			100
+		);
+	},
+
+	async setFollow(building, follow) {
+		requireUser();
+		const set = new Set(follows());
+		if (follow) set.add(building.id);
+		else set.delete(building.id);
+		save(FOLLOW_KEY, [...set]);
+		await delay(undefined, 80);
+	},
+
+	async getVapidKey(): Promise<string> {
+		throw new Error('목업에서는 푸시를 쓸 수 없습니다');
+	},
+	async subscribePush() {},
+	async unsubscribePush() {}
 };

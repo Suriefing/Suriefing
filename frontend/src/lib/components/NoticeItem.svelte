@@ -1,41 +1,45 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { t } from '#lib/i18n/index.svelte.ts';
+	import { channelName, t } from '#lib/i18n/index.svelte.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { toggleNoticeSchedule } from '#lib/schedule-actions.ts';
 	import type { Notice } from '#lib/types.ts';
 	import { daysUntil, ddayLabel, formatRelative } from '#lib/utils/date.ts';
 	import Icon from './Icon.svelte';
+	import { rise, stagger } from '#lib/motion.ts';
 
-	let { notice }: { notice: Notice } = $props();
+	/** index: 목록에서의 순서 — 앞쪽 항목부터 차례로 나타나게 한다 */
+	let { notice, index = 0 }: { notice: Notice; index?: number } = $props();
 
-	const added = $derived(!!schedule.eventForNotice(notice.id));
+	const added = $derived(schedule.isSaved(notice));
 	const left = $derived(notice.deadline ? daysUntil(notice.deadline) : null);
 	const urgent = $derived(left !== null && left >= 0 && left <= 3);
-	const match = $derived(notice.matches?.[0]);
+	/** 긴급·필수 공지에만 '중요' 배지 */
+	const badge = $derived(
+		notice.importance === 'urgent' || notice.importance === 'required' ? notice.importance : null
+	);
 </script>
 
-<article class="group relative flex gap-4 px-5 py-4.5 transition-colors hover:bg-subtle/60">
+<article
+	in:rise={{ delay: stagger(index) }}
+	class="group relative flex gap-4 px-5 py-4.5 transition-colors hover:bg-subtle/60"
+>
 	<div class="min-w-0 flex-1">
 		<div class="flex items-center gap-2 text-[12.5px]">
 			<span class="font-medium {notice.read ? 'text-fg-3' : 'text-fg-2'}"
-				>{t(`channel.${notice.channel}`)}</span
+				>{channelName(notice.channel)}</span
 			>
-			{#if match}
-				<!-- 맞춤 공지: 사용자 설정과 맞는 공지 (서버가 matches 로 알려줌) -->
+			{#if notice.matchesMe}
+				<!-- 맞춤 공지: 내 설정과 맞는 공지 (서버가 matches_me 로 알려줌) -->
 				<span
 					class="rounded border border-line-strong px-1.5 text-[11.5px] leading-[1.35rem] font-semibold text-fg"
-					title={t('notice.forYouTitle')}
+					title={t('notice.forYouTitle')}>{t('notice.forYou')}</span
 				>
-					{t('notice.forYou')}<span class="hidden font-medium text-fg-3 sm:inline"
-						>&nbsp;· {t(`match.${match}`)}</span
-					>
-				</span>
 			{/if}
-			{#if notice.importance === 'high'}
+			{#if badge}
 				<span
 					class="rounded bg-accent-soft px-1.5 py-px text-[11.5px] font-semibold text-accent-ink"
-					>{t('common.important')}</span
+					>{t(`importance.${badge}`)}</span
 				>
 			{/if}
 		</div>
@@ -54,13 +58,15 @@
 				{#if notice.read}<span class="sr-only">({t('notice.readLabel')})</span>{/if}
 			</a>
 		</h3>
-		<p
-			class="mt-1 line-clamp-2 text-[14px] leading-relaxed {notice.read
-				? 'text-fg-3'
-				: 'text-fg-2'}"
-		>
-			{notice.summary}
-		</p>
+		{#if notice.summary}
+			<p
+				class="mt-1 line-clamp-2 text-[14px] leading-relaxed {notice.read
+					? 'text-fg-3'
+					: 'text-fg-2'}"
+			>
+				{notice.summary}
+			</p>
+		{/if}
 
 		<div class="mt-2 flex items-center gap-2 text-[12.5px] text-fg-3 tabular">
 			<span>{formatRelative(notice.postedAt)}</span>

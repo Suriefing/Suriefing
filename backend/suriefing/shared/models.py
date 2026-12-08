@@ -112,6 +112,15 @@ class Post(Base):
     buildings: Mapped[list['Building']] = relationship(secondary='post_buildings', back_populates='posts')
 
 
+class PostRead(Base):
+    """사용자가 상세를 열어 본 공지. 목록에서 읽은 공지를 흐리게 보여주는 데 쓴다."""
+    __tablename__ = 'post_reads'
+
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey('posts.id', ondelete='CASCADE'), primary_key=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class PostBuilding(Base):
     """공지 ↔ 건물 (캠퍼스맵의 '관련 공지')."""
     __tablename__ = 'post_buildings'

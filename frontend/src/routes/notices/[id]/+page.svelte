@@ -2,10 +2,11 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/index.ts';
-	import { t } from '#lib/i18n/index.svelte.ts';
+	import { channelName, i18n, t } from '#lib/i18n/index.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
+	import { rise } from '#lib/motion.ts';
 	import { toggleNoticeSchedule } from '#lib/schedule-actions.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
@@ -36,16 +37,35 @@
 		}
 	});
 
-	const added = $derived(notice ? !!schedule.eventForNotice(notice.id) : false);
+	const added = $derived(notice ? schedule.isSaved(notice) : false);
+	const badge = $derived(
+		notice?.importance === 'urgent' || notice?.importance === 'required' ? notice.importance : null
+	);
+
+	/** 대상 문구 — 아무 제한이 없으면 '전체' */
+	const targetText = $derived.by(() => {
+		const g = notice?.target;
+		if (!g) return t('notice.targetAll');
+		const parts: string[] = g.affiliations.map((a) => i18n.tr(`my.affiliation.${a}`, a));
+		if (g.grades.length)
+			parts.push(g.grades.map((x) => t('notice.targetGrade', { g: x })).join('·'));
+		parts.push(...g.majors);
+		if (g.dormOnly) parts.push(t('notice.targetDorm'));
+		if (g.internationalOnly) parts.push(t('notice.targetInternational'));
+		return parts.length ? parts.join(', ') : t('notice.targetAll');
+	});
+
+	let expanded = $state(false);
+	const longContent = $derived((notice?.content?.length ?? 0) > 420);
 </script>
 
 <svelte:head>
-	<title>{notice?.title ?? t('notice.fallbackTitle')} — Suriefing</title>
+	<title>{notice?.title ?? t('notice.fallbackTitle')} | Suriefing</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-2xl md:px-8">
 	<PageHeader
-		title={notice ? t(`channel.${notice.channel}`) : t('notice.fallbackTitle')}
+		title={notice ? channelName(notice.channel) : t('notice.fallbackTitle')}
 		back={resolve('/')}
 	/>
 
@@ -59,11 +79,11 @@
 				<Skeleton class="mt-6 h-40 w-full rounded-2xl" />
 			</div>
 		{:else}
-			<div class="pt-4 md:pt-0">
-				{#if notice.importance === 'high'}
+			<div in:rise class="pt-4 md:pt-0">
+				{#if badge}
 					<span
 						class="mb-2 inline-block rounded bg-accent-soft px-1.5 py-px text-[12px] font-semibold text-accent-ink"
-						>{t('common.important')}</span
+						>{t(`importance.${badge}`)}</span
 					>
 				{/if}
 				<h2 class="text-[22px] leading-snug font-bold tracking-tight md:text-[26px]">
@@ -74,14 +94,11 @@
 				</p>
 			</div>
 
-			{#if notice.matches?.length}
+			{#if notice.matchesMe}
 				<p
-					class="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line bg-surface px-4 py-3 text-[13.5px]"
+					class="mt-5 rounded-xl border border-line bg-surface px-4 py-3 text-[13.5px] font-semibold"
 				>
-					<span class="font-semibold">{t('notice.forYouTitle')}</span>
-					<span class="text-fg-3">
-						{notice.matches.map((m) => t(`match.${m}`)).join(', ')}
-					</span>
+					{t('notice.forYouTitle')}
 				</p>
 			{/if}
 
@@ -105,25 +122,45 @@
 				</div>
 				<div class="px-5 py-4">
 					<dt class="text-[12.5px] text-fg-3">{t('notice.target')}</dt>
-					<dd class="mt-1 text-[15px] font-semibold">{notice.targets.join(', ')}</dd>
+					<dd class="mt-1 text-[15px] font-semibold">{targetText}</dd>
 				</div>
 			</dl>
 
 			<section class="mt-6">
 				<h3 class="text-[13px] font-semibold text-fg-3">{t('notice.aiSummary')}</h3>
-				<p class="mt-2 text-[17px] leading-relaxed font-semibold">{notice.summary}</p>
-				<ul class="mt-4 space-y-2.5">
-					{#each notice.points as point, i (i)}
-						<li class="flex gap-3 text-[15px] leading-relaxed text-fg-2">
-							<span class="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-fg-3"></span>
-							{point}
-						</li>
-					{/each}
-				</ul>
-				<p class="mt-5 text-[12px] text-fg-3">
-					{t('notice.aiDisclaimer')}
-				</p>
+				{#if notice.summary}
+					<p class="mt-2 text-[17px] leading-relaxed font-semibold">{notice.summary}</p>
+				{:else}
+					<p class="mt-2 text-[14.5px] text-fg-3">{t('notice.noSummary')}</p>
+				{/if}
+				<p class="mt-3 text-[12px] text-fg-3">{t('notice.aiDisclaimer')}</p>
 			</section>
+
+			{#if notice.content}
+				<section class="mt-7">
+					<h3 class="text-[13px] font-semibold text-fg-3">{t('notice.content')}</h3>
+					<p
+						class="mt-2 text-[14.5px] leading-relaxed whitespace-pre-line text-fg-2 {longContent &&
+						!expanded
+							? 'line-clamp-[10]'
+							: ''}"
+					>
+						{notice.content}
+					</p>
+					{#if longContent}
+						<button
+							type="button"
+							onclick={() => (expanded = !expanded)}
+							class="mt-2 text-[13.5px] font-semibold text-fg-2 hover:text-fg"
+						>
+							{expanded ? t('notice.collapse') : t('notice.expand')}
+						</button>
+					{/if}
+				</section>
+			{/if}
+			{#if notice.hasAttachment}
+				<p class="mt-4 text-[13px] text-fg-3">{t('notice.attachment')}</p>
+			{/if}
 
 			<div
 				class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] -mx-4 mt-8 flex gap-2 border-t border-line bg-canvas/90 px-4 py-3 backdrop-blur-xl md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none"

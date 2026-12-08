@@ -1,22 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from suriefing.api.deps import get_optional_user
+from suriefing.api.deps import get_current_user, get_optional_user
 from suriefing.api.schemas.post import PostDetailOut, PostListOut
 from suriefing.api.services import post_presenter, post_query
+from suriefing.api.services.post_presenter import UserPostState
 from suriefing.shared.config import settings
 from suriefing.shared.database import get_db
 from suriefing.shared.enums import PostSort
-from suriefing.shared.models import Post, User, UserEvent
+from suriefing.shared.models import Post, PostRead, User, UserEvent
 
 router = APIRouter(prefix='/posts', tags=['posts'])
 
 
-def _saved_ids(db: Session, user: User | None) -> set[int] | None:
+def _user_state(db: Session, user: User | None) -> UserPostState | None:
+    """로그인 사용자의 '담은 일정'·'읽음' 상태. 비로그인은 None(응답에서 saved/is_read 가 null)."""
     if not user:
         return None
-    return set(db.scalars(select(UserEvent.post_id).where(UserEvent.user_id == user.id, UserEvent.post_id.is_not(None))))
+    events = db.execute(select(UserEvent.post_id, UserEvent.id).where(UserEvent.user_id == user.id, UserEvent.post_id.is_not(None)))
+    read = db.scalars(select(PostRead.post_id).where(PostRead.user_id == user.id))
+    return UserPostState(saved={post_id: event_id for post_id, event_id in events}, read=set(read))
 
 
 @router.get('', response_model=PostListOut, summary='공지 목록(홈)')
@@ -32,8 +36,8 @@ def list_posts(
 ):
     profile = user.profile if user else None
     posts, total = post_query.list_posts(db, profile, channel=channel, q=q, sort=sort, page=page, size=size, building_id=building_id)
-    saved = _saved_ids(db, user)
-    return PostListOut(items=[post_presenter.to_post_out(p, profile, saved) for p in posts], total=total, page=page, size=size)
+    state = _user_state(db, user)
+    return PostListOut(items=[post_presenter.to_post_out(p, profile, state) for p in posts], total=total, page=page, size=size)
 
 
 @router.get('/{post_id}', response_model=PostDetailOut, summary='공지 상세(AI 요약 + 본문)')
@@ -41,4 +45,14 @@ def get_post(post_id: int, user: User | None = Depends(get_optional_user), db: S
     post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.channel), selectinload(Post.buildings)))
     if post is None:
         raise HTTPException(404, '공지를 찾을 수 없습니다.')
-    return post_presenter.to_post_detail(post, user.profile if user else None, _saved_ids(db, user))
+    return post_presenter.to_post_detail(post, user.profile if user else None, _user_state(db, user))
+
+
+@router.put('/{post_id}/read', status_code=status.HTTP_204_NO_CONTENT, summary='공지 읽음 처리(상세를 열 때 호출, 여러 번 불러도 안전)')
+def mark_read(post_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if db.get(Post, post_id) is None:
+        raise HTTPException(404, '공지를 찾을 수 없습니다.')
+    if db.get(PostRead, (user.id, post_id)) is None:
+        db.add(PostRead(user_id=user.id, post_id=post_id))
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

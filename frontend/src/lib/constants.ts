@@ -1,11 +1,9 @@
-import type { ChannelId } from './types.ts';
-
-/** 공지 채널 (표시 순서). 라벨은 i18n 의 channel.{id} */
-export const CHANNEL_IDS: ChannelId[] = [
-	'general',
-	'scholarship',
+/** 이용 가이드 첫 화면에 보여주는 공지 채널 (백엔드 채널 key) */
+export const GUIDE_CHANNEL_KEYS = [
+	'notice_main',
+	'notice_scholarship',
 	'dorm',
-	'career',
+	'notice_job',
 	'library',
-	'it'
-];
+	'notice_grad'
+] as const;

@@ -4,7 +4,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import type { Cafeteria } from '#lib/types.ts';
+	import { rise, stagger } from '#lib/motion.ts';
+	import type { MealDay } from '#lib/types.ts';
 	import {
 		addDays,
 		formatDayShort,
@@ -14,17 +15,22 @@
 		weekday
 	} from '#lib/utils/date.ts';
 
-	const today = toISODate(startOfDay());
-	let selected = $state(today);
-	let weekOffset = $state(0);
-	let cafeterias = $state<Cafeteria[] | null>(null);
+	// 식당은 주말에 운영하지 않으므로 월~금만 보여준다. 주말에 열면 다음 주 월요일부터 보여준다
+	const todayDate = startOfDay();
+	const today = toISODate(todayDate);
+	const isWeekend = todayDate.getDay() === 0 || todayDate.getDay() === 6;
+	let weekOffset = $state(isWeekend ? 1 : 0);
+	let selected = $state(
+		isWeekend ? toISODate(addDays(todayDate, (8 - todayDate.getDay()) % 7)) : today
+	);
+	let days = $state<MealDay[] | null>(null);
 	let failed = $state(false);
 
-	/** 이번 주 월~일 */
+	/** 이번 주 월~금 */
 	const week = $derived.by(() => {
 		const base = addDays(startOfDay(), weekOffset * 7);
 		const monday = addDays(base, -((base.getDay() + 6) % 7));
-		return Array.from({ length: 7 }, (_, i) => toISODate(addDays(monday, i)));
+		return Array.from({ length: 5 }, (_, i) => toISODate(addDays(monday, i)));
 	});
 
 	const weekLabel = $derived.by(() => {
@@ -36,28 +42,33 @@
 		});
 	});
 
+	// 주(월~금)가 바뀔 때만 그 주 식단을 받는다. 날짜 탭은 받아 둔 주에서 고른다
 	$effect(() => {
-		const date = selected;
+		const weekStart = week[0];
 		let stale = false;
-		cafeterias = null;
+		days = null;
 		failed = false;
 		api
-			.getMeals(date)
-			.then((c) => !stale && (cafeterias = c))
+			.getMealWeek(weekStart)
+			.then((d) => !stale && (days = d))
 			.catch(() => !stale && (failed = true));
 		return () => (stale = true);
 	});
 
+	const cafeterias = $derived(
+		days ? (days.find((d) => d.date === selected)?.cafeterias ?? []) : null
+	);
+
 	function shiftWeek(n: number) {
 		weekOffset += n;
-		selected = weekOffset === 0 ? today : week[0];
+		selected = weekOffset === 0 && !isWeekend ? today : week[0];
 	}
 
 	const won = (n: number) => t('meal.price', { n: n.toLocaleString('ko-KR') });
 </script>
 
 <svelte:head>
-	<title>{t('meal.title')} — Suriefing</title>
+	<title>{t('meal.title')} | Suriefing</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-3xl md:px-8 xl:max-w-6xl">
@@ -88,7 +99,7 @@
 		</div>
 
 		<div
-			class="mt-3 grid grid-cols-7 gap-1 rounded-2xl border border-line bg-surface p-1.5 xl:max-w-xl"
+			class="mt-3 grid grid-cols-5 gap-1 rounded-2xl border border-line bg-surface p-1.5 xl:max-w-lg"
 		>
 			{#each week as date (date)}
 				{@const d = parseISODate(date)}
@@ -100,12 +111,7 @@
 					class="flex flex-col items-center gap-0.5 rounded-xl py-2 transition-colors
 						{active ? 'bg-brand text-on-brand' : 'hover:bg-subtle'}"
 				>
-					<span
-						class="text-[11.5px] {active
-							? 'text-on-brand/70'
-							: d.getDay() === 0 || d.getDay() === 6
-								? 'text-fg-3'
-								: 'text-fg-2'}">{weekday(d)}</span
+					<span class="text-[11.5px] {active ? 'text-on-brand/70' : 'text-fg-2'}">{weekday(d)}</span
 					>
 					<span class="text-[15px] font-semibold tabular">{d.getDate()}</span>
 					<span
@@ -130,8 +136,11 @@
 					</div>
 				{/each}
 			{:else}
-				{#each cafeterias as c (c.id)}
-					<section class="rounded-2xl border border-line bg-surface">
+				{#each cafeterias as c, i (c.id)}
+					<section
+						in:rise={{ delay: stagger(i, 60) }}
+						class="rounded-2xl border border-line bg-surface"
+					>
 						<header class="border-b border-line px-5 py-4">
 							<h2 class="text-[16px] font-bold">{c.name}</h2>
 							<p class="mt-0.5 text-[13px] text-fg-3">{c.location}</p>
@@ -140,17 +149,24 @@
 							<p class="px-5 py-8 text-center text-[14px] text-fg-3">{t('meal.closed')}</p>
 						{:else}
 							<div class="divide-y divide-line">
-								{#each c.meals as m (m.time)}
+								{#each c.meals as m, i (i)}
 									<div class="px-5 py-4">
 										<div class="flex items-baseline justify-between gap-2">
-											<h3 class="text-[14px] font-semibold">{t(`meal.${m.time}`)}</h3>
+											<h3 class="text-[14px] font-semibold">
+												{t(`meal.${m.time}`)}{#if m.corner}<span
+														class="ml-1.5 font-medium text-fg-3">{m.corner}</span
+													>{/if}
+											</h3>
 											<p class="text-[12.5px] text-fg-3 tabular">
-												{m.hours}{#if m.price}<span class="mx-1.5">·</span>{won(m.price)}{/if}
+												{m.hours ?? ''}{#if m.price}{#if m.hours}<span class="mx-1.5">·</span
+														>{/if}{won(m.price)}{/if}
 											</p>
 										</div>
-										<p class="mt-2 text-[14.5px] leading-relaxed text-fg-2">
-											{m.items.join(' · ')}
-										</p>
+										<ul class="mt-2 space-y-0.5">
+											{#each m.items as item, k (k)}
+												<li class="text-[14.5px] leading-relaxed text-fg-2">{item}</li>
+											{/each}
+										</ul>
 									</div>
 								{/each}
 							</div>

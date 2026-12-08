@@ -9,6 +9,7 @@
 </script>
 
 <aside
+	style="view-transition-name: sidebar"
 	class="sticky top-0 hidden h-dvh w-20 shrink-0 flex-col border-r border-line bg-surface md:flex xl:w-64"
 >
 	<a
@@ -58,5 +59,11 @@
 				{t('common.login')}
 			</a>
 		{/if}
+		<p class="mt-3 flex gap-3 px-2 text-[12px] text-fg-3">
+			<a href={resolve('/terms')} class="hover:text-fg-2 hover:underline">{t('legal.terms')}</a>
+			<a href={resolve('/privacy')} class="font-medium hover:text-fg-2 hover:underline"
+				>{t('legal.privacy')}</a
+			>
+		</p>
 	</div>
 </aside>

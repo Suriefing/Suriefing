@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.svelte.ts';
+	import { rise, stagger } from '#lib/motion.ts';
 	import type { ScheduleEvent } from '#lib/types.ts';
 	import { daysUntil, ddayLabel, formatDayShort } from '#lib/utils/date.ts';
 
@@ -15,9 +16,7 @@
 	const items = $derived(events.slice(0, limit));
 
 	function meta(e: ScheduleEvent) {
-		if (e.source === 'academic') return t('schedule.academic');
-		if (e.channel) return t(`channel.${e.channel}`);
-		return t('schedule.myEvent');
+		return e.kind === 'academic' ? t('schedule.academic') : t('schedule.myEvent');
 	}
 	function when(e: ScheduleEvent) {
 		return daysUntil(e.date) < 0 ? t('schedule.ongoing') : ddayLabel(e.date);
@@ -26,8 +25,11 @@
 
 {#if variant === 'scroll'}
 	<ul class="-mx-4 flex snap-x [scrollbar-width:none] gap-2.5 overflow-x-auto px-4 pb-1">
-		{#each items as e (e.id)}
-			<li class="w-[11.5rem] shrink-0 snap-start rounded-2xl border border-line bg-surface p-4">
+		{#each items as e, i (e.id)}
+			<li
+				in:rise={{ delay: stagger(i, 40) }}
+				class="w-[11.5rem] shrink-0 snap-start rounded-2xl border border-line bg-surface p-4"
+			>
 				<p class="text-[13px] font-semibold text-fg tabular">{when(e)}</p>
 				<p class="mt-1.5 line-clamp-2 min-h-[2.6em] text-[14px] leading-snug font-medium">
 					{e.title}
@@ -38,8 +40,8 @@
 	</ul>
 {:else}
 	<ul class="divide-y divide-line">
-		{#each items as e (e.id)}
-			<li class="flex items-center gap-3 py-3">
+		{#each items as e, i (e.id)}
+			<li in:rise={{ delay: stagger(i, 40) }} class="flex items-center gap-3 py-3">
 				<div class="w-11 shrink-0 text-center">
 					<p class="text-[12px] text-fg-3 tabular">{formatDayShort(e.date)}</p>
 				</div>
