@@ -24,11 +24,11 @@ class Fetcher:
             time.sleep(gap)
         self._last = time.monotonic()
 
-    def get(self, url: str, *, params: dict | None = None, retries: int = 2) -> httpx.Response:
+    def _request(self, method: str, url: str, *, retries: int, **kw) -> httpx.Response:
         for attempt in range(retries + 1):
             self._wait()
             try:
-                res = self._client.get(url, params=params)
+                res = self._client.request(method, url, **kw)
                 res.raise_for_status()
                 return res
             except httpx.HTTPError as e:
@@ -37,6 +37,15 @@ class Fetcher:
                 logger.warning('요청 재시도 %d/%d: %s (%s)', attempt + 1, retries, url, e)
                 time.sleep(2 ** attempt)
         raise RuntimeError('unreachable')
+
+    def get(self, url: str, *, params: dict | None = None, retries: int = 2) -> httpx.Response:
+        return self._request('GET', url, retries=retries, params=params)
+
+    def post(self, url: str, *, data: dict, retries: int = 2) -> httpx.Response:
+        return self._request('POST', url, retries=retries, data=data)
+
+    def post_text(self, url: str, **kw) -> str:
+        return self.post(url, **kw).text
 
     def get_text(self, url: str, **kw) -> str:
         return self.get(url, **kw).text

@@ -49,6 +49,7 @@ suriefing/
    │  ├─ notice.py (통합·장학·취업·대학원)  dorm.py  dsml.py  library.py
    │  ├─ cafeteria.py  academic_calendar.py
    │  └─ cms_board.py      수원대 CMS 게시판 공통 파서, __init__.py = 소스 등록부
+   ├─ backfill/            과거 공지 일괄 수집(최초 1회): scan → submit(배치+캐시) → apply
    └─ ai/                  분석기 (claude = Haiku 5.5(프롬프트 캐시 선택), heuristic = 대체용, factory.py 가 선택)
 alembic/                   마이그레이션
 tests/
@@ -72,6 +73,44 @@ Dockerfile, compose.yml, deploy/   API 이미지, api+tunnel(공식 이미지) �
 - **사이트 구조가 바뀌면** 해당 `crawler/sources/*.py` 하나만 고친다. 새 사이트는 `PostSource`/`DataSource` 를 상속한 파일을 만들고 `sources/__init__.py` 의 `REGISTRY` 에 등록, 공지 채널이면 `shared/seed/channels.py` 에도 추가 후 시드를 다시 실행.
 - **AI 분석**: 기본은 Claude Haiku 5.5(`ANTHROPIC_API_KEY` 필요). 응답 형식은 structured output(JSON 스키마)으로 강제하고, 시스템 프롬프트 캐시는 기본 꺼짐(`AI_PROMPT_CACHE=true` 로 켬. 프롬프트가 최소 캐시 길이 512토큰보다 짧으면 켜도 적용되지 않음). 키가 없거나 호출이 실패하면 규칙 기반(heuristic)으로 자동 대체되어 크롤링이 멈추지 않는다. LLM 없이 돌리려면 `AI_PROVIDER=heuristic`.
 - 일부만 실행: `uv run python -m suriefing.crawler --only dorm,library`
+
+## 과거 공지 일괄 수집 (backfill, 최초 1회)
+평소 크롤러는 목록 1쪽(최근 글)만 보므로, 지난 글은 `suriefing.crawler.backfill` 로 한 번에 채운다. 사이트의 목록을 쪽별로 넘기며 기간 내 공지를 모으고, 운영 DB 에 **없는 글만** AI 로 분석해 넣는다(이미 있는 글은 건드리지 않음).
+
+**작동 방식** — 3단계, 단계마다 `data/backfill/state.json` 에 저장되어 끊겨도 같은 명령으로 이어진다.
+1. `scan`: 7개 채널 목록을 1쪽부터 넘긴다(고정 공지는 모든 쪽에 반복되므로 중복 제거, 기간보다 오래된 쪽이 나오면 중단). 운영 API 에 물어 신규 글만 골라 본문을 수집한다.
+2. `submit`: 신규 글을 **Message Batches**(50% 할인)로 제출한다. 시스템 프롬프트에 **1시간 캐시**를 걸어 공통 부분 비용을 더 줄인다. 요청 내용은 기존 분석기와 같다(Claude Haiku 5.5, 구조화 응답, effort low). 처리에는 보통 1시간 안, 최대 24시간이 걸린다.
+3. `apply`: 끝난 배치의 결과를 받아 오래된 글부터 운영 DB 에 저장한다. 저장 직전에 한 번 더 확인해 그 사이 들어온 글은 건너뛴다. 분석에 실패한 글은 `failed` 로 남고 `submit` 을 다시 하면 그 글만 재제출된다.
+
+새 공지 푸시는 게시 48시간이 지난 글에는 나가지 않으므로(`PUSH_MAX_AGE_HOURS`) 과거 글을 넣어도 알림이 가지 않는다.
+
+**사용법** (`.env` 에 `API_BASE_URL`=운영 주소, `INTERNAL_API_KEY`=운영 키, `ANTHROPIC_API_KEY` 필요)
+```bash
+# 0) 확인: 기간 내 글이 끝까지 잡히는지, 신규가 몇 건인지 (본문·AI·저장 없음, 무료)
+uv run python -m suriefing.crawler.backfill scan --list-only
+
+# 1) 시험: 채널마다 2건만 본문 수집 → 5건만 배치 제출 → 끝나면 저장 (비용 1원 미만)
+uv run python -m suriefing.crawler.backfill scan --limit 2
+uv run python -m suriefing.crawler.backfill submit --dry-run      # 대상만 확인
+uv run python -m suriefing.crawler.backfill submit --limit 5
+uv run python -m suriefing.crawler.backfill apply --wait
+
+# 2) 전체: 같은 명령을 옵션 없이 (이미 수집·제출한 글은 건너뜀)
+uv run python -m suriefing.crawler.backfill scan
+uv run python -m suriefing.crawler.backfill submit
+uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때까지 60초마다 확인, Ctrl+C 후 나중에 다시 실행해도 됨
+```
+- `scan` 옵션: `--only notice_main,dorm` 채널 선택, `--since 2026-01-01`(기본) / `--until`, `--max-pages`(채널당 안전장치, 기본 300, 부족하면 표에 "아니오"가 뜨고 종료 코드 1), `--limit N` 채널당 N건만.
+- `status`: 배치 진행 상황과 토큰·캐시 적중률 확인. `--state 경로` 로 상태 파일을 바꿀 수 있다(시험용 분리).
+- **이미 있는 글까지 전부 다시 분석해 덮어쓰기** (새 분석 항목을 과거 글에도 채울 때):
+  ```bash
+  uv run python -m suriefing.crawler.backfill scan --include-existing
+  uv run python -m suriefing.crawler.backfill submit
+  uv run python -m suriefing.crawler.backfill apply --wait
+  ```
+- `scan --include-existing`: 운영 DB 에 **이미 있는 글도** 다시 분석해 덮어쓴다(제목·본문·AI 분석·활동별 일정 갱신, `id`·게시일·읽음/담은 일정은 유지, 푸시 알림 없음). 새 분석 항목(예: 활동별 일정)을 과거 글에도 채울 때 쓴다. 이 옵션으로 수집한 글은 `apply` 에서 "이미 있음" 확인 없이 저장된다. 전체를 돌리면 이 옵션을 쓴 `scan` 한 번 → `submit` → `apply --wait`. 비용은 전체 글 수(약 900건)에 비례해 몇백 원 수준.
+- 처음부터 다시 하려면 `data/backfill/state.json` 을 지운다(운영 DB 에 저장된 글은 `scan` 이 "이미 있음"으로 건너뛴다).
+- 학교 서버 부하를 줄이려고 요청마다 `CRAWLER_REQUEST_DELAY`(0.5초)를 둔다. 2026년 전체 목록 훑기만 약 4분, 본문 수집은 글당 약 1초.
 
 ## 운영 (노트북 + Docker + Cloudflare Tunnel, 크롤러는 cronjob.org)
 - **배포**: `main` 에 push(`backend/` 가 바뀐 경우, 문서만 바뀐 경우 제외, 수동 실행도 가능) → 저장소 루트 `.github/workflows/deploy-api.yml` 이 **테스트 → API 이미지만 빌드해 GHCR push → 노트북의 `api` 러너가 `docker compose` 로 배포**. 터널은 공식 `cloudflare/cloudflared` 이미지를 그대로 쓴다(빌드 없음). 배포 전 DB 백업, `/health` 실패 시 이전 태그로 롤백.

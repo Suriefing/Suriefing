@@ -29,8 +29,26 @@ class CmsBoardSource(PostSource):
     def list_url(self) -> str:
         return f'{self.base_url}/index.html?menuno={self.menuno}'
 
+    _form: dict[str, str] | None = None   # 목록 폼의 hidden 값(ztag, siteno, boardno, page). 페이지 이동에 쓴다
+
     def list_posts(self) -> list[RawPost]:
         soup = BeautifulSoup(self.fetcher.get_text(self.list_url), 'html.parser')
+        posts = self._parse_list(soup)[:settings.crawler_max_posts_per_source]
+        logger.info('[%s] 목록 %d건 수집 (%s)', self.key, len(posts), self.list_url)
+        return posts
+
+    def list_page(self, page: int) -> list[RawPost]:
+        """page(1부터)쪽 목록. 사이트의 쪽 이동(submitForm 'list')과 같이 act=list, pageIndex 를 POST 한다.
+        고정 공지는 모든 쪽에 반복해서 나온다(is_pinned=True)."""
+        if page == 1 or self._form is None:
+            soup = BeautifulSoup(self.fetcher.get_text(self.list_url), 'html.parser')
+            self._form = {i.get('name'): i.get('value', '') for i in soup.select('form[name=board] input[type=hidden]')}
+            if page == 1:
+                return self._parse_list(soup)
+        data = {**self._form, 'act': 'list', 'pageIndex': str(page)}
+        return self._parse_list(BeautifulSoup(self.fetcher.post_text(self.list_url, data=data), 'html.parser'))
+
+    def _parse_list(self, soup: BeautifulSoup) -> list[RawPost]:
         hidden = {i.get('name'): i.get('value', '') for i in soup.select('input[type=hidden]')}
         board_no, site_no = hidden.get('boardno', ''), hidden.get('siteno', '')
         posts: list[RawPost] = []
@@ -46,8 +64,6 @@ class CmsBoardSource(PostSource):
                 external_id=ext_id, title=title, url=url, posted_at=self._posted_at(row), author=self._author(row),
                 is_pinned=bool(row.select_one('.notice')), has_attachment=bool(row.select_one('.icon_boardfile, .file img, .file span')),
             ))
-        posts = posts[:settings.crawler_max_posts_per_source]
-        logger.info('[%s] 목록 %d건 수집 (%s)', self.key, len(posts), self.list_url)
         return posts
 
     def fetch_body(self, post: RawPost) -> str:

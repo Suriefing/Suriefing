@@ -12,6 +12,11 @@ class EventOut(BaseModel):
     d_day: int | None
     post_id: int | None = None
     memo: str | None = None
+    activity_id: int | None = None
+    phase: str | None = None         # 활동 일정이면 apply(신청 기간) | activity(활동 기간). 같은 일정(id)이 두 줄로 나온다
+    start_time: str | None = None    # 'HH:MM' (활동 기간 줄에만)
+    end_time: str | None = None
+    location: str | None = None
 
 
 class MonthOut(BaseModel):
@@ -21,7 +26,8 @@ class MonthOut(BaseModel):
 
 
 class EventCreateIn(BaseModel):
-    post_id: int | None = None       # 공지에서 담기: 제목/마감일 자동 채움
+    activity_id: int | None = None   # 공지 안의 활동 담기: 일정명·신청기한·활동일시·장소를 활동에서 자동 복사
+    post_id: int | None = None       # 활동이 없는 공지에서 담기: 제목/마감일 자동 채움
     title: str | None = Field(default=None, max_length=300)
     start_date: date | None = None
     end_date: date | None = None

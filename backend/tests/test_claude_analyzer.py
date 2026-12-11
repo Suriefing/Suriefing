@@ -18,7 +18,7 @@ ITEM = AnalysisInput(channel_key='notice_main', channel_name='통합공지', tit
 
 def _result(deadline=date(2026, 12, 20), grades=(3, 4, 9)) -> AiResult:
     return AiResult(category=Category.SCHOLARSHIP, importance=Importance.REQUIRED, summary='  장학금   신청 ', deadline=deadline,
-                    target=AiTarget(affiliations=['undergrad'], grades=list(grades), majors=[], dorm_only=False, international_only=False))
+                    target=AiTarget(affiliations=['undergrad'], grades=list(grades), majors=[], dorm_only=False, international_only=False), activities=[])
 
 
 class FakeMessages:
