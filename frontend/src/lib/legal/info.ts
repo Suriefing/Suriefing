@@ -8,7 +8,7 @@ export const SERVICE_NAME = 'Suriefing';
 export const OPERATORS = ['정민찬', '권은우'] as const;
 export const OPERATORS_TEXT = OPERATORS.join(', ');
 
-export const CONTACT_EMAIL = 'kwoneunwoo07@gmail.com';
+export const CONTACT_EMAIL = 'contact@suriefing.com';
 
 /** 현재 약관·처리방침 시행일 (YYYY-MM-DD) */
 export const EFFECTIVE = '2026-12-11';
