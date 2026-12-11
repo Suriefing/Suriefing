@@ -24,7 +24,11 @@
 </script>
 
 {#if variant === 'scroll'}
-	<ul class="-mx-4 flex snap-x [scrollbar-width:none] gap-2.5 overflow-x-auto px-4 pb-1">
+	<!-- 화면 끝까지 스크롤되지만 처음엔 본문과 같은 여백(px-4)에서 시작. 스냅 기준(scroll-px-4)도 같은 여백을 줘야
+		 첫 카드가 화면 왼쪽 끝으로 밀려 붙지 않는다 -->
+	<ul
+		class="-mx-4 flex snap-x scroll-px-4 [scrollbar-width:none] gap-2.5 overflow-x-auto px-4 pb-1"
+	>
 		{#each items as e, i (e.id)}
 			<li
 				in:rise={{ delay: stagger(i, 40) }}
