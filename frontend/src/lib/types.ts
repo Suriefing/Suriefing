@@ -161,6 +161,8 @@ export interface TopDeadline {
 /** 홈 브리핑 (GET /home) */
 export interface HomeData {
 	newCount: number;
+	/** 읽지 않은 공지 수 (최근 7일). 비로그인은 null */
+	unreadCount: number | null;
 	deadlineWeekCount: number;
 	topDeadline: TopDeadline | null;
 	todayMeals: Cafeteria[];

@@ -123,6 +123,10 @@ const SORTERS: Record<NoticeSort, (a: Notice, b: Notice) => number> = {
 };
 const IMPORTANCE_RANK = { urgent: 0, required: 1, recommended: 2, normal: 3 };
 
+/** 읽지 않은 공지: 최근 7일 안에 올라온 글 중 안 연 것 (백엔드 UNREAD_DAYS 와 같게) */
+const isUnread = (n: Notice) =>
+	n.read === false && n.postedAt >= addDays(startOfDay(), -7).toISOString();
+
 function allEvents(): ScheduleEvent[] {
 	return [
 		...buildAcademicEvents(),
@@ -169,9 +173,9 @@ export const mockApi: Api = {
 		return delay(setUser({ ...user, settings: { ...user.settings, ...settings } }), 80);
 	},
 
-	async deleteAccount() {
+	async startWithdraw() {
 		[USER_KEY, EVENTS_KEY, READ_KEY, FOLLOW_KEY].forEach(remove);
-		await delay(undefined, 100);
+		return delay(null, 100);
 	},
 
 	async getHome() {
@@ -185,6 +189,7 @@ export const mockApi: Api = {
 		const top = soon[0];
 		return delay({
 			newCount: notices.filter((n) => n.isNew).length,
+			unreadCount: getUser() ? notices.filter(isUnread).length : null,
 			deadlineWeekCount: soon.length,
 			topDeadline: top
 				? {
@@ -205,10 +210,23 @@ export const mockApi: Api = {
 		sort = 'importance',
 		channel,
 		buildingId,
+		q,
+		unread,
+		important,
+		forMe,
 		page = 1,
 		size = 20
 	}: NoticeQuery = {}) {
 		let list = buildNotices().map((f) => toNotice(f));
+		if (important)
+			list = list.filter((n) => n.importance === 'urgent' || n.importance === 'required');
+		if (forMe) list = list.filter((n) => n.matchesMe);
+		const word = q?.trim().toLowerCase();
+		if (word)
+			list = list.filter((n) =>
+				[n.title, n.summary ?? ''].some((s) => s.toLowerCase().includes(word))
+			);
+		if (unread) list = list.filter(isUnread);
 		if (channel) list = list.filter((n) => n.channel.key === channel);
 		if (buildingId !== undefined)
 			list = list.filter((n) => n.buildings.some((b) => b.id === buildingId));

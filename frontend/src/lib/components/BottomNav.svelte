@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 모바일 전용 하단 탭 바
+	// 모바일 전용 하단 탭 바 — 바탕(canvas)색으로 칠해 상단 바·시스템 내비게이션 바(theme-color)와 색을 맞춘다
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import Icon from './Icon.svelte';
@@ -9,7 +9,7 @@
 
 <nav
 	style="view-transition-name: bottom-nav"
-	class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/90 pb-safe backdrop-blur-xl md:hidden"
+	class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/90 pb-safe backdrop-blur-xl md:hidden"
 	aria-label={t('nav.main')}
 >
 	<ul class="mx-auto flex h-16 max-w-lg">

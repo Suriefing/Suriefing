@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from './Seo.svelte';
 	import { resolve } from '$app/paths';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { CONTACT_EMAIL, EFFECTIVE, OPERATORS_TEXT } from '#lib/legal/info.ts';
@@ -12,9 +13,7 @@
 	const [y, m, d] = EFFECTIVE.split('-').map(Number);
 </script>
 
-<svelte:head>
-	<title>{doc.title} | Suriefing</title>
-</svelte:head>
+<Seo title={`${doc.title} | Suriefing`} />
 
 <div class="mx-auto w-full max-w-2xl md:px-8">
 	<PageHeader title={doc.title} back={resolve('/my')} />

@@ -18,6 +18,14 @@ export interface NoticeQuery {
 	channel?: string | null;
 	/** 백엔드 건물 id */
 	buildingId?: number;
+	/** 검색어 (제목·요약·본문) */
+	q?: string;
+	/** 긴급·필수(중요) 공지만 */
+	important?: boolean;
+	/** 내 정보와 맞는(맞춤) 공지만 (로그인 필요) */
+	forMe?: boolean;
+	/** 읽지 않은 공지만 (최근 7일, 로그인 필요) */
+	unread?: boolean;
 	page?: number;
 	size?: number;
 }
@@ -33,8 +41,12 @@ export interface Api {
 	logout(): Promise<void>;
 	updateProfile(profile: UserProfile): Promise<User>;
 	updateSettings(settings: Partial<UserSettings>): Promise<User>;
-	/** 회원 탈퇴 — 서버가 계정과 모든 개인 데이터(프로필·설정·일정·팔로우·읽음·알림 구독)를 삭제한다 */
-	deleteAccount(): Promise<void>;
+	/**
+	 * 회원 탈퇴 시작. 카카오 재로그인 주소를 돌려주면 그리로 이동해 본인 확인을 마쳐야 탈퇴된다
+	 * (서버가 카카오 연결 끊기 + 계정·개인 데이터 삭제 후 /auth/callback?withdrawn=1 로 돌려보낸다).
+	 * null 이면 이미 삭제됐다 (카카오 연결이 없는 개발용 계정·목업)
+	 */
+	startWithdraw(): Promise<string | null>;
 
 	getHome(): Promise<HomeData>;
 	getChannels(): Promise<Channel[]>;

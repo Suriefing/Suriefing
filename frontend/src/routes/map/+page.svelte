@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/Seo.svelte';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/index.ts';
 	import { CAMPUS_CENTER, buildingName } from '#lib/campus.ts';
@@ -90,9 +91,7 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('map.title')} | Suriefing</title>
-</svelte:head>
+<Seo title={`${t('map.title')} | Suriefing`} />
 
 {#snippet followButton(b: Building, size: 'sm' | 'md' = 'sm')}
 	<!-- 백엔드에 없는 건물(apiId 없음)은 팔로우할 수 없다 -->

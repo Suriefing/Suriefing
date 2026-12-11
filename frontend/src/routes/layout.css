@@ -27,51 +27,63 @@
 	--accent-ink: #0a7f96; /* 흰 배경 위 글자용 (대비 확보) */
 	--accent-soft: #e4f6fa;
 
+	/* 되돌릴 수 없는 동작(회원 탈퇴)에만 */
+	--danger: #d92d20;
+	--danger-hover: #b42318;
+
 	--focus: #12b8d6;
 	color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme='light']) {
-		--canvas: #0c1322;
-		--surface: #131c2f;
-		--subtle: #1a2439;
-		--line: #222e47;
-		--line-strong: #2f3d5c;
+		/* 바탕과 카드·선·보조 글자의 단계를 넓혀 구분이 잘 되게 한다 */
+		--canvas: #080d18;
+		--surface: #141d31;
+		--subtle: #1e2942;
+		--line: #2b3854;
+		--line-strong: #3d4c6e;
 
-		--fg: #e8ecf4;
-		--fg-2: #a6b0c3;
-		--fg-3: #6c778d;
+		--fg: #eef2f8;
+		--fg-2: #bac3d4;
+		--fg-3: #8b96ac;
 
-		--brand: #e8ecf4;
+		--brand: #eef2f8;
 		--brand-hover: #ffffff;
 		--on-brand: #1a2b4c;
-		--brand-soft: #1f2a42;
+		--brand-soft: #26355a;
 
-		--accent-ink: #4fd0e7;
-		--accent-soft: #0f2b38;
+		--accent-ink: #5ad6ec;
+		--accent-soft: #0e3545;
+
+		--danger: #e5484d;
+		--danger-hover: #ec5d61;
 		color-scheme: dark;
 	}
 }
 
 :root[data-theme='dark'] {
-	--canvas: #0c1322;
-	--surface: #131c2f;
-	--subtle: #1a2439;
-	--line: #222e47;
-	--line-strong: #2f3d5c;
+	/* 바탕과 카드·선·보조 글자의 단계를 넓혀 구분이 잘 되게 한다 */
+	--canvas: #080d18;
+	--surface: #141d31;
+	--subtle: #1e2942;
+	--line: #2b3854;
+	--line-strong: #3d4c6e;
 
-	--fg: #e8ecf4;
-	--fg-2: #a6b0c3;
-	--fg-3: #6c778d;
+	--fg: #eef2f8;
+	--fg-2: #bac3d4;
+	--fg-3: #8b96ac;
 
-	--brand: #e8ecf4;
+	--brand: #eef2f8;
 	--brand-hover: #ffffff;
 	--on-brand: #1a2b4c;
-	--brand-soft: #1f2a42;
+	--brand-soft: #26355a;
 
-	--accent-ink: #4fd0e7;
-	--accent-soft: #0f2b38;
+	--accent-ink: #5ad6ec;
+	--accent-soft: #0e3545;
+
+	--danger: #e5484d;
+	--danger-hover: #ec5d61;
 	color-scheme: dark;
 }
 
@@ -95,6 +107,8 @@
 	--color-accent: var(--accent);
 	--color-accent-ink: var(--accent-ink);
 	--color-accent-soft: var(--accent-soft);
+	--color-danger: var(--danger);
+	--color-danger-hover: var(--danger-hover);
 
 	/* 로고 고정색 (테마와 무관) */
 	--color-navy: #1a2b4c;

@@ -2,6 +2,7 @@
 	// 태블릿(md): 아이콘 레일 / PC(xl): 라벨 포함 사이드바
 	import { page } from '$app/state';
 	import { asset, resolve } from '$app/paths';
+	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
 	import { NAV_ITEMS, isActive } from './nav.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
@@ -39,11 +40,7 @@
 	<div class="hidden border-t border-line p-4 xl:block">
 		{#if session.status === 'authed' && session.user}
 			<a href={resolve('/my')} class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-subtle">
-				<span
-					class="flex size-9 items-center justify-center rounded-full bg-navy text-sm font-semibold text-white"
-				>
-					{session.user.nickname.slice(0, 1)}
-				</span>
+				<Avatar user={session.user} class="size-9 text-sm" />
 				<span class="min-w-0">
 					<span class="block truncate text-sm font-semibold">{session.user.nickname}</span>
 					<span class="block truncate text-xs text-fg-3">

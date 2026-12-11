@@ -24,6 +24,14 @@
 	in:rise={{ delay: stagger(index) }}
 	class="group relative flex gap-4 px-5 py-4.5 transition-colors hover:bg-subtle/60"
 >
+	{#if notice.read === false}
+		<!-- 읽지 않은 공지 표시 (로그인 사용자만 read 가 true/false) -->
+		<span
+			class="absolute top-[1.45rem] left-2 size-1.5 rounded-full bg-cyan"
+			title={t('notice.unreadLabel')}
+			aria-hidden="true"
+		></span>
+	{/if}
 	<div class="min-w-0 flex-1">
 		<div class="flex items-center gap-2 text-[12.5px]">
 			<span class="font-medium {notice.read ? 'text-fg-3' : 'text-fg-2'}"
@@ -55,7 +63,9 @@
 				class="after:absolute after:inset-0 after:content-['']"
 			>
 				{notice.title}
-				{#if notice.read}<span class="sr-only">({t('notice.readLabel')})</span>{/if}
+				{#if notice.read}<span class="sr-only">({t('notice.readLabel')})</span>
+				{:else if notice.read === false}<span class="sr-only">({t('notice.unreadLabel')})</span
+					>{/if}
 			</a>
 		</h3>
 		{#if notice.summary}

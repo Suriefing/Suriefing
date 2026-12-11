@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/Seo.svelte';
 	import { api } from '#lib/api/index.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -67,9 +68,7 @@
 	const won = (n: number) => t('meal.price', { n: n.toLocaleString('ko-KR') });
 </script>
 
-<svelte:head>
-	<title>{t('meal.title')} | Suriefing</title>
-</svelte:head>
+<Seo title={`${t('meal.title')} | Suriefing`} />
 
 <div class="mx-auto w-full max-w-3xl md:px-8 xl:max-w-6xl">
 	<PageHeader title={t('meal.title')} description={t('meal.description')} />

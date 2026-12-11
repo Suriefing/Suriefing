@@ -90,6 +90,7 @@ export interface RawCafeteria {
 }
 export interface RawHome {
 	new_count: number;
+	unread_count: number | null;
 	deadline_week_count: number;
 	top_deadline: { post_id: number; title: string; d_day: number } | null;
 	today_meals: RawCafeteria[];
@@ -203,6 +204,7 @@ export const toMealDays = (days: { date: string; cafeterias: RawCafeteria[] }[])
 
 export const toHome = (h: RawHome): HomeData => ({
 	newCount: h.new_count,
+	unreadCount: h.unread_count,
 	deadlineWeekCount: h.deadline_week_count,
 	topDeadline: h.top_deadline
 		? {
@@ -241,7 +243,8 @@ export function toUser(u: RawUser): User {
 	return {
 		id: String(u.id),
 		nickname: u.nickname,
-		profileImage: u.profile_image ?? undefined,
+		// 카카오 CDN 은 https 도 된다 — http 이미지는 https 페이지에서 막힌다
+		profileImage: u.profile_image?.replace(/^http:\/\//, 'https://') ?? undefined,
 		profile,
 		settings
 	};
