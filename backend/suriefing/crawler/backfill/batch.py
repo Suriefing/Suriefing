@@ -1,0 +1,116 @@
+"""2단계: 수집한 글을 Message Batches 로 제출하고(50% 할인), 끝난 배치의 결과를 분석 결과로 바꿔 상태 파일에 기록한다.
+시스템 프롬프트는 1시간 캐시를 건다(배치는 처리에 5분이 넘게 걸릴 수 있어 기본 5분 캐시로는 중간에 만료된다)."""
+import itertools
+from collections import Counter
+from datetime import datetime
+
+import anthropic
+from anthropic import transform_schema
+from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
+from anthropic.types.messages.batch_create_params import Request
+from pydantic import ValidationError
+
+from suriefing.crawler.ai.base import AnalysisInput
+from suriefing.crawler.ai.parsing import AiResult, to_analysis
+from suriefing.crawler.ai.prompt import SYSTEM_PROMPT, build_user_prompt
+from suriefing.crawler.backfill.state import State
+from suriefing.crawler.pipeline import CHANNEL_NAMES
+from suriefing.shared.config import settings
+from suriefing.shared.logger import getLogger
+from suriefing.shared.time_utils import to_utc_naive, utc_to_kst_date, utcnow
+
+logger = getLogger(__name__)
+
+BATCH_CHUNK = 2000   # 배치 하나에 담을 최대 요청 수 (API 한도는 10만 건/256MB)
+SYSTEM = [{'type': 'text', 'text': SYSTEM_PROMPT, 'cache_control': {'type': 'ephemeral', 'ttl': '1h'}}]
+
+
+def analysis_input(post: dict) -> AnalysisInput:
+    posted = datetime.fromisoformat(post['posted_at'])
+    return AnalysisInput(channel_key=post['channel_key'], channel_name=CHANNEL_NAMES.get(post['channel_key'], post['channel_key']),
+                         title=post['title'], content=post['content'], posted_date=utc_to_kst_date(to_utc_naive(posted)),
+                         has_attachment=post['has_attachment'])
+
+
+def build_request(cid: str, post: dict) -> Request:
+    """기존 ClaudeAnalyzer 와 같은 요청(모델·스키마·effort). 달라지는 것은 1시간 캐시와 배치뿐이다."""
+    return Request(custom_id=cid, params=MessageCreateParamsNonStreaming(
+        model=settings.anthropic_model, max_tokens=2048, system=SYSTEM,
+        output_config={'effort': 'low', 'format': {'type': 'json_schema', 'schema': transform_schema(AiResult)}},
+        messages=[{'role': 'user', 'content': build_user_prompt(analysis_input(post))}]))
+
+
+def select_for_submit(state: State, limit: int | None) -> list[str]:
+    """제출할 custom_id. 시험(limit)에서는 채널이 골고루 섞이도록 채널별로 번갈아 고른다."""
+    by_channel: dict[str, list[str]] = {}
+    for cid, p in state.posts.items():
+        if p['status'] in ('collected', 'failed'):
+            by_channel.setdefault(p['channel_key'], []).append(cid)
+    mixed = [c for c in itertools.chain.from_iterable(itertools.zip_longest(*by_channel.values())) if c]
+    return mixed[:limit] if limit is not None else mixed
+
+
+def submit(state: State, client: anthropic.Anthropic, cids: list[str]) -> list[str]:
+    ids = []
+    for i in range(0, len(cids), BATCH_CHUNK):
+        chunk = cids[i:i + BATCH_CHUNK]
+        batch = client.messages.batches.create(requests=[build_request(c, state.posts[c]) for c in chunk])
+        for c in chunk:
+            state.posts[c].update(status='submitted', batch_id=batch.id, error=None)
+        state.batches.append(dict(id=batch.id, created_at=utcnow().isoformat(), requests=len(chunk), done=False, usage={}))
+        state.save()   # 제출 직후 저장: 이후 스크립트가 죽어도 batch id 를 잃지 않는다
+        logger.info('배치 제출: %s (%d건)', batch.id, len(chunk))
+        ids.append(batch.id)
+    return ids
+
+
+def refresh(state: State, client: anthropic.Anthropic) -> list[dict]:
+    """열린 배치의 상태를 갱신하고, 끝난 배치의 결과를 처리한다. 아직 처리 중인 배치 목록을 돌려준다."""
+    pending = []
+    for b in state.batches:
+        if b['done']:
+            continue
+        info = client.messages.batches.retrieve(b['id'])
+        b['status'], b['counts'] = info.processing_status, info.request_counts.model_dump()
+        if info.processing_status != 'ended':
+            pending.append(b)
+            continue
+        b['usage'] = _process_results(state, client, b['id'])
+        b['done'] = True
+        state.save()
+    state.save()
+    return pending
+
+
+def _fail(post: dict, reason: str) -> None:
+    post.update(status='failed', error=reason)
+
+
+def _process_results(state: State, client: anthropic.Anthropic, batch_id: str) -> dict:
+    usage, outcome = Counter(), Counter()
+    name = f'claude:{settings.anthropic_model}'
+    for r in client.messages.batches.results(batch_id):   # 순서가 섞여 오므로 custom_id 로 찾는다
+        post = state.posts.get(r.custom_id)
+        if post is None:
+            continue
+        result = r.result
+        outcome[result.type] += 1
+        if result.type != 'succeeded':
+            detail = getattr(getattr(result, 'error', None), 'error', None)
+            _fail(post, f'{result.type}: {getattr(detail, "message", "") or ""}'.strip(': '))
+            continue
+        msg = result.message
+        for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
+            usage[k] += getattr(msg.usage, k, 0) or 0
+        text = next((c.text for c in msg.content if c.type == 'text'), '')
+        if msg.stop_reason in ('refusal', 'max_tokens') or not text:
+            _fail(post, f'응답 없음(stop_reason={msg.stop_reason})')
+            continue
+        try:
+            analysis = to_analysis(AiResult.model_validate_json(text), analysis_input(post), name)
+        except ValidationError as e:
+            _fail(post, f'스키마 검증 실패: {e.errors()[0]["msg"]}')
+            continue
+        post.update(status='analyzed', analysis=analysis.model_dump(mode='json'), error=None)
+    logger.info('배치 %s 결과: %s, 토큰 %s', batch_id, dict(outcome), dict(usage))
+    return dict(usage)

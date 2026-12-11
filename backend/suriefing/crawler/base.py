@@ -34,6 +34,10 @@ class PostSource(ABC):
     def fetch_body(self, post: RawPost) -> str:
         """본문 텍스트. 실패 시 예외."""
 
+    def list_page(self, page: int) -> list[RawPost]:
+        """과거 글 일괄 수집(backfill)용: page(1부터)쪽 목록. 페이지 이동을 지원하는 소스만 구현한다."""
+        raise NotImplementedError(f'{self.key}: 페이지 이동을 지원하지 않는 소스')
+
 
 class DataSource(ABC):
     """학식, 학사일정처럼 공지가 아닌 데이터 소스. 직접 API에 입력한다."""
