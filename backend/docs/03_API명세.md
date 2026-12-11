@@ -12,6 +12,7 @@
 | health | `GET` | `/health` | 공개 | health |
 | auth | `GET` | `/auth/kakao/login` | 공개 | 카카오 로그인 시작(브라우저 이동용) |
 | auth | `GET` | `/auth/kakao/callback` | 공개 | 카카오 콜백(카카오 콘솔 Redirect URI로 등록) |
+| auth | `POST` | `/auth/kakao/withdraw` | 🔒 로그인 | 회원 탈퇴 시작(카카오 재로그인으로 본인 확인 → 연결 끊기 → 삭제) |
 | auth | `POST` | `/auth/dev-login` | 공개 | 개발용 로그인(DEV_LOGIN_ENABLED=true 일 때만) |
 | home | `GET` | `/home` | 🔓 선택(로그인 시 개인화) | 홈 브리핑(새 공지·이번 주 마감·다가오는 일정·오늘 학식) |
 | posts | `GET` | `/posts` | 🔓 선택(로그인 시 개인화) | 공지 목록(홈) |
@@ -30,7 +31,7 @@
 | users | `GET` | `/users/me` | 🔒 로그인 | 내 정보(프로필·설정·팔로우 건물) |
 | users | `PUT` | `/users/me/profile` | 🔒 로그인 | 내 정보 저장(마이 > 저장) |
 | users | `PATCH` | `/users/me/settings` | 🔒 로그인 | 앱 설정(알림/테마/언어) 부분 수정 |
-| users | `DELETE` | `/users/me` | 🔒 로그인 | 회원 탈퇴(모든 개인 데이터 삭제) |
+| users | `DELETE` | `/users/me` | 🔒 로그인 | 회원 탈퇴 — 개발용 계정만(카카오 계정은 403, `POST /auth/kakao/withdraw` 사용) |
 | push | `GET` | `/push/vapid-key` | 공개 | 프론트가 pushManager.subscribe에 쓸 공개키 |
 | push | `POST` | `/push/subscriptions` | 🔒 로그인 | 이 기기의 푸시 구독 등록(같은 endpoint면 갱신) |
 | push | `DELETE` | `/push/subscriptions` | 🔒 로그인 | 이 기기의 푸시 구독 해제 |
@@ -44,7 +45,7 @@
 ## 주요 요청/응답 메모
 
 ### GET /posts
-쿼리: `channel`(채널 key), `sort`(`importance`\|`latest`\|`deadline`), `q`, `building_id`, `page`(1~), `size`(1~100)
+쿼리: `channel`(채널 key), `sort`(`importance`\|`latest`\|`deadline`), `q`, `building_id`, `unread`(true 면 읽지 않은 공지만 — 최근 `UNREAD_DAYS`(7)일 안에 올라온 글 중 안 연 것, 로그인 필요), `important`(true 면 긴급·필수만), `for_me`(true 면 `matches_me` 인 공지만 — 최근 500건 안에서 거름, 로그인 필요), `page`(1~), `size`(1~100)
 ```json
 {"items":[{"id":12,"channel":{"key":"dorm","name":"기숙사"},"title":"동계방학 기숙사 잔류 신청 안내",
   "summary":"방학 중 거주 희망자는 기간 내 신청","category":"기숙사","importance":"required",
@@ -58,7 +59,7 @@
 
 ### GET /home
 ```json
-{"date":"2026-11-27","nickname":"수원이","new_count":2,"deadline_week_count":5,
+{"date":"2026-11-27","nickname":"수원이","new_count":2,"unread_count":7,"deadline_week_count":5,
  "top_deadline":{"post_id":79,"title":"…","d_day":2},
  "upcoming_events":[{"id":3,"kind":"academic","title":"학기말고사","start_date":"2026-12-08","end_date":"2026-12-14","d_day":11}],
  "today_meals":[{"key":"student","name":"학생식당","location":"종합강의동","meals":[{"meal_type":"lunch","label":"중식","corner":"Little Kitchen","menu":["장칼국수","…"],"start_time":"11:00","end_time":"14:00","price":6500}]}]}
@@ -66,6 +67,16 @@
 
 ### GET /posts/{id} — 활동별 일정
 응답에 `activities` 배열이 추가된다(없으면 `[]`). 각 항목: `id`, `title`(캘린더용 짧은 일정명), `apply_start`·`apply_end`(신청 기간), `start_date`·`end_date`(활동 기간), `start_time`·`end_time`('HH:MM'), `location`, `saved`·`saved_event_id`(로그인 시). 공지 하나에 활동이 여러 개면 각각 '일정에 추가' 버튼을 둔다.
+
+`unread_count` 는 `GET /posts?unread=true` 의 total 과 같다(비로그인 null).
+
+### 회원 탈퇴 (카카오 재인증)
+1. `POST /auth/kakao/withdraw` (Bearer) → `{"redirect_url": "https://kauth.kakao.com/...&prompt=login"}` — 프론트가 이 주소로 **페이지 이동**
+2. 사용자가 카카오에 다시 로그인 → `/auth/kakao/callback` 이 탈퇴 요청임을 확인(state 의 intent)하고 같은 카카오 계정인지 검사
+3. 같으면 카카오 연결 끊기(`/v1/user/unlink`, 사용자 토큰) → 계정·개인 데이터 삭제 → `CLIENT_URL/auth/callback?withdrawn=1`
+4. 다른 계정이면 삭제하지 않고 `CLIENT_URL/auth/callback?error=account_mismatch&intent=withdraw` (카카오 오류는 `error=kakao_failed&intent=withdraw`)
+
+개발용 계정(`POST /auth/dev-login`)은 카카오 연결이 없어 1단계에서 바로 삭제하고 `{"redirect_url": null}`.
 
 ### POST /me/events
 `{"activity_id": 7}` (활동의 일정명·신청기한·활동일시·장소를 복사. 활동별로 따로 담김) 또는
@@ -75,6 +86,8 @@
 
 ### PUT /users/me/profile
 `{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false}`
+
+학년은 재학·휴학 중인 학부생만 저장한다(대학원생·교직원·졸업생은 null). 교직원은 `major`(소속 부서)를 저장하지 않는다. `profile_completed`: 교직원은 항상 true, 학생은 전공 필수 + 재학·휴학 학부생은 학년까지.
 
 ### 푸시 구독 (프론트)
 1. `GET /push/vapid-key` → `public_key`로 `registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey})`

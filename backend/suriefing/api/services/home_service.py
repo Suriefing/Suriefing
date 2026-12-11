@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session
 
 from suriefing.api.schemas.home import HomeOut, TopDeadlineOut
 from suriefing.api.services import cafeteria, schedule
+from suriefing.api.services.post_query import unread_condition
 from suriefing.shared.config import settings
-from suriefing.shared.models import Post, User
+from suriefing.shared.models import Channel, Post, User
 from suriefing.shared.time_utils import d_day, today_kst, utcnow
 
 
@@ -16,6 +17,10 @@ def build_home(db: Session, user: User | None) -> HomeOut:
     now, hours = utcnow(), settings.new_post_hours
     new_count = db.scalar(select(func.count()).select_from(Post).where(
         Post.created_at >= now - timedelta(hours=hours), Post.posted_at >= now - timedelta(hours=hours + 24))) or 0
+    unread_count = None
+    if user:
+        unread_count = db.scalar(select(func.count()).select_from(Post).join(Channel)
+                                 .where(Channel.is_active.is_(True), *unread_condition(user.id))) or 0
     week_end = today + timedelta(days=settings.deadline_soon_days - 1)
     deadline_posts = db.scalars(select(Post).where(Post.deadline >= today, Post.deadline <= week_end)
                                 .order_by(Post.deadline, Post.id)).all()
@@ -24,6 +29,7 @@ def build_home(db: Session, user: User | None) -> HomeOut:
         date=today,
         nickname=user.nickname if user else None,
         new_count=new_count,
+        unread_count=unread_count,
         deadline_week_count=len(deadline_posts),
         top_deadline=TopDeadlineOut(post_id=top.id, title=top.title, d_day=d_day(top.deadline, today)) if top else None,
         upcoming_events=schedule.upcoming(db, user, limit=4),
