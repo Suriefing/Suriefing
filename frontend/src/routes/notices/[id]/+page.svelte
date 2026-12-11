@@ -232,7 +232,8 @@
 			<div
 				class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] -mx-4 mt-8 flex gap-2 border-t border-line bg-canvas/90 px-4 py-3 backdrop-blur-xl md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none"
 			>
-				{#if !activities.length}
+				<!-- 활동이 있으면 활동마다 담고, 날짜(마감일)가 없는 공지는 담을 수 없으니 숨긴다 (이미 담았으면 뺄 수 있게) -->
+				{#if !activities.length && (notice.deadline || added)}
 					<button
 						type="button"
 						onclick={() => notice && toggleNoticeSchedule(notice)}

@@ -89,19 +89,22 @@
 		</div>
 	</div>
 
-	<div class="relative z-10 flex shrink-0 items-start pt-5">
-		<button
-			type="button"
-			onclick={() => toggleNoticeSchedule(notice)}
-			aria-pressed={added}
-			aria-label={added ? t('notice.removeSchedule') : t('notice.addSchedule')}
-			class="flex h-8 items-center gap-1 rounded-full border px-3 text-[12.5px] font-medium transition-colors
+	<!-- 일정에 담을 날짜(마감일)가 없는 공지는 버튼을 숨긴다. 이미 담았다면 뺄 수 있게 남긴다 -->
+	{#if notice.deadline || added}
+		<div class="relative z-10 flex shrink-0 items-start pt-5">
+			<button
+				type="button"
+				onclick={() => toggleNoticeSchedule(notice)}
+				aria-pressed={added}
+				aria-label={added ? t('notice.removeSchedule') : t('notice.addSchedule')}
+				class="flex h-8 items-center gap-1 rounded-full border px-3 text-[12.5px] font-medium transition-colors
 				{added
-				? 'border-transparent bg-brand-soft text-fg'
-				: 'border-line-strong text-fg-2 hover:border-fg-3 hover:text-fg'}"
-		>
-			<Icon name={added ? 'check' : 'plus'} size={14} stroke={2.2} />
-			<span class="hidden sm:inline">{added ? t('notice.chipAdded') : t('notice.chipAdd')}</span>
-		</button>
-	</div>
+					? 'border-transparent bg-brand-soft text-fg'
+					: 'border-line-strong text-fg-2 hover:border-fg-3 hover:text-fg'}"
+			>
+				<Icon name={added ? 'check' : 'plus'} size={14} stroke={2.2} />
+				<span class="hidden sm:inline">{added ? t('notice.chipAdded') : t('notice.chipAdd')}</span>
+			</button>
+		</div>
+	{/if}
 </article>
