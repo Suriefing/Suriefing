@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/Seo.svelte';
 	import { resolve } from '$app/paths';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -92,9 +93,7 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('schedule.title')} | Suriefing</title>
-</svelte:head>
+<Seo title={`${t('schedule.title')} | Suriefing`} />
 
 <div class="mx-auto w-full max-w-3xl md:px-8 xl:max-w-6xl">
 	<PageHeader title={t('schedule.title')} description={t('schedule.description')} />
@@ -133,15 +132,15 @@
 			</div>
 
 			<div
-				class="mt-4 grid grid-cols-7 gap-x-1 text-center text-[12px] font-medium text-fg-3 md:gap-x-1.5"
+				class="mt-4 grid grid-cols-7 gap-x-0.5 text-center text-[12px] font-medium text-fg-3 md:gap-x-1"
 			>
 				{#each weekdays() as w (w)}<div class="pb-2">{w}</div>{/each}
 			</div>
-			<div class="space-y-1">
+			<div class="space-y-0.5">
 				{#each weeks as w (w.days[0].iso)}
 					<!-- 한 주: 날짜 칸(버튼) 위에 일정 막대 레이어를 겹쳐 그린다. 막대는 클릭을 아래 날짜 칸으로 넘긴다 -->
 					<div
-						class="week relative grid grid-cols-7 gap-x-1 md:gap-x-1.5"
+						class="week relative grid grid-cols-7 gap-x-0.5 md:gap-x-1"
 						style="--lanes: {w.layout.lanes}"
 					>
 						{#each w.days as d, i (d.iso)}
@@ -154,13 +153,20 @@
 									date: formatDayLong(d.iso),
 									n: eventsOn(d.iso).length
 								})}
-								class="flex flex-col items-center rounded-xl px-0.5 pt-1.5 pb-1 transition-colors
-									{isSel ? 'bg-brand-soft' : 'hover:bg-subtle'}
+								class="flex flex-col items-center rounded-lg px-0.5 pt-1 pb-0.5 transition-colors hover:bg-subtle/60
 									{d.inMonth ? '' : 'opacity-35'}"
 							>
+								<!-- 오늘: 남색 원 / 고른 날: 옅은 하늘색 원 (칸 전체를 칠하지 않는다) -->
 								<span
-									class="flex size-7 items-center justify-center rounded-full text-[14px] tabular
-										{d.iso === today ? 'bg-brand font-semibold text-on-brand' : d.dow === 0 ? 'text-fg-3' : ''}"
+									class="flex size-7 items-center justify-center rounded-full text-[14px] tabular transition-colors
+										{d.iso === today
+										? 'bg-brand font-semibold text-on-brand'
+										: isSel
+											? 'bg-accent-soft font-semibold text-accent-ink'
+											: d.dow === 0
+												? 'text-fg-3'
+												: ''}
+										{isSel && d.iso === today ? 'ring-2 ring-accent/40 ring-offset-1 ring-offset-surface' : ''}"
 								>
 									{d.date}
 								</span>
@@ -171,7 +177,7 @@
 						{/each}
 
 						<div
-							class="pointer-events-none absolute inset-x-0 top-9 grid auto-rows-[4px] grid-cols-7 gap-x-1 gap-y-[3px] md:auto-rows-[18px] md:gap-x-1.5 md:gap-y-[2px]"
+							class="pointer-events-none absolute inset-x-0 top-8 grid auto-rows-[4px] grid-cols-7 gap-x-0.5 gap-y-[3px] md:auto-rows-[18px] md:gap-x-1 md:gap-y-[2px]"
 							aria-hidden="true"
 						>
 							{#each w.layout.bars as b (b.event.id + ':' + b.col)}
@@ -281,13 +287,13 @@
 </div>
 
 <style>
-	/* 한 주의 높이: 날짜 숫자 영역 + 막대 줄 수만큼 (막대 높이: 모바일 4px+3px, md 이상 18px+2px) */
+	/* 한 주의 높이: 날짜 숫자 영역(2rem) + 막대 줄 수만큼 (막대 높이: 모바일 4px+3px, md 이상 18px+2px) */
 	.week {
-		min-height: calc(2.25rem + var(--lanes) * 7px + 0.9rem);
+		min-height: calc(2rem + var(--lanes) * 7px + 0.6rem);
 	}
 	@media (min-width: 768px) {
 		.week {
-			min-height: max(4.5rem, calc(2.25rem + var(--lanes) * 20px + 1.1rem));
+			min-height: max(3.25rem, calc(2rem + var(--lanes) * 20px + 0.9rem));
 		}
 	}
 </style>

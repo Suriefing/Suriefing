@@ -1,14 +1,25 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import Seo from '#lib/components/Seo.svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import ConsentText from '#lib/components/ConsentText.svelte';
 	import KakaoButton from '#lib/components/KakaoButton.svelte';
+	import { rememberReturn, takeReturn } from '#lib/return-to.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { PUBLIC_DEV_LOGIN } from '$app/env/public';
 	import { t } from '#lib/i18n/index.svelte.ts';
 
+	// 로그인 후 돌아갈 곳: 이 화면으로 오기 직전 페이지
+	afterNavigate(({ from }) => {
+		if (from) rememberReturn(from.url);
+	});
+
+	// 이미 로그인했거나 개발용 로그인을 마치면 보던 페이지(없으면 홈)로
 	$effect(() => {
-		if (session.status === 'authed') goto(resolve('/'), { replace: true });
+		if (session.status !== 'authed') return;
+		const back = takeReturn();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- takeReturn 은 같은 사이트 경로만 돌려준다
+		goto(back ?? resolve('/'), { replace: true });
 	});
 
 	const FEATURES = [
@@ -18,9 +29,7 @@
 	] as const;
 </script>
 
-<svelte:head>
-	<title>{t('common.login')} | Suriefing</title>
-</svelte:head>
+<Seo title={`${t('common.login')} | Suriefing`} />
 
 <div class="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-5 py-12 md:min-h-dvh">
 	<div class="w-full max-w-sm">

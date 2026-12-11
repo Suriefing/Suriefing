@@ -5,8 +5,26 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="text-scale" content="scale" />
 		<meta name="description" content="흩어진 수원대학교 공지를 한곳에서, 한 줄 요약으로." />
+		<!-- 공유 미리보기(OG). 페이지별 값은 Seo.svelte(앱 안)와 scripts/seo-pages.js(빌드 후 정적 HTML)가 채운다 -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Suriefing" />
+		<meta property="og:locale" content="ko_KR" />
+		<meta property="og:title" content="Suriefing" />
+		<meta property="og:description" content="흩어진 수원대학교 공지를 한곳에서, 한 줄 요약으로." />
+		<meta property="og:url" content="/" />
+		<meta property="og:image" content="/og-image.png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta
+			property="og:image:alt"
+			content="Suriefing — 흩어진 수원대 공지를 한곳에, 한 줄 요약으로"
+		/>
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content="Suriefing" />
+		<meta name="twitter:description" content="흩어진 수원대학교 공지를 한곳에서, 한 줄 요약으로." />
+		<meta name="twitter:image" content="/og-image.png" />
 		<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
-		<meta name="theme-color" content="#0c1322" media="(prefers-color-scheme: dark)" />
+		<meta name="theme-color" content="#080d18" media="(prefers-color-scheme: dark)" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -24,7 +42,14 @@
 			// 화면 테마를 첫 페인트 전에 적용해 깜빡임을 막는다
 			try {
 				var t = JSON.parse(localStorage.getItem('suriefing:theme') || 'null');
-				if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+				if (t === 'light' || t === 'dark') {
+					document.documentElement.dataset.theme = t;
+					// 상태 표시줄·내비게이션 바 색도 고른 테마에 맞춘다 (layout.css 의 --canvas)
+					var c = t === 'dark' ? '#080d18' : '#f6f7f9';
+					document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+						m.setAttribute('content', c);
+					});
+				}
 				var l = JSON.parse(localStorage.getItem('suriefing:lang') || 'null');
 				if (l === 'ko' || l === 'en') document.documentElement.lang = l;
 			} catch (e) {}

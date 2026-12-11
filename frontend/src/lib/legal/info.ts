@@ -11,4 +11,4 @@ export const OPERATORS_TEXT = OPERATORS.join(', ');
 export const CONTACT_EMAIL = 'kwoneunwoo07@gmail.com';
 
 /** 현재 약관·처리방침 시행일 (YYYY-MM-DD) */
-export const EFFECTIVE = '2026-12-07';
+export const EFFECTIVE = '2026-12-11';

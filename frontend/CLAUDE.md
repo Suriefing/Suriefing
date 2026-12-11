@@ -28,25 +28,26 @@
 
 ## 3. 페이지 구성 (하단 탭 메뉴 5개)
 
-| 탭         | 경로(안)    | 주요 기능                                                                                  |
-| ---------- | ----------- | ------------------------------------------------------------------------------------------ |
-| 홈         | `/`         | 공지 목록 (LLM 한 줄 요약), 남은 일정 표시, 정렬(중요도순·최신순), 공지별 "일정 추가" 버튼 |
-| 학식       | `/meal`     | 학식 메뉴 (데이터 출처·형태는 백엔드와 협의 필요)                                          |
-| 일정       | `/schedule` | 캘린더. 공지에서 추가한 일정 + 학사 일정                                                   |
-| 캠퍼스맵   | `/map`      | 캠퍼스 지도, 건물별 **팔로우** 버튼 (팔로우한 건물 관련 공지 우선 노출 등)                 |
-| 유저(설정) | `/my`       | 프로필·설정 (아래 4절)                                                                     |
+| 탭         | 경로(안)    | 주요 기능                                                                                                                                         |
+| ---------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 홈         | `/`         | 공지 목록 (LLM 한 줄 요약), 남은 일정 표시, 정렬(중요도순·최신순·마감임박순), 검색, 채널 + 세부 필터(맞춤만·중요/긴급만), 공지별 "일정 추가" 버튼 |
+| 학식       | `/meal`     | 학식 메뉴 (데이터 출처·형태는 백엔드와 협의 필요)                                                                                                 |
+| 일정       | `/schedule` | 캘린더. 공지에서 추가한 일정 + 학사 일정                                                                                                          |
+| 캠퍼스맵   | `/map`      | 캠퍼스 지도, 건물별 **팔로우** 버튼 (팔로우한 건물 관련 공지 우선 노출 등)                                                                        |
+| 유저(설정) | `/my`       | 프로필·설정 (아래 4절)                                                                                                                            |
 
 - 로그인 페이지/콜백 처리 화면은 탭과 별도로 둔다 (`/login` 등).
+- `/notices`: 읽지 않은 공지 (홈 브리핑 카드를 누르면 온다). 최근 7일(백엔드 `UNREAD_DAYS`) 안의 안 연 공지만, 비로그인은 로그인 안내
 - 모바일 우선(PWA) 레이아웃. 하단 탭 바 고정.
 
 ## 4. 유저 정보 / 설정 항목
 
 개인화(공지 필터링·중요도 판단)에 쓰인다.
 
-- 신분: 학부생 / 교직원 / 대학원생 / 외국인 유학생
-- 학적 상태: 재학 / 휴학 / 졸업
-- 학년
-- 전공(학과)
+- 소속(화면 문구는 '신분'이 아니라 '소속'): 학부생 / 대학원생 / 교직원 (+ 외국인 유학생 스위치)
+- 학적 상태: 재학 / 휴학 / 졸업 — 교직원은 받지 않는다
+- 학년 — 재학·휴학 중인 학부생만 (졸업이면 학년 칸을 숨기고 null 로 저장)
+- 전공(학과) — 학생만. 교직원은 소속 부서를 받지 않는다 (백엔드도 null 로 저장)
 - ~~학점~~ — 회의록에 있었으나 용도가 불분명해 제외 (2026-11-17)
 - 기숙사 거주 여부
 - 언어 설정 (한국어 / 영어)
@@ -58,10 +59,12 @@
 1. 프론트: 로그인 버튼 → `{API}/auth/kakao/login` 으로 **페이지 이동** (fetch 아님)
 2. 백엔드: state 생성 → 카카오 인증 → 콜백에서 유저 생성/조회 → JWT 발급
 3. 백엔드가 `{CLIENT_URL}/auth/callback#token=JWT` 로 redirect (실패 시 `?error=사유`)
-4. 프론트 [/auth/callback](src/routes/auth/callback/+page.svelte): 토큰을 localStorage(`suriefing:token`)에 저장하고 주소창에서 지운 뒤 `GET /users/me` 로 로그인 상태 확인 → 홈
+4. 프론트 [/auth/callback](src/routes/auth/callback/+page.svelte): 토큰을 localStorage(`suriefing:token`)에 저장하고 주소창에서 지운 뒤 `GET /users/me` 로 로그인 상태 확인 → **로그인 전에 보던 페이지**(없으면 홈)
+   - 돌아갈 페이지는 [return-to.ts](src/lib/return-to.ts) 가 sessionStorage 에 적어 둔다 (`/login` 으로 오기 직전 페이지, 또는 카카오 버튼을 누른 페이지). 같은 사이트 경로만 받는다
 5. 이후 모든 요청에 `Authorization: Bearer <JWT>` ([api/client.ts](src/lib/api/client.ts))
 6. 401(토큰 만료·무효) → 토큰을 지우고 비로그인 상태로 전환. **토큰 갱신(refresh) API는 없다** — 만료(기본 30일)되면 다시 로그인
 7. 로그아웃 = 토큰 삭제 (서버 API 없음)
+8. 회원 탈퇴 = **카카오 재로그인으로 본인 확인**: `POST /auth/kakao/withdraw` → 받은 `redirect_url`(카카오 `prompt=login`)로 이동 → 서버가 같은 카카오 계정인지 확인하고 **카카오 연결 끊기(unlink)** + 계정 삭제 → `/auth/callback?withdrawn=1` (다른 계정이면 `?error=account_mismatch&intent=withdraw`). 개발용 계정은 `redirect_url: null` 로 바로 삭제. `DELETE /users/me` 는 개발용 계정만 된다
 
 - 토큰을 localStorage 에 두는 건 팀 결정 (XSS 에 취약하므로 외부 스크립트를 늘리지 않는다)
 - 카카오 키가 없는 개발 환경: 백엔드 `DEV_LOGIN_ENABLED=true` + 프론트 `PUBLIC_DEV_LOGIN=true` → 로그인 화면의 '개발용 로그인' 버튼 (`POST /auth/dev-login`). 운영에서는 둘 다 끈다
@@ -162,10 +165,13 @@ src/
     api/auth.ts           토큰 저장 (localStorage)
     api/index.ts          PUBLIC_USE_MOCK 에 따라 real/mock 선택
     mock/                 목업 API·데이터 (날짜는 오늘 기준 상대값, localStorage 저장)
-    stores/*.svelte.ts    전역 상태 (runes 클래스): session, schedule, app(테마·PWA 설치), toast
+    stores/*.svelte.ts    전역 상태 (runes 클래스): session, schedule, app(테마·PWA 설치), notify(알림 권한·구독, 홈 '알림 켜기' 안내), toast
+    return-to.ts          로그인 후 돌아갈 페이지 (sessionStorage)
+    seo-pages.js          페이지별 제목·설명 (Seo.svelte + 빌드 후 scripts/seo-pages.js)
     components/           Sidebar(태블릿 레일/PC), BottomNav(모바일), NoticeItem, CampusMap(Leaflet) 등
   routes/
-    /                     홈 (브리핑 카드, 다가오는 일정, 공지 목록·정렬·채널 필터 / PC 우측 패널)
+    /                     홈 (브리핑 카드→읽지 않은 공지, 알림 켜기 안내, 다가오는 일정, 공지 검색·정렬·채널·세부 필터 / PC 우측 패널)
+    /notices              읽지 않은 공지
     /notices/[id]         공지 상세 (AI 요약, 원문 링크, 일정 추가)
     /meal /schedule /map /my /login /terms /privacy
     /auth/callback        카카오 로그인 후 토큰 받는 곳
@@ -190,7 +196,18 @@ static/manifest.webmanifest
 - 이모지 사용 금지. 아이콘은 [Icon.svelte](src/lib/components/Icon.svelte)의 선 아이콘만 쓰고, 장식용 아이콘은 넣지 않는다
 - 다크 모드: 시스템 설정 따름 + 마이 페이지에서 수동 전환 (`data-theme`)
 - AI 요약이 보이는 곳에는 "원문 확인" 안내를 함께 둔다
-- 페이지 제목(`<title>`): `[페이지명] | Suriefing`, 홈만 `Suriefing`
+- 페이지 제목·메타: [Seo.svelte](src/lib/components/Seo.svelte) (`<svelte:head><title>` 직접 쓰지 않는다)
+  - 제목: `[페이지명] | Suriefing`, 홈만 `Suriefing`, 공지 상세는 `공지 | {공지 제목}`
+  - OG·설명 태그는 [app.html](src/app.html) 에 한 벌만 두고 Seo 가 내용만 바꾼다. 페이지별 설명은 [seo-pages.js](src/lib/seo-pages.js)
+  - SPA 라 링크 미리보기 봇(카카오톡 등)은 JS 를 안 돌린다 → `npm run build` 끝에 [scripts/seo-pages.js](scripts/seo-pages.js) 가 페이지별 HTML(`build/meal/index.html` 등)을 만든다. **새 페이지를 만들면 seo-pages.js 에 추가**
+  - og:image(`static/og-image.png`, 1200×630) 절대 주소: 빌드 환경변수 `SITE_URL` → 없으면 Vercel 의 `VERCEL_PROJECT_PRODUCTION_URL`
+- 대화상자는 [Modal.svelte](src/lib/components/Modal.svelte) 로 (모바일 하단 시트·PC 가운데 창, 바깥 클릭·Esc 로 닫힘). 이용 가이드·탈퇴·저장 안 함 확인이 쓴다
+- 스위치는 [Switch.svelte](src/lib/components/Switch.svelte) — 제목·설명을 포함한 **줄 전체**가 눌리는 영역
+- 세그먼트(라디오 그룹)는 [Segmented.svelte](src/lib/components/Segmented.svelte) — 선택 표시가 미끄러져 옮겨 간다
+- 빨간색(`bg-danger`, `text-danger`)은 회원 탈퇴처럼 되돌릴 수 없는 동작에만
+- 읽지 않은 공지: 목록 왼쪽 하늘색 점(`bg-cyan`, #12B8D6). 읽은 공지는 한 단계 흐리게
+- 다크 모드는 바탕·카드·선·보조 글자 단계를 넓게 둔다 (구분이 안 된다는 피드백, 2026-12-11)
+- PWA: 앱 이름은 `Suriefing`. 상태 표시줄·시스템 내비게이션 바 색(theme-color)은 바탕색(`--canvas`)과 맞추고, 마이에서 테마를 직접 고르면 [app.svelte.ts](src/lib/stores/app.svelte.ts) `syncThemeColor` 가 바꾼다. 하단 탭 바도 바탕색
 - 애니메이션은 짧고 절제해서(대략 0.25초 이내) — '동작 줄이기' 설정이면 모두 끈다
   - 페이지 전환: View Transitions ([+layout.svelte](src/routes/+layout.svelte) 의 `onNavigate`, 스타일은 [layout.css](src/routes/layout.css)). 사이드바·하단 탭은 `view-transition-name` 으로 고정
   - 목록·카드 등장: [motion.ts](src/lib/motion.ts) 의 `in:rise={{ delay: stagger(i) }}`
@@ -200,16 +217,17 @@ static/manifest.webmanifest
 
 ### 백엔드 API 연동 (backend/docs/03_API명세.md, 로컬 `/docs`·`/openapi.json` 이 정답)
 
-| 화면         | 호출                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| 로그인       | `GET /auth/kakao/login` (이동), `POST /auth/dev-login` (개발용)                                                   |
-| 내 정보·설정 | `GET /users/me`, `PUT /users/me/profile`, `PATCH /users/me/settings` (알림·테마·언어)                             |
-| 홈           | `GET /home` (브리핑 숫자·마감 1건·오늘 학식), `GET /channels`, `GET /posts?sort&channel&page&size`                |
-| 공지 상세    | `GET /posts/{id}` (요약·본문·대상·첨부 여부)                                                                      |
-| 일정         | `GET /schedule/month?year&month`, `GET /schedule/upcoming`, `POST /me/events {post_id}`, `DELETE /me/events/{id}` |
-| 학식         | `GET /cafeteria/week?date` (식당 → 끼니 → 코너)                                                                   |
-| 캠퍼스맵     | `GET /buildings`, `PUT·DELETE /buildings/{id}/follow`, `GET /posts?building_id=`                                  |
-| 푸시         | `GET /push/vapid-key`, `POST·DELETE /push/subscriptions`. 알림 payload `{title, body, url, tag}`                  |
+| 화면           | 호출                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 로그인         | `GET /auth/kakao/login` (이동), `POST /auth/dev-login` (개발용)                                                                      |
+| 내 정보·설정   | `GET /users/me`, `PUT /users/me/profile`, `PATCH /users/me/settings` (알림·테마·언어)                                                |
+| 홈             | `GET /home` (브리핑 숫자·`unread_count`·마감 1건·오늘 학식), `GET /channels`, `GET /posts?sort&channel&q&important&for_me&page&size` |
+| 읽지 않은 공지 | `GET /posts?unread=true` (로그인 필요)                                                                                               |
+| 공지 상세      | `GET /posts/{id}` (요약·본문·대상·첨부 여부)                                                                                         |
+| 일정           | `GET /schedule/month?year&month`, `GET /schedule/upcoming`, `POST /me/events {post_id}`, `DELETE /me/events/{id}`                    |
+| 학식           | `GET /cafeteria/week?date` (식당 → 끼니 → 코너)                                                                                      |
+| 캠퍼스맵       | `GET /buildings`, `PUT·DELETE /buildings/{id}/follow`, `GET /posts?building_id=`                                                     |
+| 푸시           | `GET /push/vapid-key`, `POST·DELETE /push/subscriptions`. 알림 payload `{title, body, url, tag}`                                     |
 
 주의할 점:
 
@@ -225,7 +243,7 @@ static/manifest.webmanifest
 - 내용은 [src/lib/legal/](src/lib/legal/) 의 `terms.ts`·`privacy.ts`(구조화된 문서), 운영자 이름·문의 이메일·**시행일**은 `info.ts`. 화면은 [LegalPage.svelte](src/lib/components/LegalPage.svelte)
 - 법적 문서라 번역하지 않고 한국어로만 보여준다 (영어 UI 에서는 안내 문구만 영어)
 - **유지 규칙**: 수집하는 정보(백엔드 `models.py`, 로컬 저장소 키), 외부 서비스(호스팅·지도·푸시·AI·로그인)가 바뀌면 `privacy.ts` 도 같이 고치고 `info.ts` 의 `EFFECTIVE`(시행일)를 갱신한다. 약관·방침 변경은 시행 7일 전(불리한 변경은 30일 전) 서비스 안에 알려야 한다고 문서에 적어 두었다
-- 회원 탈퇴: 마이 > 회원 탈퇴 ([WithdrawDialog.svelte](src/lib/components/WithdrawDialog.svelte)) → `DELETE /users/me` (서버가 프로필·설정·일정·팔로우·읽음·알림 구독·알림 이력을 연쇄 삭제) + 이 기기의 푸시 구독 해제 + 토큰 삭제. 처리방침·약관에도 '탈퇴 즉시 삭제'로 적혀 있으니, 삭제 범위가 바뀌면(백엔드 테이블 추가 등) 같이 고친다
+- 회원 탈퇴: 마이 > 회원 탈퇴 ([WithdrawDialog.svelte](src/lib/components/WithdrawDialog.svelte)) → 카카오 재로그인(5절 8번) → 서버가 카카오 연결 끊기 + 프로필·설정·일정·팔로우·읽음·알림 구독·알림 이력 연쇄 삭제 → 콜백에서 이 기기의 푸시 구독 해제 + 토큰 삭제. 처리방침·약관에도 '탈퇴 즉시 삭제'로 적혀 있으니, 삭제 범위가 바뀌면(백엔드 테이블 추가 등) 같이 고친다
 
 ### 배포 (Vercel, 정적 SPA)
 
@@ -241,6 +259,9 @@ static/manifest.webmanifest
 이 저장소에는 백엔드(`backend/`)도 들어 있어 프론트와 같이 고친다 (2026-12-07 이후). 프론트가 필요로 해서 백엔드에 추가한 것:
 
 - 공지 읽음: `post_reads` 테이블, `PUT /posts/{id}/read`(멱등), 공지 응답의 `is_read`
+- 읽지 않은 공지: `GET /posts?unread=true`, `GET /home` 의 `unread_count` (최근 `UNREAD_DAYS`=7일)
+- 공지 세부 필터: `GET /posts?important=true`(긴급·필수), `for_me=true`(matches_me, 로그인 필요)
+- 카카오 재인증 탈퇴: `POST /auth/kakao/withdraw` (카카오 unlink 는 사용자 토큰으로 호출 — Admin 키 불필요)
 - 공지 응답의 `saved_event_id` (일정 취소 때 일정 id)
 - 건물 시드를 `campus.ts` 기준(실제 좌표)으로 정리
 - Windows(한국어)에서 서버 실행: `alembic.ini` ASCII 전용, `tzdata` 의존성

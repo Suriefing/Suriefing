@@ -77,9 +77,12 @@ export const realApi: Api = {
 		);
 	},
 
-	async deleteAccount() {
-		await request<void>('/users/me', { method: 'DELETE' });
-		clearToken();
+	async startWithdraw() {
+		const r = await request<{ redirect_url: string | null }>('/auth/kakao/withdraw', {
+			method: 'POST'
+		});
+		if (r.redirect_url === null) clearToken();
+		return r.redirect_url;
 	},
 
 	async getHome() {
@@ -90,8 +93,22 @@ export const realApi: Api = {
 		return (await request<RawChannel[]>('/channels')).map(toChannel);
 	},
 
-	async getNotices({ sort = 'importance', channel, buildingId, page = 1, size = 20 } = {}) {
+	async getNotices({
+		sort = 'importance',
+		channel,
+		buildingId,
+		q: search,
+		unread,
+		important,
+		forMe,
+		page = 1,
+		size = 20
+	} = {}) {
 		const q = new URLSearchParams({ sort, page: String(page), size: String(size) });
+		if (important) q.set('important', 'true');
+		if (forMe) q.set('for_me', 'true');
+		if (search?.trim()) q.set('q', search.trim().slice(0, 100));
+		if (unread) q.set('unread', 'true');
 		if (channel) q.set('channel', channel);
 		if (buildingId !== undefined) q.set('building_id', String(buildingId));
 		return toNoticePage(await request<RawPostList>(`/posts?${q}`));

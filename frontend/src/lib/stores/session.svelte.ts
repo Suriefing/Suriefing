@@ -38,10 +38,18 @@ class Session {
 		this.expire();
 	}
 
-	/** 회원 탈퇴 — 서버의 모든 개인 데이터가 삭제되고 비로그인 상태로 돌아간다 */
-	async deleteAccount() {
-		await api.deleteAccount();
+	/**
+	 * 회원 탈퇴 시작 — 카카오 재로그인 화면으로 이동한다 (본인 확인 → 카카오 연결 끊기 → 삭제는 서버가,
+	 * 마무리는 /auth/callback?withdrawn=1). 카카오 연결이 없는 계정은 바로 삭제되고 true 를 돌려준다
+	 */
+	async withdraw(): Promise<boolean> {
+		const url = await api.startWithdraw();
+		if (url) {
+			window.location.href = url;
+			return false;
+		}
 		this.expire();
+		return true;
 	}
 
 	/** 토큰이 만료됐거나 로그아웃했을 때 */

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/Seo.svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/index.ts';
@@ -59,9 +60,11 @@
 	const longContent = $derived((notice?.content?.length ?? 0) > 420);
 </script>
 
-<svelte:head>
-	<title>{notice?.title ?? t('notice.fallbackTitle')} | Suriefing</title>
-</svelte:head>
+<!-- 공지 상세 제목: '공지 | {공지 제목}' (불러오기 전에는 '공지 | Suriefing') -->
+<Seo
+	title="{t('notice.fallbackTitle')} | {notice?.title ?? 'Suriefing'}"
+	description={notice?.summary}
+/>
 
 <div class="mx-auto w-full max-w-2xl md:px-8">
 	<PageHeader
