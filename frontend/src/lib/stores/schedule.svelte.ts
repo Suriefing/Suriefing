@@ -1,5 +1,5 @@
 import { api } from '#lib/api/index.ts';
-import type { Notice, ScheduleEvent } from '#lib/types.ts';
+import { eventKey, type Notice, type NoticeActivity, type ScheduleEvent } from '#lib/types.ts';
 
 const monthKey = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`;
 
@@ -15,6 +15,8 @@ class Schedule {
 	months = $state<Record<string, ScheduleEvent[]>>({});
 	/** 공지 id → 일정 id (담음) / null (뺌) */
 	#saved = $state<Record<string, string | null>>({});
+	/** 활동 id → 일정 id (담음) / null (뺌) */
+	#savedActivities = $state<Record<string, string | null>>({});
 
 	async loadUpcoming() {
 		try {
@@ -44,11 +46,14 @@ class Schedule {
 		);
 	}
 
-	/** 받아 둔 모든 달의 일정 (기간 일정이 두 달에 걸치면 한 번만) */
+	/**
+	 * 받아 둔 모든 달의 일정 (기간 일정이 두 달에 걸치면 한 번만).
+	 * id 가 아니라 eventKey 로 합친다 — 활동 일정은 같은 id 로 신청·활동 두 줄이 온다
+	 */
 	get monthEvents(): ScheduleEvent[] {
-		const byId: Record<string, ScheduleEvent> = {};
-		for (const list of Object.values(this.months)) for (const e of list) byId[e.id] = e;
-		return Object.values(byId);
+		const byKey: Record<string, ScheduleEvent> = {};
+		for (const list of Object.values(this.months)) for (const e of list) byKey[eventKey(e)] = e;
+		return Object.values(byKey);
 	}
 
 	/** 로그인·로그아웃으로 개인 일정이 바뀌었을 때 */
@@ -56,6 +61,7 @@ class Schedule {
 		this.upcoming = [];
 		this.months = {};
 		this.#saved = {};
+		this.#savedActivities = {};
 		this.loaded = false;
 	}
 
@@ -86,10 +92,35 @@ class Schedule {
 		return !wasSaved;
 	}
 
-	/** 일정 화면에서 일정 삭제 */
+	isActivitySaved(activity: NoticeActivity): boolean {
+		return activity.id in this.#savedActivities
+			? this.#savedActivities[activity.id] !== null
+			: activity.saved;
+	}
+
+	/** 공지 안의 활동을 일정에 담거나 뺀다 (신청 기간·활동 기간 두 줄이 같이 생기고 같이 지워진다) */
+	async toggleActivity(activity: NoticeActivity): Promise<boolean> {
+		const wasSaved = this.isActivitySaved(activity);
+		if (!wasSaved) {
+			const event = await api.saveActivity(activity.id);
+			this.#savedActivities[activity.id] = event.id;
+		} else {
+			const id =
+				this.#savedActivities[activity.id] ??
+				activity.savedEventId ??
+				(await api.saveActivity(activity.id)).id;
+			await api.removeEvent(id);
+			this.#savedActivities[activity.id] = null;
+		}
+		await this.#refresh();
+		return !wasSaved;
+	}
+
+	/** 일정 화면에서 일정 삭제 (활동 일정이면 두 줄 모두 지워진다) */
 	async remove(event: ScheduleEvent) {
 		await api.removeEvent(event.id);
-		if (event.postId) this.#saved[event.postId] = null;
+		if (event.activityId) this.#savedActivities[event.activityId] = null;
+		else if (event.postId) this.#saved[event.postId] = null;
 		await this.#refresh();
 	}
 }

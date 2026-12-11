@@ -140,6 +140,15 @@ export const realApi: Api = {
 		);
 	},
 
+	async saveActivity(activityId) {
+		return toEvent(
+			await request<RawEvent>('/me/events', {
+				method: 'POST',
+				body: json({ activity_id: Number(activityId) })
+			})
+		);
+	},
+
 	async removeEvent(id) {
 		await request<void>(`/me/events/${id}`, { method: 'DELETE' });
 	},

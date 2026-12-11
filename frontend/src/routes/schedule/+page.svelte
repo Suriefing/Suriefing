@@ -8,7 +8,7 @@
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
-	import type { ScheduleEvent } from '#lib/types.ts';
+	import { eventKey, type ScheduleEvent } from '#lib/types.ts';
 	import { chunk, layoutWeek } from '#lib/utils/calendar.ts';
 	import { rise, stagger } from '#lib/motion.ts';
 	import {
@@ -79,8 +79,21 @@
 		selected = today;
 	}
 
+	/** 종류 · 기간 · 시간 · 장소 (있는 것만) */
+	function detail(e: ScheduleEvent) {
+		return [
+			label(e),
+			e.endDate ? `${formatDayShort(e.date)} – ${formatDayShort(e.endDate)}` : null,
+			e.startTime ? `${e.startTime}${e.endTime ? `–${e.endTime}` : ''}` : null,
+			e.location
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
 	function label(e: ScheduleEvent) {
-		return e.kind === 'academic' ? t('schedule.academic') : t('schedule.myEvent');
+		if (e.kind === 'academic') return t('schedule.academic');
+		return e.phase === 'apply' ? t('schedule.applyPhase') : t('schedule.myEvent');
 	}
 
 	async function remove(e: ScheduleEvent) {
@@ -180,7 +193,7 @@
 							class="pointer-events-none absolute inset-x-0 top-8 grid auto-rows-[4px] grid-cols-7 gap-x-0.5 gap-y-[3px] md:auto-rows-[18px] md:gap-x-1 md:gap-y-[2px]"
 							aria-hidden="true"
 						>
-							{#each w.layout.bars as b (b.event.id + ':' + b.col)}
+							{#each w.layout.bars as b (eventKey(b.event) + ':' + b.col)}
 								<div
 									style="grid-column: {b.col + 1} / span {b.span}; grid-row: {b.lane + 1}"
 									class="min-w-0 overflow-hidden
@@ -217,7 +230,7 @@
 				<h2 class="text-[15px] font-bold tabular">{formatDayLong(selected)}</h2>
 				{#if selectedEvents.length}
 					<ul class="mt-3 space-y-2">
-						{#each selectedEvents as e, i (e.id)}
+						{#each selectedEvents as e, i (eventKey(e))}
 							<li
 								in:rise={{ delay: stagger(i, 40) }}
 								class="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5"
@@ -238,8 +251,7 @@
 										<p class="truncate text-[14.5px] font-semibold">{e.title}</p>
 									{/if}
 									<p class="mt-0.5 text-[12.5px] text-fg-3 tabular">
-										{label(e)}{#if e.endDate}
-											· {formatDayShort(e.date)} – {formatDayShort(e.endDate)}{/if}
+										{detail(e)}
 									</p>
 								</div>
 								{#if e.kind !== 'academic'}

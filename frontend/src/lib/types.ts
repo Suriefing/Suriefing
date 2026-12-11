@@ -53,6 +53,8 @@ export interface Notice {
 	/** 읽음 여부(로그인 시). 읽은 공지는 목록에서 제목을 흐리게 표시한다 */
 	read?: boolean;
 	/* 상세에서만 */
+	/** 활동별 일정 — 있으면 공지 단위가 아니라 활동마다 일정에 담는다 */
+	activities?: NoticeActivity[];
 	content?: string;
 	author?: string | null;
 	target?: NoticeTarget;
@@ -71,7 +73,16 @@ export type NoticeSort = 'importance' | 'latest' | 'deadline';
 /** mine 내가 담은 일정 / academic 학사일정 */
 export type EventKind = 'mine' | 'academic';
 
+/** 활동 일정의 두 줄: apply 신청 기간 / activity 활동 기간 */
+export type EventPhase = 'apply' | 'activity';
+
+/**
+ * 일정 한 줄.
+ * 공지 안의 '활동'을 담은 일정은 서버가 **같은 id 로 최대 두 줄**(신청 기간·활동 기간)을 준다.
+ * 화면 목록의 key 는 id 가 아니라 eventKey() 로 만든다 (학사일정과 내 일정의 id 도 겹칠 수 있다)
+ */
 export interface ScheduleEvent {
+	/** 일정 id — 삭제할 때 쓴다 (두 줄이 같은 id) */
 	id: string;
 	kind: EventKind;
 	title: string;
@@ -79,6 +90,31 @@ export interface ScheduleEvent {
 	endDate?: string; // YYYY-MM-DD (기간 일정)
 	postId?: string;
 	memo?: string;
+	activityId?: string;
+	phase?: EventPhase;
+	/** 'HH:MM' — 활동 기간 줄에만 */
+	startTime?: string;
+	endTime?: string;
+	location?: string;
+}
+
+/** 화면 목록에서 일정 한 줄을 구분하는 key */
+export const eventKey = (e: ScheduleEvent) => `${e.kind}:${e.id}:${e.phase ?? ''}`;
+
+/** 공지 안의 활동 하나 (공지 상세에서만). 일정에는 활동 단위로 담는다 */
+export interface NoticeActivity {
+	id: string;
+	/** 캘린더용 짧은 일정명 */
+	title: string;
+	applyStart?: string;
+	applyEnd?: string;
+	startDate?: string;
+	endDate?: string;
+	startTime?: string;
+	endTime?: string;
+	location?: string;
+	saved: boolean;
+	savedEventId?: string;
 }
 
 export type MealTime = 'breakfast' | 'lunch' | 'dinner';

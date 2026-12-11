@@ -59,6 +59,8 @@ export interface Api {
 	getUpcoming(limit?: number): Promise<ScheduleEvent[]>;
 	/** 공지를 일정에 담기. 이미 담았다면 기존 일정을 돌려준다 */
 	saveNotice(postId: string): Promise<ScheduleEvent>;
+	/** 공지 안의 활동을 일정에 담기. 이미 담았다면 기존 일정을 돌려준다 */
+	saveActivity(activityId: string): Promise<ScheduleEvent>;
 	removeEvent(id: string): Promise<void>;
 
 	/** date 가 속한 주(월~일) 식단 */

@@ -8,11 +8,11 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { rise } from '#lib/motion.ts';
-	import { toggleNoticeSchedule } from '#lib/schedule-actions.ts';
+	import { toggleActivitySchedule, toggleNoticeSchedule } from '#lib/schedule-actions.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import type { Notice } from '#lib/types.ts';
-	import { daysUntil, ddayLabel, formatDayLong } from '#lib/utils/date.ts';
+	import { daysUntil, ddayLabel, formatDayLong, formatDayShort } from '#lib/utils/date.ts';
 
 	let notice = $state<Notice | null>(null);
 	let failed = $state(false);
@@ -55,6 +55,16 @@
 		if (g.internationalOnly) parts.push(t('notice.targetInternational'));
 		return parts.length ? parts.join(', ') : t('notice.targetAll');
 	});
+
+	/** 활동이 있는 공지는 공지 단위가 아니라 활동마다 일정에 담는다 */
+	const activities = $derived(notice?.activities ?? []);
+
+	/** 12.1 – 12.5 / ~ 12.5 / 12.1 */
+	function period(start?: string, end?: string) {
+		if (start && end && start !== end) return `${formatDayShort(start)} – ${formatDayShort(end)}`;
+		if (!start && end) return `~ ${formatDayShort(end)}`;
+		return formatDayShort((start ?? end)!);
+	}
 
 	let expanded = $state(false);
 	const longContent = $derived((notice?.content?.length ?? 0) > 420);
@@ -129,6 +139,68 @@
 				</div>
 			</dl>
 
+			<!-- 활동별 일정: 공지 하나에 행사·모집이 여러 개면 각각 담는다 (신청 기간·활동 기간이 함께 담긴다) -->
+			{#if activities.length}
+				<section class="mt-6">
+					<h3 class="text-[13px] font-semibold text-fg-3">{t('notice.activities')}</h3>
+					<ul class="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface">
+						{#each activities as a (a.id)}
+							{@const saved = schedule.isActivitySaved(a)}
+							{@const dated = !!(a.applyStart || a.applyEnd || a.startDate || a.endDate)}
+							<li class="flex items-start gap-3 px-5 py-4">
+								<div class="min-w-0 flex-1">
+									<p class="text-[15px] leading-snug font-semibold">{a.title}</p>
+									<dl class="mt-1.5 space-y-0.5 text-[13px] text-fg-2 tabular">
+										{#if a.applyStart || a.applyEnd}
+											<div class="flex gap-2">
+												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityApply')}</dt>
+												<dd>{period(a.applyStart, a.applyEnd)}</dd>
+											</div>
+										{/if}
+										{#if a.startDate || a.endDate}
+											<div class="flex gap-2">
+												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityWhen')}</dt>
+												<dd>
+													{[
+														period(a.startDate, a.endDate),
+														a.startTime && `${a.startTime}${a.endTime ? `–${a.endTime}` : ''}`
+													]
+														.filter(Boolean)
+														.join(' ')}
+												</dd>
+											</div>
+										{/if}
+										{#if a.location}
+											<div class="flex gap-2">
+												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityWhere')}</dt>
+												<dd class="min-w-0">{a.location}</dd>
+											</div>
+										{/if}
+									</dl>
+								</div>
+								{#if dated}
+									<button
+										type="button"
+										onclick={() => toggleActivitySchedule(a)}
+										aria-pressed={saved}
+										aria-label="{a.title} {saved
+											? t('notice.removeSchedule')
+											: t('notice.addSchedule')}"
+										class="flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-[12.5px] font-medium transition-colors
+											{saved
+											? 'border-transparent bg-brand-soft text-fg'
+											: 'border-line-strong text-fg-2 hover:border-fg-3 hover:text-fg'}"
+									>
+										<Icon name={saved ? 'check' : 'plus'} size={14} stroke={2.2} />
+										{saved ? t('notice.chipAdded') : t('notice.chipAdd')}
+									</button>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
 			<section class="mt-6">
 				<h3 class="text-[13px] font-semibold text-fg-3">{t('notice.aiSummary')}</h3>
 				{#if notice.summary}
@@ -168,16 +240,18 @@
 			<div
 				class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] -mx-4 mt-8 flex gap-2 border-t border-line bg-canvas/90 px-4 py-3 backdrop-blur-xl md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none"
 			>
-				<button
-					type="button"
-					onclick={() => notice && toggleNoticeSchedule(notice)}
-					aria-pressed={added}
-					class="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl text-[15px] font-semibold transition-colors md:flex-none md:px-6
+				{#if !activities.length}
+					<button
+						type="button"
+						onclick={() => notice && toggleNoticeSchedule(notice)}
+						aria-pressed={added}
+						class="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl text-[15px] font-semibold transition-colors md:flex-none md:px-6
 						{added ? 'bg-brand-soft text-fg' : 'bg-brand text-on-brand hover:bg-brand-hover'}"
-				>
-					<Icon name={added ? 'check' : 'plus'} size={18} stroke={2.2} />
-					{added ? t('notice.added') : t('notice.addSchedule')}
-				</button>
+					>
+						<Icon name={added ? 'check' : 'plus'} size={18} stroke={2.2} />
+						{added ? t('notice.added') : t('notice.addSchedule')}
+					</button>
+				{/if}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- 외부 링크 -->
 				<a
 					href={notice.url}

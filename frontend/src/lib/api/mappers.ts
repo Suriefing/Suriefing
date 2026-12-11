@@ -17,6 +17,7 @@ import type {
 	Notice,
 	NoticePage,
 	NoticeTarget,
+	NoticeActivity,
 	ScheduleEvent,
 	Theme,
 	User,
@@ -58,6 +59,20 @@ export interface RawPost {
 	content?: string;
 	author?: string | null;
 	target?: RawTarget;
+	activities?: RawActivity[];
+}
+export interface RawActivity {
+	id: number;
+	title: string;
+	apply_start: string | null;
+	apply_end: string | null;
+	start_date: string | null;
+	end_date: string | null;
+	start_time: string | null;
+	end_time: string | null;
+	location: string | null;
+	saved?: boolean | null;
+	saved_event_id?: number | null;
 }
 export interface RawPostList {
 	items: RawPost[];
@@ -73,6 +88,11 @@ export interface RawEvent {
 	end_date: string | null;
 	post_id?: number | null;
 	memo?: string | null;
+	activity_id?: number | null;
+	phase?: string | null;
+	start_time?: string | null;
+	end_time?: string | null;
+	location?: string | null;
 }
 export interface RawMeal {
 	meal_type: string;
@@ -157,7 +177,8 @@ export function toNotice(p: RawPost): Notice {
 		read: p.is_read ?? undefined,
 		content: p.content,
 		author: p.author,
-		target: toTarget(p.target)
+		target: toTarget(p.target),
+		activities: p.activities?.map(toActivity)
 	};
 }
 
@@ -176,9 +197,28 @@ export function toEvent(e: RawEvent): ScheduleEvent {
 		date: e.start_date,
 		endDate: e.end_date ?? undefined,
 		postId: e.post_id != null ? String(e.post_id) : undefined,
-		memo: e.memo ?? undefined
+		memo: e.memo ?? undefined,
+		activityId: e.activity_id != null ? String(e.activity_id) : undefined,
+		phase: e.phase === 'apply' || e.phase === 'activity' ? e.phase : undefined,
+		startTime: e.start_time ?? undefined,
+		endTime: e.end_time ?? undefined,
+		location: e.location ?? undefined
 	};
 }
+
+const toActivity = (a: RawActivity): NoticeActivity => ({
+	id: String(a.id),
+	title: a.title,
+	applyStart: a.apply_start ?? undefined,
+	applyEnd: a.apply_end ?? undefined,
+	startDate: a.start_date ?? undefined,
+	endDate: a.end_date ?? undefined,
+	startTime: a.start_time ?? undefined,
+	endTime: a.end_time ?? undefined,
+	location: a.location ?? undefined,
+	saved: !!a.saved,
+	savedEventId: a.saved_event_id != null ? String(a.saved_event_id) : undefined
+});
 
 const MEAL_TIMES: MealTime[] = ['breakfast', 'lunch', 'dinner'];
 
