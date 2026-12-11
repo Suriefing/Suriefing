@@ -45,7 +45,7 @@
 ## 주요 요청/응답 메모
 
 ### GET /posts
-쿼리: `channel`(채널 key), `sort`(`importance`\|`latest`\|`deadline`), `q`, `building_id`, `unread`(true 면 읽지 않은 공지만 — 최근 `UNREAD_DAYS`(7)일 안에 올라온 글 중 안 연 것, 로그인 필요), `page`(1~), `size`(1~100)
+쿼리: `channel`(채널 key), `sort`(`importance`\|`latest`\|`deadline`), `q`, `building_id`, `unread`(true 면 읽지 않은 공지만 — 최근 `UNREAD_DAYS`(7)일 안에 올라온 글 중 안 연 것, 로그인 필요), `important`(true 면 긴급·필수만), `for_me`(true 면 `matches_me` 인 공지만 — 최근 500건 안에서 거름, 로그인 필요), `page`(1~), `size`(1~100)
 ```json
 {"items":[{"id":12,"channel":{"key":"dorm","name":"기숙사"},"title":"동계방학 기숙사 잔류 신청 안내",
   "summary":"방학 중 거주 희망자는 기간 내 신청","category":"기숙사","importance":"required",

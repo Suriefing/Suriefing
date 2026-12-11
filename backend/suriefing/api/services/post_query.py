@@ -19,8 +19,14 @@ def unread_condition(user_id: int):
     return Post.posted_at >= utcnow() - timedelta(days=settings.unread_days), Post.id.not_in(read)
 
 
-def _filtered(channel: str | None, q: str | None, building_id: int | None, unread_for: int | None = None):
+IMPORTANT_LEVELS = ('urgent', 'required')  # 홈의 '중요' 배지가 붙는 중요도
+
+
+def _filtered(channel: str | None, q: str | None, building_id: int | None, unread_for: int | None = None,
+              important: bool = False):
     stmt = select(Post).join(Channel).where(Channel.is_active.is_(True))
+    if important:
+        stmt = stmt.where(Post.importance.in_(IMPORTANT_LEVELS))
     if unread_for is not None:
         stmt = stmt.where(*unread_condition(unread_for))
     if channel:
@@ -36,8 +42,12 @@ def _filtered(channel: str | None, q: str | None, building_id: int | None, unrea
 def list_posts(
     db: Session, profile: UserProfile | None, *, channel: str | None, q: str | None, sort: PostSort,
     page: int, size: int, building_id: int | None = None, unread_for: int | None = None,
+    important: bool = False, for_me: bool = False,
 ) -> tuple[list[Post], int]:
-    stmt = _filtered(channel, q, building_id, unread_for)
+    """important: 긴급·필수만. for_me: 내 정보와 맞는 공지(matches_me)만 — 대상 판정이 파이썬이라 최근 N건 안에서 거른다"""
+    stmt = _filtered(channel, q, building_id, unread_for, important)
+    if for_me:
+        return _list_for_me(db, stmt, profile, sort, page, size)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     load = (selectinload(Post.channel), selectinload(Post.buildings))
     offset = (page - 1) * size
@@ -56,3 +66,17 @@ def list_posts(
     candidates = list(db.scalars(stmt.options(*load).order_by(Post.posted_at.desc(), Post.id.desc()).limit(MAX_CANDIDATES)))
     candidates.sort(key=lambda p: (relevance.score(p, profile, today), p.posted_at), reverse=True)
     return candidates[offset:offset + size], total
+
+
+def _list_for_me(db: Session, stmt, profile: UserProfile | None, sort: PostSort, page: int, size: int) -> tuple[list[Post], int]:
+    load = (selectinload(Post.channel), selectinload(Post.buildings))
+    today = today_kst()
+    if sort == PostSort.DEADLINE:
+        stmt = stmt.where(Post.deadline >= today).order_by(Post.deadline, Post.posted_at.desc())
+    else:
+        stmt = stmt.order_by(Post.posted_at.desc(), Post.id.desc())
+    posts = [p for p in db.scalars(stmt.options(*load).limit(MAX_CANDIDATES)) if relevance.target_matches(profile, p.target)]
+    if sort == PostSort.IMPORTANCE:
+        posts.sort(key=lambda p: (relevance.score(p, profile, today), p.posted_at), reverse=True)
+    offset = (page - 1) * size
+    return posts[offset:offset + size], len(posts)

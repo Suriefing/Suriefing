@@ -247,3 +247,18 @@ def test_dev_account_withdraw(client, auth):
     """개발용 계정은 카카오 연결이 없어 바로 삭제된다."""
     assert client.post('/auth/kakao/withdraw', headers=auth).json() == {'redirect_url': None}
     assert client.get('/users/me', headers=auth).status_code == 401
+
+
+def test_detail_filters(client, internal, auth):
+    """홈 세부 필터: 중요(긴급·필수)만, 맞춤(내 정보와 맞는 공지)만."""
+    client.post('/internal/posts', json=_post(1, title='4학년 긴급', analysis=dict(importance='urgent', target=dict(grades=[4]))), headers=internal)
+    client.post('/internal/posts', json=_post(2, title='1학년 필수', analysis=dict(importance='required', target=dict(grades=[1]))), headers=internal)
+    client.post('/internal/posts', json=_post(3, title='전체 일반', analysis=dict(importance='normal', target=dict())), headers=internal)
+    client.put('/users/me/profile', json={'grade': 4, 'major': '컴퓨터학부'}, headers=auth)
+    titles = lambda r: sorted(p['title'] for p in r.json()['items'])
+    assert titles(client.get('/posts', params={'important': True})) == ['1학년 필수', '4학년 긴급']
+    assert client.get('/posts', params={'for_me': True}).status_code == 401
+    r = client.get('/posts', params={'for_me': True, 'sort': 'latest'}, headers=auth)
+    assert titles(r) == ['4학년 긴급', '전체 일반'] and r.json()['total'] == 2
+    r = client.get('/posts', params={'for_me': True, 'important': True}, headers=auth)
+    assert titles(r) == ['4학년 긴급'] and all(p['matches_me'] for p in r.json()['items'])
