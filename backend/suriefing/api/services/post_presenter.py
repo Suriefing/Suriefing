@@ -2,10 +2,10 @@
 from dataclasses import dataclass, field
 from datetime import timezone
 
-from suriefing.api.schemas.post import BuildingRef, ChannelOut, PostDetailOut, PostOut
+from suriefing.api.schemas.post import ActivityOut, BuildingRef, ChannelOut, PostDetailOut, PostOut
 from suriefing.api.services.relevance import target_matches
 from suriefing.shared.config import settings
-from suriefing.shared.models import Post, UserProfile
+from suriefing.shared.models import Post, PostActivity, UserProfile
 from suriefing.shared.schemas.ingest import Target
 from suriefing.shared.time_utils import d_day, is_recent, today_kst
 
@@ -14,6 +14,7 @@ from suriefing.shared.time_utils import d_day, is_recent, today_kst
 class UserPostState:
     """로그인 사용자의 공지별 상태: 담은 일정(공지 id → 일정 id)과 읽은 공지 id."""
     saved: dict[int, int] = field(default_factory=dict)
+    saved_activities: dict[int, int] = field(default_factory=dict)   # 활동 id → 일정 id
     read: set[int] = field(default_factory=set)
 
 
@@ -45,5 +46,12 @@ def to_post_out(post: Post, profile: UserProfile | None = None, state: UserPostS
     return PostOut(**_base(post, profile, state))
 
 
+def _activity(a: PostActivity, state: UserPostState | None) -> ActivityOut:
+    return ActivityOut(id=a.id, title=a.title, apply_start=a.apply_start, apply_end=a.apply_end, start_date=a.start_date, end_date=a.end_date,
+                       start_time=a.start_time, end_time=a.end_time, location=a.location,
+                       saved=(a.id in state.saved_activities) if state else None, saved_event_id=state.saved_activities.get(a.id) if state else None)
+
+
 def to_post_detail(post: Post, profile: UserProfile | None = None, state: UserPostState | None = None) -> PostDetailOut:
-    return PostDetailOut(**_base(post, profile, state), content=post.content, author=post.author, target=Target(**(post.target or {})))
+    return PostDetailOut(**_base(post, profile, state), content=post.content, author=post.author, target=Target(**(post.target or {})),
+                          activities=[_activity(a, state) for a in post.activities])

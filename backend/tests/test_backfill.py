@@ -127,7 +127,7 @@ def test_process_results_handles_success_and_failures(tmp_path):
         state.posts[f'c__{i}'] = dict(channel_key='c', external_id=str(i), title='t', content='', has_attachment=False,
                                       posted_at=datetime(2026, 5, 1, tzinfo=KST).isoformat(), status='submitted', analysis=None, error=None)
     ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='  요약   입니다 ', deadline=None,
-                  target=AiTarget(affiliations=[], grades=[], majors=[], dorm_only=False, international_only=False)).model_dump_json()
+                  target=AiTarget(affiliations=[], grades=[], majors=[], dorm_only=False, international_only=False), activities=[]).model_dump_json()
     results = [_result('c__0', text=ok), _result('c__1', text='{깨진 json'), _result('c__2', rtype='errored'), _result('c__3', text='', stop='refusal'),
                _result('c__unknown', text=ok)]
     client = SimpleNamespace(messages=SimpleNamespace(batches=SimpleNamespace(results=lambda bid: iter(results))))
@@ -153,3 +153,17 @@ def test_save_analyzed_oldest_first_and_never_updates_existing(tmp_path):
     assert [p.external_id for p in api.saved] == ['2', '1']          # 오래된 글부터, 이미 있는 글은 건드리지 않음
     assert state.posts['c__3']['status'] == 'skipped' and state.posts['c__1']['status'] == 'saved'
     assert State(tmp_path / 's.json').posts['c__1']['status'] == 'saved'   # 파일에도 기록됨
+
+
+def test_include_existing_이미_있는_글도_다시_수집하고_덮어쓴다(source, tmp_path):
+    path = tmp_path / 's.json'
+    state, api = State(path), FakeApi(existing={'9', '10'})
+    kw = dict(since=date(2026, 1, 1), until=None, max_pages=50, list_only=False, limit=None)
+    scan_channel(source, api, state, **kw)
+    assert 'fake__9' not in state.posts                                     # 기본: 이미 있는 글은 건드리지 않음
+    rep = scan_channel(source, api, state, include_existing=True, **kw)
+    assert rep.collected == 5 and state.posts['fake__9']['overwrite'] is True   # 예전에 일반 백필로 모은 글도 다시 수집
+    assert scan_channel(source, api, state, include_existing=True, **kw).collected == 0   # 덮어쓰기로 모은 글은 이어하기로 건너뜀
+    for p in state.posts.values():
+        p.update(status='analyzed', analysis=dict(category='기타', importance='normal', summary='요약', target={}, model='m'))
+    assert apply_step.save_analyzed(state, api) == (5, 0, 0)               # 이미 있는 9·10 도 건너뛰지 않고 저장(upsert=덮어쓰기)

@@ -10,9 +10,29 @@ from suriefing.shared.models import AcademicEvent, User, UserEvent
 from suriefing.shared.time_utils import d_day, today_kst
 
 
+def is_activity_event(e: UserEvent) -> bool:
+    return e.apply_start is not None or e.apply_end is not None or e.activity_start is not None
+
+
+def mine_entries(e: UserEvent, today: date) -> list[EventOut]:
+    """담은 일정 하나를 달력에 그릴 줄들로 펼친다. 활동 일정은 신청 기간·활동 기간이 각각 한 줄(같은 id), 직접 담은 일정은 한 줄."""
+    base = dict(id=e.id, kind='mine', post_id=e.post_id, memo=e.memo, activity_id=e.activity_id)
+    if not is_activity_event(e):
+        return [EventOut(**base, title=e.title, start_date=e.start_date, end_date=e.end_date, d_day=d_day(e.start_date, today))]
+    out: list[EventOut] = []
+    if e.apply_start or e.apply_end:
+        start = e.apply_start or e.apply_end
+        out.append(EventOut(**base, phase='apply', title=f'{e.title} 신청', start_date=start, end_date=e.apply_end if e.apply_end != start else None,
+                            d_day=d_day(e.apply_end or start, today)))
+    if e.activity_start:
+        out.append(EventOut(**base, phase='activity', title=e.title, start_date=e.activity_start, end_date=e.activity_end,
+                            d_day=d_day(e.activity_start, today), start_time=e.start_time, end_time=e.end_time, location=e.location))
+    return out
+
+
 def mine_event(e: UserEvent, today: date) -> EventOut:
-    return EventOut(id=e.id, kind='mine', title=e.title, start_date=e.start_date, end_date=e.end_date,
-                    d_day=d_day(e.start_date, today), post_id=e.post_id, memo=e.memo)
+    """POST /me/events 응답용 대표 한 줄."""
+    return mine_entries(e, today)[0]
 
 
 def _academic(e: AcademicEvent, today: date) -> EventOut:
@@ -29,7 +49,8 @@ def events_between(db: Session, user: User | None, start: date, end: date) -> li
     if user:
         mine = select(UserEvent).where(UserEvent.user_id == user.id, UserEvent.start_date <= end,
                                        or_(UserEvent.end_date >= start, (UserEvent.end_date.is_(None)) & (UserEvent.start_date >= start)))
-        out += [mine_event(e, today) for e in db.scalars(mine)]
+        for e in db.scalars(mine):
+            out += [x for x in mine_entries(e, today) if x.start_date <= end and (x.end_date or x.start_date) >= start]
     return sorted(out, key=lambda e: (e.start_date, e.kind != 'mine', e.title))
 
 

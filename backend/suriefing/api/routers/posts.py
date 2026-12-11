@@ -18,9 +18,11 @@ def _user_state(db: Session, user: User | None) -> UserPostState | None:
     """로그인 사용자의 '담은 일정'·'읽음' 상태. 비로그인은 None(응답에서 saved/is_read 가 null)."""
     if not user:
         return None
-    events = db.execute(select(UserEvent.post_id, UserEvent.id).where(UserEvent.user_id == user.id, UserEvent.post_id.is_not(None)))
+    events = db.execute(select(UserEvent.post_id, UserEvent.id, UserEvent.activity_id)
+                        .where(UserEvent.user_id == user.id, UserEvent.post_id.is_not(None)).order_by(UserEvent.id.desc())).all()
     read = db.scalars(select(PostRead.post_id).where(PostRead.user_id == user.id))
-    return UserPostState(saved={post_id: event_id for post_id, event_id in events}, read=set(read))
+    return UserPostState(saved={post_id: event_id for post_id, event_id, _ in events},   # 공지당 가장 먼저 담은 일정 id
+                         saved_activities={activity_id: event_id for _, event_id, activity_id in events if activity_id is not None}, read=set(read))
 
 
 @router.get('', response_model=PostListOut, summary='공지 목록(홈)')
@@ -42,7 +44,7 @@ def list_posts(
 
 @router.get('/{post_id}', response_model=PostDetailOut, summary='공지 상세(AI 요약 + 본문)')
 def get_post(post_id: int, user: User | None = Depends(get_optional_user), db: Session = Depends(get_db)):
-    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.channel), selectinload(Post.buildings)))
+    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.channel), selectinload(Post.buildings), selectinload(Post.activities)))
     if post is None:
         raise HTTPException(404, '공지를 찾을 수 없습니다.')
     return post_presenter.to_post_detail(post, user.profile if user else None, _user_state(db, user))

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from suriefing.api.services.building_linker import link_buildings
 from suriefing.shared.logger import getLogger
-from suriefing.shared.models import Channel, Post
+from suriefing.shared.models import Channel, Post, PostActivity
 from suriefing.shared.schemas.ingest import FilterNewIn, PostIn
 from suriefing.shared.time_utils import to_utc_naive, utcnow
 
@@ -16,6 +16,20 @@ def find_new(db: Session, body: FilterNewIn) -> list:
     existing = set(db.execute(select(Channel.key, Post.external_id).join(Channel, Post.channel_id == Channel.id)
                               .where(Post.external_id.in_([i.external_id for i in body.items]))).all())
     return [i for i in body.items if (i.channel_key, i.external_id) not in existing]
+
+
+def _sync_activities(post: Post, items: list) -> None:
+    """활동 목록을 순서대로 맞춘다. 기존 행은 제자리에서 갱신해(id 유지) 사용자가 담은 일정과의 연결이 끊기지 않게 한다."""
+    current = list(post.activities)
+    for i, item in enumerate(items):
+        row = current[i] if i < len(current) else PostActivity()
+        for k, v in item.model_dump().items():
+            setattr(row, k, v)
+        row.sort_order = i
+        if i >= len(current):
+            post.activities.append(row)
+    for row in current[len(items):]:
+        post.activities.remove(row)
 
 
 def upsert_post(db: Session, data: PostIn) -> tuple[Post, bool]:
@@ -36,6 +50,7 @@ def upsert_post(db: Session, data: PostIn) -> tuple[Post, bool]:
         post.category, post.importance, post.summary = a.category.value, a.importance.value, a.summary[:500] or None
         post.deadline, post.target = a.deadline, a.target.model_dump()
         post.analysis_model, post.analyzed_at = a.model, utcnow()
+        _sync_activities(post, a.activities)
     db.flush()
     link_buildings(db, post)
     db.commit()

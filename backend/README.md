@@ -102,6 +102,13 @@ uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때�
 ```
 - `scan` 옵션: `--only notice_main,dorm` 채널 선택, `--since 2026-01-01`(기본) / `--until`, `--max-pages`(채널당 안전장치, 기본 300, 부족하면 표에 "아니오"가 뜨고 종료 코드 1), `--limit N` 채널당 N건만.
 - `status`: 배치 진행 상황과 토큰·캐시 적중률 확인. `--state 경로` 로 상태 파일을 바꿀 수 있다(시험용 분리).
+- **이미 있는 글까지 전부 다시 분석해 덮어쓰기** (새 분석 항목을 과거 글에도 채울 때):
+  ```bash
+  uv run python -m suriefing.crawler.backfill scan --include-existing
+  uv run python -m suriefing.crawler.backfill submit
+  uv run python -m suriefing.crawler.backfill apply --wait
+  ```
+- `scan --include-existing`: 운영 DB 에 **이미 있는 글도** 다시 분석해 덮어쓴다(제목·본문·AI 분석·활동별 일정 갱신, `id`·게시일·읽음/담은 일정은 유지, 푸시 알림 없음). 새 분석 항목(예: 활동별 일정)을 과거 글에도 채울 때 쓴다. 이 옵션으로 수집한 글은 `apply` 에서 "이미 있음" 확인 없이 저장된다. 전체를 돌리면 이 옵션을 쓴 `scan` 한 번 → `submit` → `apply --wait`. 비용은 전체 글 수(약 900건)에 비례해 몇백 원 수준.
 - 처음부터 다시 하려면 `data/backfill/state.json` 을 지운다(운영 DB 에 저장된 글은 `scan` 이 "이미 있음"으로 건너뛴다).
 - 학교 서버 부하를 줄이려고 요청마다 `CRAWLER_REQUEST_DELAY`(0.5초)를 둔다. 2026년 전체 목록 훑기만 약 4분, 본문 수집은 글당 약 1초.
 

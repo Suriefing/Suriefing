@@ -15,6 +15,18 @@ class Target(BaseModel):
     international_only: bool = False
 
 
+class ActivityIn(BaseModel):
+    """공지 안의 활동 하나. 날짜는 모두 선택(공지에 있는 것만)."""
+    title: str                                  # 캘린더용 짧은 일정명
+    apply_start: date | None = None
+    apply_end: date | None = None
+    start_date: date | None = None              # 활동 시작일
+    end_date: date | None = None                # 활동 종료일(하루짜리면 None)
+    start_time: str | None = None               # 'HH:MM'
+    end_time: str | None = None
+    location: str | None = None
+
+
 class Analysis(BaseModel):
     """AI(또는 규칙 기반) 공지 분석 결과."""
     category: Category = Category.ETC
@@ -22,6 +34,7 @@ class Analysis(BaseModel):
     summary: str = ''
     deadline: date | None = None
     target: Target = Field(default_factory=Target)
+    activities: list[ActivityIn] = Field(default_factory=list)   # 활동별 일정(없으면 빈 목록)
     model: str = 'unknown'
 
 

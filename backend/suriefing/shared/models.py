@@ -110,6 +110,26 @@ class Post(Base):
 
     channel: Mapped[Channel] = relationship()
     buildings: Mapped[list['Building']] = relationship(secondary='post_buildings', back_populates='posts')
+    activities: Mapped[list['PostActivity']] = relationship(back_populates='post', cascade='all, delete-orphan', order_by='PostActivity.sort_order')
+
+
+class PostActivity(Base):
+    """공지 안의 활동 하나(AI 추출). 한 공지에 프로그램/행사가 여러 개면 활동별로 한 행씩. 일정에 담는 단위."""
+    __tablename__ = 'post_activities'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey('posts.id', ondelete='CASCADE'), index=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    title: Mapped[str] = mapped_column(String(100))                # 캘린더용 짧은 일정명
+    apply_start: Mapped[date | None] = mapped_column(Date)         # 신청 시작일
+    apply_end: Mapped[date | None] = mapped_column(Date)           # 신청 마감일
+    start_date: Mapped[date | None] = mapped_column(Date)          # 활동 시작일
+    end_date: Mapped[date | None] = mapped_column(Date)            # 활동 종료일(하루면 null)
+    start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00'
+    end_time: Mapped[str | None] = mapped_column(String(5))
+    location: Mapped[str | None] = mapped_column(String(100))      # 예: 미래혁신관 111호
+
+    post: Mapped[Post] = relationship(back_populates='activities')
 
 
 class PostRead(Base):
@@ -159,14 +179,24 @@ class UserBuilding(Base):
 class UserEvent(Base):
     """'내가 담은 일정'. 공지의 '+ 일정' 버튼 또는 직접 추가."""
     __tablename__ = 'user_events'
-    __table_args__ = (UniqueConstraint('user_id', 'post_id', name='uq_user_event_post'),)
+    __table_args__ = (UniqueConstraint('user_id', 'activity_id', name='uq_user_event_activity'),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
     post_id: Mapped[int | None] = mapped_column(ForeignKey('posts.id', ondelete='SET NULL'))
+    activity_id: Mapped[int | None] = mapped_column(ForeignKey('post_activities.id', ondelete='SET NULL'))
     title: Mapped[str] = mapped_column(String(300))
+    # start_date~end_date: 이 일정이 차지하는 전체 기간(신청 시작 ~ 활동 종료). 정렬·알림·겹침 조회의 기준.
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
+    # 활동 일정 담기일 때만 채워진다(활동 시점의 사본). 달력에는 신청 기간과 활동 기간이 따로 표시된다.
+    apply_start: Mapped[date | None] = mapped_column(Date)
+    apply_end: Mapped[date | None] = mapped_column(Date)
+    activity_start: Mapped[date | None] = mapped_column(Date)
+    activity_end: Mapped[date | None] = mapped_column(Date)
+    start_time: Mapped[str | None] = mapped_column(String(5))
+    end_time: Mapped[str | None] = mapped_column(String(5))
+    location: Mapped[str | None] = mapped_column(String(100))
     memo: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

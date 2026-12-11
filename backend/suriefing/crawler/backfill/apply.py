@@ -1,4 +1,4 @@
-"""3단계: 분석이 끝난 글을 운영 API 로 저장한다. 저장 직전에 한 번 더 DB 를 확인해 이미 있는 글은 건드리지 않는다."""
+"""3단계: 분석이 끝난 글을 운영 API 로 저장한다. 저장 직전에 한 번 더 DB 를 확인해 이미 있는 글은 건드리지 않는다(단 scan --include-existing 으로 수집한 글은 덮어쓴다)."""
 from datetime import datetime
 
 from suriefing.crawler.api_client import ApiClient
@@ -24,7 +24,7 @@ def save_analyzed(state: State, api: ApiClient) -> tuple[int, int, int]:
                 for p in posts]
         still_new = {r.external_id for r in filter_new(api, channel, raws)}
         for p in posts:
-            if p['external_id'] not in still_new:     # 그 사이 일반 크롤러가 넣었다 → 업데이트하지 않는다
+            if not p.get('overwrite') and p['external_id'] not in still_new:     # 그 사이 일반 크롤러가 넣었다 → 업데이트하지 않는다
                 p['status'] = 'skipped'
                 skipped += 1
                 continue

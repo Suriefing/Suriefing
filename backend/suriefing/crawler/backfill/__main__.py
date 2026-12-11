@@ -5,6 +5,7 @@
   uv run python -m suriefing.crawler.backfill submit --limit 5      # 5건만 배치 제출(시험)
   uv run python -m suriefing.crawler.backfill apply --wait          # 배치가 끝나길 기다렸다가 운영 DB 에 저장
   uv run python -m suriefing.crawler.backfill scan && ... submit && ... apply --wait   # 전체
+  uv run python -m suriefing.crawler.backfill scan --include-existing   # 이미 있는 글까지 전부 다시 분석·덮어쓰기
 
 API_BASE_URL / INTERNAL_API_KEY(운영 서버)와 ANTHROPIC_API_KEY 는 .env 에서 읽는다. 진행 상태는 data/backfill/state.json 에 저장되어 중간에 끊겨도 이어진다.
 """
@@ -49,7 +50,7 @@ def cmd_scan(args, state: State) -> int:
         for key in keys:
             logger.info('[%s] 목록 훑기 시작 (%s ~ %s)', key, since, until or '현재')
             reports.append(scan_channel(REGISTRY[key](fetcher), api, state, since=since, until=until, max_pages=args.max_pages,
-                                        list_only=args.list_only, limit=args.limit))
+                                        list_only=args.list_only, limit=args.limit, include_existing=args.include_existing))
     finally:
         fetcher.close()
         api.close()
@@ -138,6 +139,8 @@ def main() -> int:
     p.add_argument('--max-pages', type=int, default=300, help='채널당 최대 쪽수(안전장치, 기본 300)')
     p.add_argument('--list-only', action='store_true', help='목록과 신규 여부만 확인(본문 수집·상태 저장 없음)')
     p.add_argument('--limit', type=int, help='채널당 N건만 본문 수집(시험용)')
+    p.add_argument('--include-existing', action='store_true',
+                   help='운영 DB 에 이미 있는 글도 다시 분석해 덮어쓴다(제목·본문·AI 분석·활동 갱신. 푸시 알림은 가지 않음)')
     p.set_defaults(fn=cmd_scan)
 
     p = sub.add_parser('submit', help='수집한 글을 배치로 제출')

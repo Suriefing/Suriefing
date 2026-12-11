@@ -1,7 +1,7 @@
 """푸시 알림 대상 선정 + 발송 (새 공지 / 마감 임박 일정)."""
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from suriefing.api.services import push_sender
@@ -56,22 +56,37 @@ def notify_new_post(post_id: int) -> None:
         logger.info('새 공지 알림 완료: post=%s, 발송 사용자=%d명', post.id, sent_users)
 
 
+def _reminder_targets(ev: UserEvent, day) -> list[tuple[str, str]]:
+    """이 일정에서 `day`에 해당하는 알림 (dedup 키 조각, 문구). 활동 일정은 신청 마감·활동 시작을 각각 본다."""
+    if ev.activity_id is None and ev.apply_end is None and ev.activity_start is None:
+        return [('', '')] if ev.start_date == day else []
+    out = []
+    if ev.apply_end == day:
+        out.append((':apply', ' 신청 마감'))
+    if ev.activity_start == day:
+        out.append((':act', ' 활동'))
+    return out
+
+
 def run_reminders() -> dict:
     """담은 일정의 D-n(.env REMINDER_DAYS) 알림. 크롤러 러너가 매일 호출한다."""
     today, sent, checked = today_kst(), 0, 0
     with SessionLocal() as db:
         for n in settings.reminder_day_list:
             target_day = today + timedelta(days=n)
-            for ev in db.scalars(select(UserEvent).where(UserEvent.start_date == target_day)):
-                checked += 1
+            evs = db.scalars(select(UserEvent).where(or_(UserEvent.start_date == target_day, UserEvent.apply_end == target_day,
+                                                         UserEvent.activity_start == target_day)))
+            for ev in evs:
                 user = db.get(User, ev.user_id)
-                if not user or not user.settings.notify_enabled:
-                    continue
-                label = '오늘' if n == 0 else f'D-{n}'
-                if not _claim(db, user.id, f'event:{ev.id}:D-{n}', ev.title):
-                    continue
-                if _send_to_user(db, user, title=f'{label} · {ev.title}', body='내 일정에 담은 공지의 마감이 다가와요.',
-                                 url=f'/posts/{ev.post_id}' if ev.post_id else '/schedule', tag=f'event-{ev.id}'):
-                    sent += 1
+                for key, suffix in _reminder_targets(ev, target_day):
+                    checked += 1
+                    if not user or not user.settings.notify_enabled:
+                        continue
+                    label = '오늘' if n == 0 else f'D-{n}'
+                    if not _claim(db, user.id, f'event:{ev.id}{key}:D-{n}', ev.title):
+                        continue
+                    if _send_to_user(db, user, title=f'{label} · {ev.title}{suffix}', body='내 일정에 담은 공지의 일정이 다가와요.',
+                                     url=f'/posts/{ev.post_id}' if ev.post_id else '/schedule', tag=f'event-{ev.id}{key}'):
+                        sent += 1
     logger.info('일정 알림 점검 완료: 대상 %d건, 발송 %d건', checked, sent)
     return {'checked': checked, 'sent': sent}

@@ -70,13 +70,16 @@ def filter_new(api: ApiClient, channel: str, posts: list[RawPost]) -> list[RawPo
 
 
 def scan_channel(source: PostSource, api: ApiClient, state: State, *, since: date, until: date | None, max_pages: int,
-                 list_only: bool, limit: int | None) -> ScanReport:
+                 list_only: bool, limit: int | None, include_existing: bool = False) -> ScanReport:
     found, rep = collect_range(source, since, until, max_pages)
     new = filter_new(api, source.key, found)
     rep.new, rep.existing = len(new), len(found) - len(new)
     if list_only:
         return rep
-    todo = [p for p in new if custom_id(source.key, p.external_id) not in state.posts]   # 이미 수집한 글은 건너뜀(이어하기)
+    targets = found if include_existing else new   # include_existing: 운영 DB 에 있는 글도 다시 분석해 덮어쓴다
+    # 이미 수집한 글은 건너뜀(이어하기). 덮어쓰기 모드에서는 '덮어쓰기로 수집한' 글만 건너뛰고, 예전 일반 백필로 저장된 글은 다시 수집한다.
+    todo = [p for p in targets if (prev := state.posts.get(custom_id(source.key, p.external_id))) is None
+            or (include_existing and not prev.get('overwrite'))]
     if limit is not None:
         todo = todo[:limit]
     for i, raw in enumerate(todo, 1):
@@ -89,7 +92,7 @@ def scan_channel(source: PostSource, api: ApiClient, state: State, *, since: dat
         state.posts[custom_id(source.key, raw.external_id)] = dict(
             channel_key=source.key, external_id=raw.external_id, title=raw.title, url=raw.url, author=raw.author, content=content,
             has_attachment=raw.has_attachment, is_pinned=raw.is_pinned, posted_at=raw.posted_at.isoformat(),
-            status='collected', batch_id=None, analysis=None, error=None)
+            status='collected', batch_id=None, analysis=None, error=None, overwrite=include_existing)
         rep.collected += 1
         if i % 20 == 0:
             state.save()

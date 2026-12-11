@@ -64,8 +64,14 @@
  "today_meals":[{"key":"student","name":"학생식당","location":"종합강의동","meals":[{"meal_type":"lunch","label":"중식","corner":"Little Kitchen","menu":["장칼국수","…"],"start_time":"11:00","end_time":"14:00","price":6500}]}]}
 ```
 
+### GET /posts/{id} — 활동별 일정
+응답에 `activities` 배열이 추가된다(없으면 `[]`). 각 항목: `id`, `title`(캘린더용 짧은 일정명), `apply_start`·`apply_end`(신청 기간), `start_date`·`end_date`(활동 기간), `start_time`·`end_time`('HH:MM'), `location`, `saved`·`saved_event_id`(로그인 시). 공지 하나에 활동이 여러 개면 각각 '일정에 추가' 버튼을 둔다.
+
 ### POST /me/events
-`{"post_id": 12}` (제목·날짜 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 공지면 200과 기존 일정.
+`{"activity_id": 7}` (활동의 일정명·신청기한·활동일시·장소를 복사. 활동별로 따로 담김) 또는
+`{"post_id": 12}` (활동이 없는 공지: 제목·마감일 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 활동/공지면 200과 기존 일정. 날짜가 없는 활동은 422.
+
+활동 일정은 `/schedule/month`·`/schedule/upcoming`·`/home` 에서 **같은 `id`로 최대 두 줄**이 나온다: `phase:"apply"`(제목 `"{일정명} 신청"`, 신청 기간)와 `phase:"activity"`(활동 기간, `start_time`·`end_time`·`location` 포함). 삭제(`DELETE /me/events/{id}`)하면 두 줄 모두 사라진다. `/me/events` 리마인더(D-n)도 신청 마감일과 활동 시작일에 각각 발송된다.
 
 ### PUT /users/me/profile
 `{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false}`
