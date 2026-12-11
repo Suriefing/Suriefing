@@ -29,13 +29,17 @@ def list_posts(
     sort: PostSort = Query(PostSort.IMPORTANCE, description='importance(중요도순) | latest(최신순) | deadline(마감임박순)'),
     q: str | None = Query(None, min_length=1, max_length=100, description='제목/요약/본문 검색'),
     building_id: int | None = Query(None, description='캠퍼스맵: 이 건물 관련 공지만'),
+    unread: bool = Query(False, description='true 면 읽지 않은 공지만(최근 UNREAD_DAYS 안, 로그인 필요)'),
     page: int = Query(1, ge=1),
     size: int = Query(settings.default_page_size, ge=1, le=100),
     user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
+    if unread and not user:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, '로그인이 필요합니다.', headers={'WWW-Authenticate': 'Bearer'})
     profile = user.profile if user else None
-    posts, total = post_query.list_posts(db, profile, channel=channel, q=q, sort=sort, page=page, size=size, building_id=building_id)
+    posts, total = post_query.list_posts(db, profile, channel=channel, q=q, sort=sort, page=page, size=size, building_id=building_id,
+                                         unread_for=user.id if unread and user else None)
     state = _user_state(db, user)
     return PostListOut(items=[post_presenter.to_post_out(p, profile, state) for p in posts], total=total, page=page, size=size)
 
