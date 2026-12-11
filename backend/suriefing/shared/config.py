@@ -46,7 +46,6 @@ class Settings(BaseSettings):
     # ── 서비스 정책 ────────────────────────
     new_post_hours: int = 24                   # '새 공지' 기준
     deadline_soon_days: int = 7                # '이번 주 마감' 기준
-    unread_days: int = 7                       # '읽지 않은 공지' 기준(최근 N일 안에 올라온 글만 센다)
     default_page_size: int = 20
 
     # ── 크롤러 ────────────────────────────

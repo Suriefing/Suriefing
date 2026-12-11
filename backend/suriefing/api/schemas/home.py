@@ -16,7 +16,6 @@ class HomeOut(BaseModel):
     date: date
     nickname: str | None             # 비로그인 시 null
     new_count: int                   # 새 공지 N건
-    unread_count: int | None         # 읽지 않은 공지 N건(최근 UNREAD_DAYS 안). 비로그인 시 null
     deadline_week_count: int         # 이번 주 마감 N건
     top_deadline: TopDeadlineOut | None
     upcoming_events: list[EventOut]  # '다가오는 일정'
