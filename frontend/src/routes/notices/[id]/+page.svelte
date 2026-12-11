@@ -107,14 +107,6 @@
 				</p>
 			</div>
 
-			{#if notice.matchesMe}
-				<p
-					class="mt-5 rounded-xl border border-line bg-surface px-4 py-3 text-[13.5px] font-semibold"
-				>
-					{t('notice.forYouTitle')}
-				</p>
-			{/if}
-
 			<dl
 				class="mt-6 grid grid-cols-2 divide-x divide-line rounded-2xl border border-line bg-surface"
 			>
