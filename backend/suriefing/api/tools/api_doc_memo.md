@@ -25,7 +25,7 @@
 `{"post_id": 12}` (제목·날짜 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 공지면 200과 기존 일정.
 
 ### PUT /users/me/profile
-`{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false}`
+`{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false,"shuttle_user":false}`
 
 ### 푸시 구독 (프론트)
 1. `GET /push/vapid-key` → `public_key`로 `registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey})`

@@ -35,6 +35,7 @@ class UserProfile(Base):
     grade: Mapped[int | None] = mapped_column(Integer)                         # 1~4(학부), 대학원은 null
     dorm_resident: Mapped[bool] = mapped_column(Boolean, default=False)
     international_student: Mapped[bool] = mapped_column(Boolean, default=False)
+    shuttle_user: Mapped[bool] = mapped_column(Boolean, default=False)          # 셔틀버스 이용
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     user: Mapped[User] = relationship(back_populates='profile')
@@ -104,7 +105,7 @@ class Post(Base):
     importance: Mapped[str] = mapped_column(String(15), default='normal')
     summary: Mapped[str | None] = mapped_column(String(500))
     deadline: Mapped[date | None] = mapped_column(Date)            # 신청/제출 마감일
-    target: Mapped[dict] = mapped_column(JSON, default=dict)       # {affiliations, grades, majors, dorm_only, international_only}
+    target: Mapped[dict] = mapped_column(JSON, default=dict)       # {affiliations, grades, majors, dorm_only, international_only, shuttle_only}
     analysis_model: Mapped[str | None] = mapped_column(String(100))
     analyzed_at: Mapped[datetime | None] = mapped_column(DateTime)
 

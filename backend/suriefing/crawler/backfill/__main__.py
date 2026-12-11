@@ -76,9 +76,15 @@ def cmd_submit(args, state: State) -> int:
     by_channel = {}
     for c in cids:
         by_channel[state.posts[c]['channel_key']] = by_channel.get(state.posts[c]['channel_key'], 0) + 1
-    print(f'제출 대상 {len(cids)}건 {by_channel}, 본문 합계 {chars:,}자 (배치 {-(-len(cids) // batch_step.BATCH_CHUNK)}개로 나눔)')
+    print(f'제출 대상 {len(cids)}건 {by_channel}, 본문 합계 {chars:,}자 ' + ('(배치 없이 바로 분석)' if args.no_batch else f'(배치 {-(-len(cids) // batch_step.BATCH_CHUNK)}개로 나눔)'))
     if args.dry_run:
         print('(--dry-run: 제출하지 않았습니다)')
+        return 0
+    if args.no_batch:
+        print(f'배치 없이 바로 분석합니다(동시 {args.workers}건, 요금은 배치의 2배). 중간에 끊겨도 같은 명령으로 이어집니다.')
+        batch_step.analyze_direct(state, _claude(), cids, args.workers)
+        _print_status(state)
+        print('\n분석이 끝났습니다. 운영 DB 저장: apply')
         return 0
     ids = batch_step.submit(state, _claude(), cids)
     print(f'제출 완료: {ids}\n처리에는 보통 1시간 안, 최대 24시간이 걸립니다. 진행 확인: status / 저장: apply --wait')
@@ -146,6 +152,8 @@ def main() -> int:
     p = sub.add_parser('submit', help='수집한 글을 배치로 제출')
     p.add_argument('--limit', type=int, help='전체 N건만 제출(시험용, 채널을 골고루 섞음)')
     p.add_argument('--dry-run', action='store_true', help='대상만 보여 주고 제출하지 않음')
+    p.add_argument('--no-batch', action='store_true', help='배치를 쓰지 않고 바로 분석(요금 2배, 24시간 대기 없음). 끝나면 apply 만 실행')
+    p.add_argument('--workers', type=int, default=4, help='--no-batch 일 때 동시 요청 수(기본 4)')
     p.set_defaults(fn=cmd_submit)
 
     p = sub.add_parser('status', help='배치 진행 상황 확인(끝난 배치의 결과는 상태 파일에 반영)')

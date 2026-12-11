@@ -21,6 +21,8 @@ def target_matches(profile: UserProfile | None, target: dict | None) -> bool:
         return False
     if target.get('international_only') and not profile.international_student:
         return False
+    if target.get('shuttle_only') and not profile.shuttle_user:
+        return False
     return True
 
 
@@ -31,6 +33,7 @@ def _explicit_hits(profile: UserProfile, target: dict) -> int:
     hits += bool(target.get('majors')) and bool(profile.major) and any(m in profile.major or profile.major in m for m in target['majors'])
     hits += bool(target.get('dorm_only')) and profile.dorm_resident
     hits += bool(target.get('international_only')) and profile.international_student
+    hits += bool(target.get('shuttle_only')) and profile.shuttle_user
     return hits
 
 

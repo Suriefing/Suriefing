@@ -10,6 +10,7 @@ class ProfileIn(BaseModel):
     grade: int | None = Field(default=None, ge=1, le=6)
     dorm_resident: bool = False
     international_student: bool = False
+    shuttle_user: bool = False
 
 
 class ProfileOut(ProfileIn):
