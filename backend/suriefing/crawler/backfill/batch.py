@@ -2,6 +2,7 @@
 시스템 프롬프트는 1시간 캐시를 건다(배치는 처리에 5분이 넘게 걸릴 수 있어 기본 5분 캐시로는 중간에 만료된다)."""
 import itertools
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
 import anthropic
@@ -86,9 +87,54 @@ def _fail(post: dict, reason: str) -> None:
     post.update(status='failed', error=reason)
 
 
+def _record(post: dict, msg, usage: Counter) -> None:
+    """응답 메시지 한 건을 분석 결과로 바꿔 글에 기록한다(배치·바로 실행 공통)."""
+    for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
+        usage[k] += getattr(msg.usage, k, 0) or 0
+    text = next((c.text for c in msg.content if c.type == 'text'), '')
+    if msg.stop_reason in ('refusal', 'max_tokens') or not text:
+        _fail(post, f'응답 없음(stop_reason={msg.stop_reason})')
+        return
+    try:
+        analysis = to_analysis(AiResult.model_validate_json(text), analysis_input(post), f'claude:{settings.anthropic_model}')
+    except ValidationError as e:
+        _fail(post, f'스키마 검증 실패: {e.errors()[0]["msg"]}')
+        return
+    post.update(status='analyzed', analysis=analysis.model_dump(mode='json'), error=None)
+
+
+def analyze_direct(state: State, client: anthropic.Anthropic, cids: list[str], workers: int = 4) -> dict:
+    """배치를 쓰지 않고 바로 분석한다(요금은 배치의 2배, 대신 기다릴 필요 없이 끝난다). 요청 내용은 배치와 같고 1시간 캐시도 걸린다.
+    상태 파일에는 완료된 배치처럼 한 줄 기록해 status 에서 토큰 사용량을 볼 수 있다."""
+    usage, done = Counter(), 0
+
+    def call(cid: str):
+        params = dict(build_request(cid, state.posts[cid])['params'])
+        return cid, client.messages.create(**params)
+
+    entry = dict(id=f'direct-{utcnow():%Y%m%d%H%M%S}', created_at=utcnow().isoformat(), requests=len(cids), done=True, status='direct', usage={})
+    state.batches.append(entry)
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = {pool.submit(call, c): c for c in cids}
+        for f in as_completed(futures):
+            cid = futures[f]
+            try:
+                _, msg = f.result()
+                _record(state.posts[cid], msg, usage)
+            except Exception as e:   # 한 건 실패가 전체를 멈추지 않는다 → failed 로 남기고 submit 을 다시 하면 재시도
+                _fail(state.posts[cid], f'호출 실패: {type(e).__name__}: {e}')
+            done += 1
+            entry['usage'] = dict(usage)
+            if done % 20 == 0:
+                state.save()
+                logger.info('분석 %d/%d', done, len(cids))
+    state.save()
+    logger.info('바로 분석 완료 %d건, 토큰 %s', len(cids), dict(usage))
+    return dict(usage)
+
+
 def _process_results(state: State, client: anthropic.Anthropic, batch_id: str) -> dict:
     usage, outcome = Counter(), Counter()
-    name = f'claude:{settings.anthropic_model}'
     for r in client.messages.batches.results(batch_id):   # 순서가 섞여 오므로 custom_id 로 찾는다
         post = state.posts.get(r.custom_id)
         if post is None:
@@ -99,18 +145,6 @@ def _process_results(state: State, client: anthropic.Anthropic, batch_id: str) -
             detail = getattr(getattr(result, 'error', None), 'error', None)
             _fail(post, f'{result.type}: {getattr(detail, "message", "") or ""}'.strip(': '))
             continue
-        msg = result.message
-        for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
-            usage[k] += getattr(msg.usage, k, 0) or 0
-        text = next((c.text for c in msg.content if c.type == 'text'), '')
-        if msg.stop_reason in ('refusal', 'max_tokens') or not text:
-            _fail(post, f'응답 없음(stop_reason={msg.stop_reason})')
-            continue
-        try:
-            analysis = to_analysis(AiResult.model_validate_json(text), analysis_input(post), name)
-        except ValidationError as e:
-            _fail(post, f'스키마 검증 실패: {e.errors()[0]["msg"]}')
-            continue
-        post.update(status='analyzed', analysis=analysis.model_dump(mode='json'), error=None)
+        _record(post, result.message, usage)
     logger.info('배치 %s 결과: %s, 토큰 %s', batch_id, dict(outcome), dict(usage))
     return dict(usage)

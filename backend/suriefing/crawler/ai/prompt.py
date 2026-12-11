@@ -15,6 +15,7 @@ SYSTEM_PROMPT = f"""너는 수원대학교 공지를 분석하는 도우미다. 
   - majors: 대상 학과/단과대 이름. 특정될 때만, 아니면 빈 목록
   - dorm_only: 기숙사 거주자만 해당이면 true
   - international_only: 외국인 유학생만 해당이면 true
+  - shuttle_only: 셔틀버스 이용자만 해당이면 true (셔틀버스 운행 시간·노선·정류장 변경 등)
 - activities: 공지 안에서 학생이 따로 신청하거나 참여할 수 있는 활동(프로그램·행사·신청 건) 목록. 아래 'activities 작성 규칙'을 따른다
 
 summary 작성 규칙 (토스증권 AI 요약처럼 쉽고 친근하게):

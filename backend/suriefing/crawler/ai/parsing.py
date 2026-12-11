@@ -16,6 +16,7 @@ class AiTarget(BaseModel):
     majors: list[str]
     dorm_only: bool
     international_only: bool
+    shuttle_only: bool
 
 
 class AiActivity(BaseModel):
@@ -90,7 +91,8 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
 def to_analysis(result: AiResult, item: AnalysisInput, model: str) -> Analysis:
     t = result.target
     target = Target(affiliations=[a.value for a in t.affiliations], grades=[g for g in t.grades if 1 <= g <= 6],
-                    majors=[m[:50] for m in t.majors][:10], dorm_only=t.dorm_only, international_only=t.international_only)
+                    majors=[m[:50] for m in t.majors][:10], dorm_only=t.dorm_only, international_only=t.international_only,
+                    shuttle_only=t.shuttle_only)
     summary = re.sub(r'\s+', ' ', result.summary).strip()[:200] or item.title
     activities = to_activities(result.activities, item.posted_date)
     deadline = _deadline(result.deadline, item.posted_date)

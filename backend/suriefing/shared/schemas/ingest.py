@@ -13,6 +13,7 @@ class Target(BaseModel):
     majors: list[str] = Field(default_factory=list)
     dorm_only: bool = False
     international_only: bool = False
+    shuttle_only: bool = False
 
 
 class ActivityIn(BaseModel):

@@ -19,7 +19,7 @@ def _act(**kw) -> AiActivity:
 
 def _analysis(acts, deadline=None):
     r = AiResult(category=Category.EVENT, importance=Importance.RECOMMENDED, summary='요약', deadline=deadline, activities=acts,
-                 target=AiTarget(affiliations=[], grades=[], majors=[], dorm_only=False, international_only=False))
+                 target=AiTarget(affiliations=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False))
     return to_analysis(r, ITEM, 'test')
 
 

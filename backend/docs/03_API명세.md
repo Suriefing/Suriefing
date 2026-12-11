@@ -85,7 +85,7 @@
 활동 일정은 `/schedule/month`·`/schedule/upcoming`·`/home` 에서 **같은 `id`로 최대 두 줄**이 나온다: `phase:"apply"`(제목 `"{일정명} 신청"`, 신청 기간)와 `phase:"activity"`(활동 기간, `start_time`·`end_time`·`location` 포함). 삭제(`DELETE /me/events/{id}`)하면 두 줄 모두 사라진다. `/me/events` 리마인더(D-n)도 신청 마감일과 활동 시작일에 각각 발송된다.
 
 ### PUT /users/me/profile
-`{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false}`
+`{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false,"shuttle_user":false}`
 
 학년은 재학·휴학 중인 학부생만 저장한다(대학원생·교직원·졸업생은 null). 교직원은 `major`(소속 부서)를 저장하지 않는다. `profile_completed`: 교직원은 항상 true, 학생은 전공 필수 + 재학·휴학 학부생은 학년까지.
 

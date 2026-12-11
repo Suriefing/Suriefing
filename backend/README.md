@@ -101,6 +101,7 @@ uv run python -m suriefing.crawler.backfill submit
 uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때까지 60초마다 확인, Ctrl+C 후 나중에 다시 실행해도 됨
 ```
 - `scan` 옵션: `--only notice_main,dorm` 채널 선택, `--since 2026-01-01`(기본) / `--until`, `--max-pages`(채널당 안전장치, 기본 300, 부족하면 표에 "아니오"가 뜨고 종료 코드 1), `--limit N` 채널당 N건만.
+- `submit --no-batch [--workers 4]`: 배치를 쓰지 않고 **바로 분석**한다(요금은 배치의 2배, 1,000건 기준 약 $0.4~0.6 vs $0.2~0.3). 24시간 대기 없이 끝나며, 끝나면 `apply` 만 실행하면 된다(`--wait` 불필요). 요청 내용·1시간 캐시는 배치와 같고, 한 건이 실패해도 계속하며 실패한 글은 `submit --no-batch` 를 다시 하면 재시도된다.
 - `status`: 배치 진행 상황과 토큰·캐시 적중률 확인. `--state 경로` 로 상태 파일을 바꿀 수 있다(시험용 분리).
 - **이미 있는 글까지 전부 다시 분석해 덮어쓰기** (새 분석 항목을 과거 글에도 채울 때):
   ```bash

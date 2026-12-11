@@ -127,7 +127,7 @@ def test_process_results_handles_success_and_failures(tmp_path):
         state.posts[f'c__{i}'] = dict(channel_key='c', external_id=str(i), title='t', content='', has_attachment=False,
                                       posted_at=datetime(2026, 5, 1, tzinfo=KST).isoformat(), status='submitted', analysis=None, error=None)
     ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='  요약   입니다 ', deadline=None,
-                  target=AiTarget(affiliations=[], grades=[], majors=[], dorm_only=False, international_only=False), activities=[]).model_dump_json()
+                  target=AiTarget(affiliations=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False), activities=[]).model_dump_json()
     results = [_result('c__0', text=ok), _result('c__1', text='{깨진 json'), _result('c__2', rtype='errored'), _result('c__3', text='', stop='refusal'),
                _result('c__unknown', text=ok)]
     client = SimpleNamespace(messages=SimpleNamespace(batches=SimpleNamespace(results=lambda bid: iter(results))))
@@ -167,3 +167,25 @@ def test_include_existing_이미_있는_글도_다시_수집하고_덮어쓴다(
     for p in state.posts.values():
         p.update(status='analyzed', analysis=dict(category='기타', importance='normal', summary='요약', target={}, model='m'))
     assert apply_step.save_analyzed(state, api) == (5, 0, 0)               # 이미 있는 9·10 도 건너뛰지 않고 저장(upsert=덮어쓰기)
+
+
+def test_analyze_direct_배치없이_바로_분석한다(tmp_path):
+    state = State(tmp_path / 's.json')
+    for i in range(3):
+        state.posts[f'c__{i}'] = dict(channel_key='c', external_id=str(i), title='t', content='', has_attachment=False,
+                                      posted_at=datetime(2026, 5, 1, tzinfo=KST).isoformat(), status='collected', analysis=None, error=None)
+    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='요약', deadline=None,
+                  target=AiTarget(affiliations=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False), activities=[]).model_dump_json()
+    calls = []
+
+    def create(**kw):
+        calls.append(kw)
+        if len(calls) == 2:
+            raise RuntimeError('서버 오류')
+        return _result('x', text=ok).result.message
+
+    client = SimpleNamespace(messages=SimpleNamespace(create=create))
+    usage = batch_step.analyze_direct(state, client, list(state.posts), workers=1)
+    assert sorted(p['status'] for p in state.posts.values()) == ['analyzed', 'analyzed', 'failed']   # 한 건 실패가 전체를 멈추지 않는다
+    assert calls[0]['system'][0]['cache_control']['ttl'] == '1h' and calls[0]['model'] == 'claude-haiku-5-5'
+    assert usage['input_tokens'] == 200 and state.batches[0]['done'] and state.batches[0]['usage']['input_tokens'] == 200

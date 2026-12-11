@@ -82,4 +82,5 @@ class HeuristicAnalyzer(Analyzer):
         grades = sorted({int(g) for g in re.findall(r'(\d)\s*학년', item.title)})
         target.grades = [g for g in grades if 1 <= g <= 4]
         target.international_only = '외국인 유학생' in item.title or '유학생' in item.title
+        target.shuttle_only = '셔틀' in item.title
         return Analysis(category=category, importance=importance, summary=_summary(item), deadline=deadline, target=target, model=self.name)

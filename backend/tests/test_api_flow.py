@@ -262,3 +262,17 @@ def test_detail_filters(client, internal, auth):
     assert titles(r) == ['4학년 긴급', '전체 일반'] and r.json()['total'] == 2
     r = client.get('/posts', params={'for_me': True, 'important': True}, headers=auth)
     assert titles(r) == ['4학년 긴급'] and all(p['matches_me'] for p in r.json()['items'])
+
+
+def test_shuttle_user_target(client, internal, auth):
+    """셔틀버스 이용자만 대상인 공지는 이용자에게만 맞는다(기숙사·유학생 조건과 같은 방식)."""
+    client.post('/internal/posts', json=_post(1, title='셔틀 시간표 변경', analysis=dict(importance='required', target=dict(shuttle_only=True))), headers=internal)
+    client.post('/internal/posts', json=_post(2, title='전체 공지', analysis=dict(importance='required', target=dict())), headers=internal)
+    me = client.put('/users/me/profile', json={'major': '컴퓨터학부', 'grade': 3}, headers=auth).json()
+    assert me['profile']['shuttle_user'] is False
+    items = {p['title']: p['matches_me'] for p in client.get('/posts', headers=auth).json()['items']}
+    assert items == {'셔틀 시간표 변경': False, '전체 공지': True}
+    me = client.put('/users/me/profile', json={'major': '컴퓨터학부', 'grade': 3, 'shuttle_user': True}, headers=auth).json()
+    assert me['profile']['shuttle_user'] is True
+    assert all(p['matches_me'] for p in client.get('/posts', headers=auth).json()['items'])
+    assert [p['title'] for p in client.get('/posts', params={'for_me': True}, headers=auth).json()['items']][0] == '셔틀 시간표 변경'
