@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { rise, stagger } from '#lib/motion.ts';
-	import type { ScheduleEvent } from '#lib/types.ts';
+	import { eventKey, type ScheduleEvent } from '#lib/types.ts';
 	import { daysUntil, ddayLabel, formatDayShort } from '#lib/utils/date.ts';
 
 	interface Props {
@@ -16,9 +16,14 @@
 	const items = $derived(events.slice(0, limit));
 
 	function meta(e: ScheduleEvent) {
-		return e.kind === 'academic' ? t('schedule.academic') : t('schedule.myEvent');
+		if (e.kind === 'academic') return t('schedule.academic');
+		return e.phase === 'apply' ? t('schedule.applyPhase') : t('schedule.myEvent');
 	}
+	/** 신청 기간이 이미 시작했으면 마감까지 남은 날, 그 밖의 진행 중인 기간 일정은 '진행 중' */
 	function when(e: ScheduleEvent) {
+		if (daysUntil(e.date) > 0) return ddayLabel(e.date);
+		if (e.phase === 'apply' && e.endDate)
+			return t('schedule.applyDue', { dday: ddayLabel(e.endDate) });
 		return daysUntil(e.date) < 0 ? t('schedule.ongoing') : ddayLabel(e.date);
 	}
 </script>
@@ -29,7 +34,7 @@
 	<ul
 		class="-mx-4 flex snap-x scroll-px-4 [scrollbar-width:none] gap-2.5 overflow-x-auto px-4 pb-1"
 	>
-		{#each items as e, i (e.id)}
+		{#each items as e, i (eventKey(e))}
 			<li
 				in:rise={{ delay: stagger(i, 40) }}
 				class="w-[11.5rem] shrink-0 snap-start rounded-2xl border border-line bg-surface p-4"
@@ -44,7 +49,7 @@
 	</ul>
 {:else}
 	<ul class="divide-y divide-line">
-		{#each items as e, i (e.id)}
+		{#each items as e, i (eventKey(e))}
 			<li in:rise={{ delay: stagger(i, 40) }} class="flex items-center gap-3 py-3">
 				<div class="w-11 shrink-0 text-center">
 					<p class="text-[12px] text-fg-3 tabular">{formatDayShort(e.date)}</p>

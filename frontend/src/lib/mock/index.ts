@@ -294,6 +294,11 @@ export const mockApi: Api = {
 		);
 	},
 
+	// 목업 공지에는 활동이 없다
+	async saveActivity() {
+		throw new Error('목업에는 활동 일정이 없습니다');
+	},
+
 	async removeEvent(id) {
 		save(
 			EVENTS_KEY,

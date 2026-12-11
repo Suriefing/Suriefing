@@ -232,6 +232,9 @@ static/manifest.webmanifest
 주의할 점:
 
 - 공지 정렬 `importance` 는 서버 기준. 중요도는 `urgent`(긴급)·`required`(필수)·`recommended`·`normal` — '중요' 배지는 앞의 둘에만
+- **활동별 일정** (백엔드 2026-12-11 추가): 공지 상세의 `activities`(일정명·신청 기간·활동 일시·장소)가 있으면 공지 단위가 아니라 활동마다 `POST /me/events {activity_id}` 로 담는다 (상세 하단의 공지 단위 '일정에 추가' 버튼은 숨김)
+  - 담은 활동 일정은 일정 API 에서 **같은 `id` 로 두 줄**(`phase: apply` 신청 기간 "{일정명} 신청" / `activity` 활동 기간 + 시간·장소)로 온다. 삭제하면 두 줄 다 사라진다
+  - 그래서 일정 목록·달력의 `{#each}` key 와 중복 제거는 `id` 가 아니라 **`eventKey(e)`**(`#lib/types.ts`, 종류:id:phase)로 한다 — id 로 쓰면 key 중복 에러로 화면이 깨진다
 - 공지에 일정을 담았는지는 목록의 `saved`(boolean)만 있어서, 담은 일정을 **취소할 때** 일정 id 를 모르면 `POST /me/events` 를 한 번 더 불러(이미 담았으면 기존 일정을 돌려준다) id 를 얻어 삭제한다 ([schedule.svelte.ts](src/lib/stores/schedule.svelte.ts))
 - 시각은 UTC(`Z`), 날짜(`deadline` 등)는 KST 기준 `YYYY-MM-DD`
 - 공지 AI 요약은 크롤러의 `AI_PROVIDER` 에 따라 달라진다 (`heuristic` 이면 본문 첫 줄 수준, `claude` 면 Haiku 요약)
