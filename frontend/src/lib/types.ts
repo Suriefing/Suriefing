@@ -171,6 +171,8 @@ export interface UserProfile {
 	grade: number | null; // 1~4 (5 이상은 초과학기)
 	major: string;
 	dormitory: boolean;
+	/** 셔틀버스 이용 — 셔틀버스 공지를 중요하게 (백엔드 shuttle_user) */
+	shuttle: boolean;
 }
 
 export interface UserSettings {

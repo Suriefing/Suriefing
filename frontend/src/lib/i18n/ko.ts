@@ -274,6 +274,8 @@ const ko = {
 	'my.dormHint': '기숙사 공지를 중요하게 보여드려요',
 	'my.international': '외국인 유학생',
 	'my.internationalHint': '국제교류 관련 공지를 함께 보여드려요',
+	'my.shuttle': '셔틀버스 이용',
+	'my.shuttleHint': '셔틀버스 운행·시간표 공지를 중요하게 보여드려요',
 	'my.save': '저장',
 	'my.saving': '저장 중…',
 	'my.saved': '저장했어요',

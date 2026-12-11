@@ -35,7 +35,8 @@
 		status: 'enrolled',
 		grade: null,
 		major: '',
-		dormitory: false
+		dormitory: false,
+		shuttle: false
 	};
 
 	let form = $state<UserProfile>({ ...EMPTY });
@@ -55,7 +56,9 @@
 			status: student ? p.status : 'enrolled',
 			grade: hasGrade ? p.grade : null,
 			dormitory: student ? p.dormitory : false,
-			isInternational: p.isInternational
+			// 교직원은 외국인 유학생 항목이 없다
+			isInternational: student ? p.isInternational : false,
+			shuttle: p.shuttle
 		};
 	}
 	const savedProfile = $derived(normalize({ ...EMPTY, ...session.user?.profile }));
@@ -118,7 +121,8 @@
 		saving = true;
 		try {
 			await session.updateProfile(profile);
-			form = { ...form, ...profile };
+			// 서버가 실제로 저장한 값으로 다시 채운다 (서버가 모르는 항목은 저장 안 된 것이 화면에도 보이게)
+			form = { ...form, ...normalize({ ...EMPTY, ...session.user?.profile }) };
 			toast.show(t('my.saved'));
 			return true;
 		} catch {
@@ -314,17 +318,23 @@
 						{/if}
 
 						<div class="divide-y divide-line overflow-hidden rounded-xl border border-line">
+							<!-- 기숙사·외국인 유학생은 학생만, 셔틀버스는 교직원도 -->
 							{#if isStudent}
 								<Switch
 									label={t('my.dorm')}
 									hint={t('my.dormHint')}
 									bind:checked={form.dormitory}
 								/>
+								<Switch
+									label={t('my.international')}
+									hint={t('my.internationalHint')}
+									bind:checked={form.isInternational}
+								/>
 							{/if}
 							<Switch
-								label={t('my.international')}
-								hint={t('my.internationalHint')}
-								bind:checked={form.isInternational}
+								label={t('my.shuttle')}
+								hint={t('my.shuttleHint')}
+								bind:checked={form.shuttle}
 							/>
 						</div>
 					</div>

@@ -132,6 +132,7 @@ export interface RawUser {
 		grade?: number | null;
 		dorm_resident?: boolean;
 		international_student?: boolean;
+		shuttle_user?: boolean;
 	};
 	settings: { notify_enabled: boolean; theme: string; language: string };
 	profile_completed: boolean;
@@ -272,7 +273,8 @@ export function toUser(u: RawUser): User {
 				status: (p.enrollment_status as EnrollmentStatus) ?? 'enrolled',
 				grade: p.grade ?? null,
 				dormitory: !!p.dorm_resident,
-				isInternational: !!p.international_student
+				isInternational: !!p.international_student,
+				shuttle: !!p.shuttle_user
 			}
 		: null;
 	const settings: UserSettings = {
@@ -297,5 +299,6 @@ export const fromProfile = (p: UserProfile) => ({
 	enrollment_status: p.status,
 	grade: p.grade,
 	dorm_resident: p.dormitory,
-	international_student: p.isInternational
+	international_student: p.isInternational,
+	shuttle_user: p.shuttle
 });

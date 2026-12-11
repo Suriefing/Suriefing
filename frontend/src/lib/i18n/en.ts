@@ -265,6 +265,8 @@ const en: Record<MessageKey, string> = {
 	'my.dormHint': 'Dormitory notices will be ranked higher',
 	'my.international': 'International student',
 	'my.internationalHint': 'Include international exchange notices',
+	'my.shuttle': 'Taking the shuttle bus',
+	'my.shuttleHint': 'Shuttle bus service and timetable notices will be ranked higher',
 	'my.save': 'Save',
 	'my.saving': 'Saving…',
 	'my.saved': 'Saved',
