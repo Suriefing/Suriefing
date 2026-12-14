@@ -23,3 +23,9 @@ def record_run(body: CrawlRunIn, db: Session = Depends(get_db)):
 def run_reminders(background: BackgroundTasks):
     background.add_task(notifier.run_reminders)
     return {'queued': True}
+
+
+@router.post('/notify/new-posts', summary='새 공지 푸시 알림 실행(크롤링이 끝난 뒤 1회 호출. 2건 이상이면 한 통으로 묶음)')
+def notify_new_posts(background: BackgroundTasks):
+    background.add_task(notifier.notify_new_posts)
+    return {'queued': True}

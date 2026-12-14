@@ -52,6 +52,10 @@ def main() -> int:
         api.record_run(CrawlRunIn(source=key, status='failed' if error else 'success', fetched=fetched, created=created,
                                   error=error, started_at=started))
 
+    try:   # 새 공지 푸시: 글을 하나씩 저장할 때가 아니라 크롤링이 모두 끝난 뒤 한 번에(2건 이상이면 한 통으로 묶인다)
+        logger.info('새 공지 알림 실행 요청: %s', api.notify_new_posts())
+    except Exception as e:
+        logger.warning('새 공지 알림 요청 실패: %s', e)
     if args.reminders:
         logger.info('일정 알림 실행 요청: %s', api.run_reminders())
     fetcher.close()

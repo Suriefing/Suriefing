@@ -40,5 +40,8 @@ class ApiClient:
     def run_reminders(self) -> dict:
         return self._post('POST', '/internal/reminders/run', None)
 
+    def notify_new_posts(self) -> dict:
+        return self._post('POST', '/internal/notify/new-posts', None)
+
     def close(self) -> None:
         self._client.close()

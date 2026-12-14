@@ -75,24 +75,49 @@ def test_academic_and_cafeteria(client, internal):
 def test_buildings_follow_and_push(client, internal, auth, monkeypatch):
     sent = []
     monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **kw: sent.append(kw) or True)
+    notify = lambda: client.post('/internal/notify/new-posts', headers=internal)
     client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
 
     client.post('/internal/posts', json=_post(1, analysis=dict(importance='normal', target=dict())), headers=internal)
+    notify()
     assert sent == []                                              # 일반 공지 + 팔로우 없음 → 알림 없음
     bid = next(b['id'] for b in client.get('/buildings').json() if b['name'] == '기숙사')
     assert client.put(f'/buildings/{bid}/follow', headers=auth).status_code == 204
     client.post('/internal/posts', json=_post(2, analysis=dict(importance='normal', target=dict())), headers=internal)
+    notify()
     assert len(sent) == 1                                          # 팔로우한 건물의 공지 → 알림
     client.post('/internal/posts', json=_post(2, analysis=dict(importance='normal', target=dict())), headers=internal)
+    notify()
     assert len(sent) == 1                                          # 같은 글 재수집 → 중복 알림 없음
     client.post('/internal/posts', json=_post(3, analysis=dict(importance='urgent', target=dict(grades=[2]))), headers=internal)
+    notify()
     client.put('/users/me/profile', json={'grade': 4}, headers=auth)
     client.post('/internal/posts', json=_post(4, analysis=dict(importance='urgent', target=dict(grades=[2]))), headers=internal)
+    notify()
     assert len(sent) == 2                                          # 긴급이어도 대상(2학년)이 아니면 알림 없음 (3번은 프로필 설정 전이라 발송됨)
     client.patch('/users/me/settings', json={'notify_enabled': False}, headers=auth)
     client.post('/internal/posts', json=_post(5, analysis=dict(importance='urgent', target=dict())), headers=internal)
+    notify()
     assert len(sent) == 2                                          # 알림 끄면 발송 안 함
     assert client.get('/buildings?following=true', headers=auth).json()[0]['followed'] is True
+
+
+def test_새_공지가_여러_건이면_한_통으로_묶는다(client, internal, auth, monkeypatch):
+    sent = []
+    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **kw: sent.append(kw) or True)
+    client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
+    for i in (1, 2, 3, 4, 5):
+        client.post('/internal/posts', json=_post(i, analysis=dict(importance='required', target=dict())), headers=internal)
+    assert sent == []                                      # 저장만으로는 알림이 가지 않는다
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 1 and sent[0]['title'] == '오늘 5개의 공지가 새로 등록됐어요'
+    assert sent[0]['tag'].startswith('new-posts-') and sent[0]['url'] == '/notices' and sent[0]['body'].endswith('외 2건')
+    client.post('/internal/posts', json=_post(6, analysis=dict(importance='required', target=dict())), headers=internal)
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 2 and sent[1]['title'].startswith('[필수] ') and sent[1]['tag'].startswith('new-posts-')   # 1건이면 개별 형식
+    assert sent[1]['url'].startswith('/notices/')
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 2                                  # 재호출해도 중복 없음
 
 
 def test_old_posts_do_not_push(client, internal, auth, monkeypatch):
@@ -120,7 +145,8 @@ def test_reminders(client, internal, auth, monkeypatch):
     client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
     client.post('/me/events', headers=auth, json={'title': '내 일정', 'start_date': (today_kst() + timedelta(days=1)).isoformat()})
     client.post('/internal/reminders/run', headers=internal)
-    assert len(sent) == 1 and sent[0]['title'].startswith('D-1')
+    assert len(sent) == 1 and sent[0]['title'] == '[D-1] 내 일정' and sent[0]['tag'].startswith('dday-')
+    assert sent[0]['body'] == '내 일정에 담은 일정이 시작되기 1일 전이에요.'
     client.post('/internal/reminders/run', headers=internal)
     assert len(sent) == 1   # 같은 날 재실행해도 중복 없음
 

@@ -93,7 +93,7 @@ def test_재분석해도_활동_id가_유지된다(client, internal, auth):
 
 def test_활동_일정_알림은_신청마감과_활동시작을_각각_보낸다(client, internal, auth, monkeypatch):
     sent = []
-    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **p: sent.append(p['title']) or 1)
+    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **p: sent.append(p['title'] + '|' + p['body']) or 1)
     from suriefing.shared.database import SessionLocal
     with SessionLocal() as db:
         db.add(PushSubscription(user_id=1, endpoint='https://e/1', p256dh='x', auth='y'))
@@ -106,7 +106,7 @@ def test_활동_일정_알림은_신청마감과_활동시작을_각각_보낸�
     aid = client.get(f'/posts/{pid}').json()['activities'][0]['id']
     client.post('/me/events', json={'activity_id': aid}, headers=auth)
     client.post('/internal/reminders/run', headers=internal)
-    assert any('워크숍 신청 마감' in s for s in sent)          # 기본 REMINDER_DAYS 에 D-1 이 있다
+    assert any('[D-1] 워크숍' in s and '신청 마감' in s for s in sent)          # 기본 REMINDER_DAYS 에 D-1 이 있다
 
 
 # ── 신청 시각 / 세부 일정(건물별 단수) / 건물 소식 / 한 줄 삭제 ─────────────────
@@ -213,7 +213,7 @@ def test_일정_한_줄만_삭제한다(client, internal, auth):
 
 def test_한_줄을_지우면_그_줄의_알림은_보내지_않는다(client, internal, auth, monkeypatch):
     sent = []
-    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **p: sent.append(p['title']) or 1)
+    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **p: sent.append(p['title'] + '|' + p['body']) or 1)
     from suriefing.shared.database import SessionLocal
     with SessionLocal() as db:
         db.add(PushSubscription(user_id=1, endpoint='https://e/1', p256dh='x', auth='y'))
