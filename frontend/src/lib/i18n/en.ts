@@ -309,6 +309,10 @@ const en: Record<MessageKey, string> = {
 	'my.installButton': 'Install',
 	'my.logout': 'Log out',
 	'my.loggedOut': 'Logged out',
+	'my.logoutTitle': 'Log out?',
+	'my.logoutBody':
+		"You'll be logged out on this device. Your saved events and settings stay in your account.",
+	'my.logoutUnsaved': 'Unsaved changes to your info will be lost.',
 
 	'login.title': 'Suwon University notices,\nat a glance.',
 	'login.subtitle': 'Suriefing briefs you on campus news every day.',

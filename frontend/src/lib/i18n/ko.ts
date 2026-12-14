@@ -318,6 +318,9 @@ const ko = {
 	'my.installButton': '설치',
 	'my.logout': '로그아웃',
 	'my.loggedOut': '로그아웃했어요',
+	'my.logoutTitle': '로그아웃할까요?',
+	'my.logoutBody': '이 기기에서 로그아웃돼요. 담은 일정과 설정은 계정에 그대로 남아 있어요.',
+	'my.logoutUnsaved': '저장하지 않은 내 정보 변경은 사라져요.',
 
 	// 로그인
 	'login.title': '수원대 공지,\n이제 한눈에.',

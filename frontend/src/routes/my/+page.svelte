@@ -4,6 +4,7 @@
 	import { asset, resolve } from '$app/paths';
 	import { buildingName } from '#lib/campus.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import KakaoButton from '#lib/components/KakaoButton.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -211,7 +212,10 @@
 		}
 	}
 
+	/** 로그아웃은 확인 창을 거친다 */
+	let logoutOpen = $state(false);
 	async function logout() {
+		logoutOpen = false;
 		await session.logout();
 		filledFor = null;
 		toast.show(t('my.loggedOut'));
@@ -452,7 +456,7 @@
 			{#if session.user}
 				<button
 					type="button"
-					onclick={logout}
+					onclick={() => (logoutOpen = true)}
 					class="flex w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface py-3.5 text-[14.5px] font-medium text-fg-2 hover:text-fg"
 				>
 					<Icon name="logout" size={18} />
@@ -506,6 +510,15 @@
 		</div>
 	</div>
 </div>
+
+<ConfirmDialog
+	open={logoutOpen}
+	title={t('my.logoutTitle')}
+	body={dirty ? [t('my.logoutBody'), t('my.logoutUnsaved')] : [t('my.logoutBody')]}
+	confirmLabel={t('my.logout')}
+	onconfirm={logout}
+	onclose={() => (logoutOpen = false)}
+/>
 
 <UnsavedDialog
 	open={unsavedOpen}
