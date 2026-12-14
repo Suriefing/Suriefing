@@ -15,7 +15,7 @@
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { homeState } from '#lib/stores/home.svelte.ts';
 	import type { Channel, HomeData } from '#lib/types.ts';
-	import { ddayText, formatDayLong, startOfDay, toISODate } from '#lib/utils/date.ts';
+	import { formatDayLong, startOfDay, toISODate } from '#lib/utils/date.ts';
 
 	const PAGE_SIZE = 20;
 
@@ -170,11 +170,9 @@
 				<svelte:element
 					this={noUnread ? 'div' : 'a'}
 					href={noUnread ? undefined : resolve('/notices')}
-					class="group block px-6 pt-6 md:px-7 md:pt-7 {noUnread
+					class="group block px-6 pt-6 pb-6 md:px-7 md:pt-7 md:pb-7 {noUnread
 						? ''
-						: 'transition-colors hover:bg-white/[0.03]'} {home?.topDeadline
-						? 'pb-1'
-						: 'pb-6 md:pb-7'}"
+						: 'transition-colors hover:bg-white/[0.03]'}"
 				>
 					<p class="text-[13px] font-medium text-white/60 tabular md:hidden">
 						{formatDayLong(today)}
@@ -196,20 +194,6 @@
 						</span>
 					{/if}
 				</svelte:element>
-				{#if home?.topDeadline}
-					<a
-						href={resolve('/notices/[id]', { id: home.topDeadline.postId })}
-						class="mx-6 mt-4 mb-6 flex items-center gap-3 rounded-2xl bg-white/[0.07] px-4 py-3 transition-colors hover:bg-white/[0.11] md:mx-7 md:mb-7"
-					>
-						<span class="shrink-0 text-[13px] font-semibold text-cyan tabular">
-							{ddayText(home.topDeadline.dDay)}
-						</span>
-						<span class="min-w-0 flex-1 truncate text-[14.5px] text-white/90"
-							>{home.topDeadline.title}</span
-						>
-						<Icon name="chevron-right" size={18} class="text-white/40" />
-					</a>
-				{/if}
 			</section>
 
 			<!-- 알림이 꺼진 로그인 사용자에게 알림 켜기 안내 -->
