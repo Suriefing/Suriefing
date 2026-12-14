@@ -51,7 +51,7 @@ def notify_new_post(post_id: int) -> None:
                 continue
             label = {'urgent': '[긴급] ', 'required': '[필수] '}.get(post.importance, '')
             body = post.summary or post.channel.name
-            if _send_to_user(db, user, title=f'{label}{post.title}', body=body, url=f'/posts/{post.id}', tag=f'post-{post.id}'):
+            if _send_to_user(db, user, title=f'{label}{post.title}', body=body, url=f'/notices/{post.id}', tag=f'post-{post.id}'):
                 sent_users += 1
         logger.info('새 공지 알림 완료: post=%s, 발송 사용자=%d명', post.id, sent_users)
 
@@ -86,7 +86,7 @@ def run_reminders() -> dict:
                     if not _claim(db, user.id, f'event:{ev.id}{key}:D-{n}', ev.title):
                         continue
                     if _send_to_user(db, user, title=f'{label} · {ev.title}{suffix}', body='내 일정에 담은 공지의 일정이 다가와요.',
-                                     url=f'/posts/{ev.post_id}' if ev.post_id else '/schedule', tag=f'event-{ev.id}{key}'):
+                                     url='/schedule', tag=f'event-{ev.id}{key}'):
                         sent += 1
     logger.info('일정 알림 점검 완료: 대상 %d건, 발송 %d건', checked, sent)
     return {'checked': checked, 'sent': sent}
