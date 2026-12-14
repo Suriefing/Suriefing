@@ -2,9 +2,9 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from suriefing.api.services.building_linker import link_buildings
+from suriefing.api.services.building_linker import link_buildings, resolve_buildings
 from suriefing.shared.logger import getLogger
-from suriefing.shared.models import Channel, Post, PostActivity
+from suriefing.shared.models import Building, Channel, Post, PostActivity, PostActivitySession
 from suriefing.shared.schemas.ingest import FilterNewIn, PostIn
 from suriefing.shared.time_utils import to_utc_naive, utcnow
 
@@ -18,14 +18,19 @@ def find_new(db: Session, body: FilterNewIn) -> list:
     return [i for i in body.items if (i.channel_key, i.external_id) not in existing]
 
 
-def _sync_activities(post: Post, items: list) -> None:
-    """활동 목록을 순서대로 맞춘다. 기존 행은 제자리에서 갱신해(id 유지) 사용자가 담은 일정과의 연결이 끊기지 않게 한다."""
+def _sync_activities(db: Session, post: Post, items: list) -> None:
+    """활동 목록을 순서대로 맞춘다. 기존 행은 제자리에서 갱신해(id 유지) 사용자가 담은 일정과의 연결이 끊기지 않게 한다.
+    세부 일정은 통째로 다시 만든다(건물 이름은 건물 목록과 연결)."""
     current = list(post.activities)
+    buildings = list(db.scalars(select(Building))) if any(i.sessions for i in items) else []
     for i, item in enumerate(items):
         row = current[i] if i < len(current) else PostActivity()
-        for k, v in item.model_dump().items():
+        for k, v in item.model_dump(exclude={'sessions'}).items():
             setattr(row, k, v)
         row.sort_order = i
+        row.sessions = [PostActivitySession(
+            sort_order=n, start_date=x.start_date, end_date=x.end_date, start_time=x.start_time, end_time=x.end_time,
+            location=x.location, campus_wide=x.campus_wide, buildings=resolve_buildings(buildings, x.buildings)) for n, x in enumerate(item.sessions)]
         if i >= len(current):
             post.activities.append(row)
     for row in current[len(items):]:
@@ -50,7 +55,7 @@ def upsert_post(db: Session, data: PostIn) -> tuple[Post, bool]:
         post.category, post.importance, post.summary = a.category.value, a.importance.value, a.summary[:500] or None
         post.deadline, post.target = a.deadline, a.target.model_dump()
         post.analysis_model, post.analyzed_at = a.model, utcnow()
-        _sync_activities(post, a.activities)
+        _sync_activities(db, post, a.activities)
     db.flush()
     link_buildings(db, post)
     db.commit()

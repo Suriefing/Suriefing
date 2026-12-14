@@ -5,8 +5,8 @@ from datetime import date, timedelta
 from pydantic import BaseModel
 
 from suriefing.crawler.ai.base import AnalysisInput
-from suriefing.shared.enums import Affiliation, Category, Importance
-from suriefing.shared.schemas.ingest import ActivityIn, Analysis, Target
+from suriefing.shared.enums import Affiliation, AlertKind, Category, Importance
+from suriefing.shared.schemas.ingest import ActivityIn, Analysis, SessionIn, Target
 
 
 class AiTarget(BaseModel):
@@ -19,16 +19,30 @@ class AiTarget(BaseModel):
     shuttle_only: bool
 
 
+class AiSession(BaseModel):
+    """활동의 세부 일정 한 줄: 같은 활동이 날짜·시간·건물을 달리해 여러 번 있을 때의 회차 하나."""
+    start_date: date | None
+    end_date: date | None
+    start_time: str | None
+    end_time: str | None
+    buildings: list[str]          # 공지에 적힌 건물 이름들
+    campus_wide: bool             # 본교 전체이면 true (이때 buildings는 빈 목록)
+
+
 class AiActivity(BaseModel):
     """공지 안의 활동 하나(프로그램·행사·신청 건). 공지에 적힌 값만 채우고 없으면 null."""
     title: str
     apply_start: date | None
     apply_end: date | None
+    apply_start_time: str | None
+    apply_end_time: str | None
     start_date: date | None
     end_date: date | None
     start_time: str | None
     end_time: str | None
     location: str | None
+    alert_kind: AlertKind | None
+    sessions: list[AiSession]
 
 
 class AiResult(BaseModel):
@@ -41,6 +55,7 @@ class AiResult(BaseModel):
 
 
 MAX_ACTIVITIES = 10
+MAX_SESSIONS = 20
 _TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
 
 
@@ -67,22 +82,67 @@ def _clean_end(start: date | None, end: date | None) -> date | None:
     return end if start and end and end > start else None   # 시작이 없거나 같은 날/앞서는 종료일은 의미 없음
 
 
+def _clean(text: str | None, limit: int) -> str | None:
+    return re.sub(r'\s+', ' ', text or '').strip()[:limit] or None
+
+
+def _names(items: list[str]) -> list[str]:
+    out: list[str] = []
+    for n in items:
+        n = _clean(n, 50)
+        if n and n not in out:
+            out.append(n)
+    return out[:30]
+
+
+def to_sessions(items: list[AiSession], posted: date) -> list[SessionIn]:
+    """세부 일정 정리: 시작일이 없거나 범위 밖인 줄은 버린다. 건물이 없고 본교 전체도 아니면 장소 없는 일정으로 둔다."""
+    out: list[SessionIn] = []
+    for x in items:
+        start = _in_range(x.start_date, posted)
+        if start is None:
+            continue
+        names = [] if x.campus_wide else _names(x.buildings)
+        start_time = _time(x.start_time)
+        out.append(SessionIn(
+            start_date=start, end_date=_clean_end(start, _in_range(x.end_date, posted)), start_time=start_time,
+            end_time=_time(x.end_time) if start_time else None, buildings=names, campus_wide=x.campus_wide,
+            location='본교 전체' if x.campus_wide else (', '.join(names)[:200] or None)))
+        if len(out) >= MAX_SESSIONS:
+            break
+    return out
+
+
 def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
-    """날짜가 하나도 없는 활동(일정으로 담을 수 없음)은 버리고, 값의 범위를 정리한다."""
+    """날짜가 하나도 없는 활동(일정으로 담을 수 없음)은 버리고, 값의 범위를 정리한다.
+    세부 일정이 있으면 활동의 시작·종료일은 세부 일정에서 구하고 시각은 비운다(시각은 세부 일정마다 다르므로)."""
     out: list[ActivityIn] = []
     for a in items:
         apply_start, apply_end = _in_range(a.apply_start, posted), _in_range(a.apply_end, posted)
         start, end = _in_range(a.start_date, posted), _in_range(a.end_date, posted)
         if apply_start and apply_end and apply_end < apply_start:
             apply_start = None
-        title = re.sub(r'\s+', ' ', a.title).strip()[:100]
+        title = _clean(a.title, 100)
+        sessions = to_sessions(a.sessions, posted)
+        start_time, end_time, location = _time(a.start_time), _time(a.end_time), _clean(a.location, 100)
+        alert_kind = a.alert_kind.value if a.alert_kind else None
+        if len(sessions) == 1 and not (sessions[0].buildings or sessions[0].campus_wide or alert_kind):
+            # 건물·소식 정보가 없는 한 줄짜리 세부 일정은 활동 자체의 일정으로 합친다
+            s0 = sessions[0]
+            start, end, start_time, end_time, location = s0.start_date, s0.end_date, s0.start_time, s0.end_time, location or s0.location
+            sessions = []
+        if sessions:
+            start = min(x.start_date for x in sessions)
+            last = max(x.end_date or x.start_date for x in sessions)
+            end = last if last > start else None
+            start_time = end_time = None
         if not title or not (apply_end or apply_start or start):
             continue
-        start_time = _time(a.start_time) if start else None
         out.append(ActivityIn(
             title=title, apply_start=apply_start, apply_end=apply_end,
-            start_date=start, end_date=_clean_end(start, end), start_time=start_time,
-            end_time=_time(a.end_time) if start_time else None, location=(re.sub(r'\s+', ' ', a.location or '').strip()[:100] or None)))
+            apply_start_time=_time(a.apply_start_time) if apply_start else None, apply_end_time=_time(a.apply_end_time) if apply_end else None,
+            start_date=start, end_date=_clean_end(start, end), start_time=start_time if start else None,
+            end_time=end_time if (start and start_time) else None, location=location, alert_kind=alert_kind, sessions=sessions))
         if len(out) >= MAX_ACTIVITIES:
             break
     return out

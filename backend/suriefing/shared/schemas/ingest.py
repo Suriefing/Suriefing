@@ -16,16 +16,31 @@ class Target(BaseModel):
     shuttle_only: bool = False
 
 
+class SessionIn(BaseModel):
+    """활동의 세부 일정 한 줄(날짜·시간·건물이 다른 회차). 건물은 공지에 적힌 이름이며 API가 건물 목록과 연결한다."""
+    start_date: date
+    end_date: date | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    buildings: list[str] = Field(default_factory=list)
+    campus_wide: bool = False                   # 본교 전체
+    location: str | None = None                 # 없으면 건물 이름들로 채운다
+
+
 class ActivityIn(BaseModel):
     """공지 안의 활동 하나. 날짜는 모두 선택(공지에 있는 것만)."""
     title: str                                  # 캘린더용 짧은 일정명
     apply_start: date | None = None
     apply_end: date | None = None
+    apply_start_time: str | None = None         # 'HH:MM' (신청 시작일 당일 시각)
+    apply_end_time: str | None = None           # 'HH:MM' (신청 마감일 당일 시각)
     start_date: date | None = None              # 활동 시작일
     end_date: date | None = None                # 활동 종료일(하루짜리면 None)
     start_time: str | None = None               # 'HH:MM'
     end_time: str | None = None
     location: str | None = None
+    alert_kind: str | None = None               # power|water|network|construction|event (시설·행사 소식일 때)
+    sessions: list[SessionIn] = Field(default_factory=list)   # 날짜·건물이 다른 세부 일정(없으면 빈 목록)
 
 
 class Analysis(BaseModel):

@@ -9,7 +9,7 @@ from suriefing.api.services.post_presenter import UserPostState
 from suriefing.shared.config import settings
 from suriefing.shared.database import get_db
 from suriefing.shared.enums import PostSort
-from suriefing.shared.models import Post, PostRead, User, UserEvent
+from suriefing.shared.models import Post, PostActivity, PostActivitySession, PostRead, User, UserEvent
 
 router = APIRouter(prefix='/posts', tags=['posts'])
 
@@ -51,7 +51,7 @@ def list_posts(
 
 @router.get('/{post_id}', response_model=PostDetailOut, summary='공지 상세(AI 요약 + 본문)')
 def get_post(post_id: int, user: User | None = Depends(get_optional_user), db: Session = Depends(get_db)):
-    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.channel), selectinload(Post.buildings), selectinload(Post.activities)))
+    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.channel), selectinload(Post.buildings), selectinload(Post.activities).selectinload(PostActivity.sessions).selectinload(PostActivitySession.buildings)))
     if post is None:
         raise HTTPException(404, '공지를 찾을 수 없습니다.')
     return post_presenter.to_post_detail(post, user.profile if user else None, _user_state(db, user))

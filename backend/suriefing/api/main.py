@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from suriefing.api.routers import (auth, buildings, cafeteria, channels, health, home, internal_academic, internal_meals,
+from suriefing.api.routers import (auth, buildings, cafeteria, campus, channels, health, home, internal_academic, internal_meals,
                                    internal_ops, internal_posts, my_events, posts, push, schedule, users)
 from suriefing.shared.config import settings
 from suriefing.shared.logger import getLogger
@@ -26,7 +26,7 @@ app = FastAPI(lifespan=lifespan, title=settings.app_name, version='0.1.0', root_
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True,
                    allow_methods=['*'], allow_headers=['*'])
 
-ROUTERS = (health, auth, users, channels, posts, home, schedule, my_events, cafeteria, buildings, push,
+ROUTERS = (health, auth, users, channels, posts, home, schedule, my_events, cafeteria, buildings, campus, push,
            internal_posts, internal_meals, internal_academic, internal_ops)
 for r in ROUTERS:
     app.include_router(r.router)

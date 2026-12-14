@@ -124,13 +124,46 @@ class PostActivity(Base):
     title: Mapped[str] = mapped_column(String(100))                # 캘린더용 짧은 일정명
     apply_start: Mapped[date | None] = mapped_column(Date)         # 신청 시작일
     apply_end: Mapped[date | None] = mapped_column(Date)           # 신청 마감일
-    start_date: Mapped[date | None] = mapped_column(Date)          # 활동 시작일
-    end_date: Mapped[date | None] = mapped_column(Date)            # 활동 종료일(하루면 null)
-    start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00'
+    apply_start_time: Mapped[str | None] = mapped_column(String(5))  # 신청 시작 시각 'HH:MM' (신청 시작일 당일)
+    apply_end_time: Mapped[str | None] = mapped_column(String(5))    # 신청 마감 시각 'HH:MM' (마감일 당일)
+    start_date: Mapped[date | None] = mapped_column(Date)          # 활동 시작일 (세부 일정이 있으면 그중 가장 이른 날)
+    end_date: Mapped[date | None] = mapped_column(Date)            # 활동 종료일(하루면 null, 세부 일정이 있으면 가장 늦은 날)
+    start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00' (세부 일정이 있으면 null)
     end_time: Mapped[str | None] = mapped_column(String(5))
     location: Mapped[str | None] = mapped_column(String(100))      # 예: 미래혁신관 111호
+    # 시설·행사 소식의 종류: power(정전)|water(단수)|network(인터넷)|construction(공사)|event(축제·행사). 캠퍼스맵 '건물 소식'에 쓴다
+    alert_kind: Mapped[str | None] = mapped_column(String(20))
 
     post: Mapped[Post] = relationship(back_populates='activities')
+    sessions: Mapped[list['PostActivitySession']] = relationship(back_populates='activity', cascade='all, delete-orphan',
+                                                                 order_by='PostActivitySession.sort_order')
+
+
+class SessionBuilding(Base):
+    """세부 일정 ↔ 건물 (이 일정이 적용되는 건물)."""
+    __tablename__ = 'session_buildings'
+
+    session_id: Mapped[int] = mapped_column(ForeignKey('post_activity_sessions.id', ondelete='CASCADE'), primary_key=True)
+    building_id: Mapped[int] = mapped_column(ForeignKey('buildings.id', ondelete='CASCADE'), primary_key=True)
+
+
+class PostActivitySession(Base):
+    """활동의 세부 일정 한 줄. 같은 활동이 날짜·시간·건물을 달리해 여러 번 있을 때(예: 건물별 단수, 일차별 정전) 쓴다.
+    사용자는 활동 하나를 담고, 달력에는 세부 일정마다 한 줄씩 나온다."""
+    __tablename__ = 'post_activity_sessions'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    activity_id: Mapped[int] = mapped_column(ForeignKey('post_activities.id', ondelete='CASCADE'), index=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)            # 하루면 null
+    start_time: Mapped[str | None] = mapped_column(String(5))      # 시작일 시각 'HH:MM'
+    end_time: Mapped[str | None] = mapped_column(String(5))        # 종료일 시각 (하루짜리면 그날의 끝 시각)
+    location: Mapped[str | None] = mapped_column(String(200))      # 공지에 적힌 건물·장소 원문
+    campus_wide: Mapped[bool] = mapped_column(Boolean, default=False)   # 본교 전체(특정 건물 없음)
+
+    activity: Mapped[PostActivity] = relationship(back_populates='sessions')
+    buildings: Mapped[list['Building']] = relationship(secondary='session_buildings')
 
 
 class PostRead(Base):
@@ -193,11 +226,16 @@ class UserEvent(Base):
     # 활동 일정 담기일 때만 채워진다(활동 시점의 사본). 달력에는 신청 기간과 활동 기간이 따로 표시된다.
     apply_start: Mapped[date | None] = mapped_column(Date)
     apply_end: Mapped[date | None] = mapped_column(Date)
+    apply_start_time: Mapped[str | None] = mapped_column(String(5))
+    apply_end_time: Mapped[str | None] = mapped_column(String(5))
     activity_start: Mapped[date | None] = mapped_column(Date)
     activity_end: Mapped[date | None] = mapped_column(Date)
     start_time: Mapped[str | None] = mapped_column(String(5))
     end_time: Mapped[str | None] = mapped_column(String(5))
     location: Mapped[str | None] = mapped_column(String(100))
+    alert_kind: Mapped[str | None] = mapped_column(String(20))
+    # 세부 일정 사본 [{start_date,end_date,start_time,end_time,location,campus_wide,buildings:[{id,name}]}]. 있으면 활동 기간 줄이 세부 일정마다 나온다
+    sessions: Mapped[list | None] = mapped_column(JSON)
     memo: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

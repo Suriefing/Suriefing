@@ -22,10 +22,11 @@
 | schedule | `GET` | `/schedule/month` | 🔓 선택(로그인 시 개인화) | 월간 달력(내가 담은 일정 + 학사일정) |
 | schedule | `GET` | `/schedule/upcoming` | 🔓 선택(로그인 시 개인화) | 다가오는 일정 |
 | my-events | `POST` | `/me/events` | 🔒 로그인 | 일정 담기(공지의 "+ 일정" 버튼 또는 직접 추가) |
-| my-events | `DELETE` | `/me/events/{event_id}` | 🔒 로그인 | 담은 일정 삭제 |
+| my-events | `DELETE` | `/me/events/{event_id}` | 🔒 로그인 | 담은 일정 삭제 (`?phase=apply\|activity` 로 신청/활동 한 줄만 삭제) |
 | cafeteria | `GET` | `/cafeteria` | 공개 | 하루 식단(식당별) |
 | cafeteria | `GET` | `/cafeteria/week` | 공개 | 주간 식단(월~일, 학식 화면의 날짜 탭용) |
-| buildings | `GET` | `/buildings` | 🔓 선택(로그인 시 개인화) | 캠퍼스맵 건물 목록(공지 수·팔로우 여부 포함) |
+| buildings | `GET` | `/buildings` | 🔓 선택(로그인 시 개인화) | 캠퍼스맵 건물 목록(공지 수·팔로우 여부·건물 소식 `alerts` 포함) |
+| campus | `GET` | `/campus/alerts` | 🔓 공개 | 캠퍼스 전체 소식(본교 전체 정전·단수, 축제 등) — 진행 중이거나 곧 시작하는 것 |
 | buildings | `PUT` | `/buildings/{building_id}/follow` | 🔒 로그인 | 건물 팔로우(관련 공지 우선 알림) |
 | buildings | `DELETE` | `/buildings/{building_id}/follow` | 🔒 로그인 | 건물 팔로우 해제 |
 | users | `GET` | `/users/me` | 🔒 로그인 | 내 정보(프로필·설정·팔로우 건물) |
@@ -66,7 +67,11 @@
 ```
 
 ### GET /posts/{id} — 활동별 일정
-응답에 `activities` 배열이 추가된다(없으면 `[]`). 각 항목: `id`, `title`(캘린더용 짧은 일정명), `apply_start`·`apply_end`(신청 기간), `start_date`·`end_date`(활동 기간), `start_time`·`end_time`('HH:MM'), `location`, `saved`·`saved_event_id`(로그인 시). 공지 하나에 활동이 여러 개면 각각 '일정에 추가' 버튼을 둔다.
+응답에 `activities` 배열이 추가된다(없으면 `[]`). 각 항목: `id`, `title`(캘린더용 짧은 일정명), `apply_start`·`apply_end`(신청 기간), `apply_start_time`·`apply_end_time`(신청 시작·마감 시각 'HH:MM', 신청 시작일·마감일 당일), `start_date`·`end_date`(활동 기간), `start_time`·`end_time`('HH:MM'), `location`, `alert_kind`, `sessions`, `saved`·`saved_event_id`(로그인 시). 공지 하나에 활동이 여러 개면 각각 '일정에 추가' 버튼을 둔다.
+
+- **같은 프로그램의 단계는 활동 하나**다. 신청 → 호실 확인·결과 발표·서류 제출처럼 한 프로그램의 앞뒤 단계는 나누지 않고 `apply_*` 와 `start_date` 에 함께 담는다. 별개의 프로그램이거나 신청 기간이 다른 신청 건만 활동이 나뉜다.
+- **`sessions`(세부 일정)**: 같은 활동이 날짜·시간·건물을 달리해 여러 번 있을 때(일차별 정전, 건물별 단수) 활동은 하나로 두고 회차를 여기에 담는다. 항목: `start_date`, `end_date?`, `start_time?`, `end_time?`, `location?`(공지에 적힌 건물 원문), `campus_wide`(본교 전체), `buildings`(`[{id,name}]`, 건물 목록과 연결된 건물). 세부 일정이 있으면 활동의 `start_date`·`end_date` 는 세부 일정의 가장 이른/늦은 날이고 `start_time`·`end_time` 은 null. 없으면 `[]`.
+- **`alert_kind`**: 시설·행사 소식이면 `power`(정전)·`water`(단수)·`network`(인터넷)·`construction`(공사)·`event`(축제·행사), 아니면 null. 캠퍼스맵 '건물 소식'(`GET /buildings` 의 `alerts`, `GET /campus/alerts`)의 원천이다.
 
 `unread_count` 는 `GET /posts?unread=true` 의 total 과 같다(비로그인 null).
 
@@ -82,7 +87,16 @@
 `{"activity_id": 7}` (활동의 일정명·신청기한·활동일시·장소를 복사. 활동별로 따로 담김) 또는
 `{"post_id": 12}` (활동이 없는 공지: 제목·마감일 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 활동/공지면 200과 기존 일정. 날짜가 없는 활동은 422.
 
-활동 일정은 `/schedule/month`·`/schedule/upcoming`·`/home` 에서 **같은 `id`로 최대 두 줄**이 나온다: `phase:"apply"`(제목 `"{일정명} 신청"`, 신청 기간)와 `phase:"activity"`(활동 기간, `start_time`·`end_time`·`location` 포함). 삭제(`DELETE /me/events/{id}`)하면 두 줄 모두 사라진다. `/me/events` 리마인더(D-n)도 신청 마감일과 활동 시작일에 각각 발송된다.
+활동 일정은 `/schedule/month`·`/schedule/upcoming`·`/home` 에서 **같은 `id`로 여러 줄**이 나온다: `phase:"apply"`(제목 `"{일정명} 신청"`, 신청 기간, `start_time`=신청 시작 시각·`end_time`=신청 마감 시각)와 `phase:"activity"`(활동 기간, `start_time`·`end_time`·`location` 포함). 활동에 세부 일정(`sessions`)이 있으면 활동 줄이 **세부 일정마다 한 줄**씩 나오고, 각 줄에 `buildings`·`campus_wide`·`alert_kind` 가 붙는다(활동 하나만 담으면 세부 일정이 모두 일정에 들어간다). `/me/events` 리마인더(D-n)는 신청 마감일과 활동 시작일(세부 일정 중 가장 이른 날)에 각각 발송된다.
+
+### DELETE /me/events/{id}
+`phase` 없이 부르면 일정 전체를 삭제한다. `?phase=apply|activity` 를 주면 **활동 일정의 그 줄만** 삭제한다(`apply`=신청 기간 줄, `activity`=활동 기간 줄 — 세부 일정이면 모든 활동 줄). 남은 줄만 달력·다가오는 일정·홈에 나오고, 지운 줄의 D-n 알림은 가지 않는다. 두 줄이 다 지워지면 일정 자체를 삭제한다. 이미 지운 줄을 또 지우면 404, `phase` 값이 잘못되면 422, 활동 일정이 아닌데 `phase` 가 오면 무시하고 전체 삭제한다.
+
+### GET /buildings — 건물 소식(alerts)
+각 건물에 `alerts` 배열이 추가된다: `{kind, post_id, title, activity_title, start_date, end_date, start_time, end_time, location, active}`. `kind` 는 `power|water|network|construction|event`, `title` 은 공지 제목, `active` 는 오늘이 기간 안인지(false면 곧 시작할 소식). **지금 진행 중이거나 30일 안에 시작하는 것만** 날짜순으로 나온다. 건물별 세부 일정(단수 등)의 `buildings` 로 건물에 붙는다.
+
+### GET /campus/alerts
+특정 건물이 없는 캠퍼스 전체 소식(본교 전체 정전·단수 등)을 같은 형식의 배열로 돌려준다. 비로그인도 가능.
 
 ### PUT /users/me/profile
 `{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false,"shuttle_user":false}`

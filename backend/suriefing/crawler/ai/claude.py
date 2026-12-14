@@ -25,7 +25,7 @@ class ClaudeAnalyzer(Analyzer):
 
     def analyze(self, item: AnalysisInput) -> Analysis:
         res = self.client.messages.parse(
-            model=settings.anthropic_model, max_tokens=2048, system=self.system, output_format=AiResult,
+            model=settings.anthropic_model, max_tokens=4096, system=self.system, output_format=AiResult,
             output_config={'effort': 'low'},  # 분류·요약 수준의 작업이라 생각을 짧게(비용·속도)
             messages=[{'role': 'user', 'content': build_user_prompt(item)}])
         usage = res.usage
