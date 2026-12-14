@@ -127,6 +127,23 @@
 
 	/** 로그인했고 읽지 않은 공지가 0건 */
 	const noUnread = $derived(home?.unreadCount === 0);
+	/** 로그인 사용자는 배너를 누르면 페이지를 옮기지 않고 아래 목록을 '읽지 않은 공지만'으로 */
+	const unreadInPlace = $derived(session.authed && !noUnread);
+
+	let noticeSection = $state<HTMLElement>();
+	const bannerClass = 'group block w-full px-6 pt-6 pb-6 text-left md:px-7 md:pt-7 md:pb-7';
+	const bannerHover = 'transition-colors hover:bg-white/[0.03]';
+
+	/** 아래 공지 목록을 읽지 않은 공지만 보이게 하고 그 위치로 스크롤 */
+	function showUnread() {
+		hs.unread = true;
+		hs.forMe = false;
+		hs.important = false;
+		hs.channel = null;
+		hs.query = hs.search = '';
+		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		noticeSection?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+	}
 
 	/** 지금 시간대(점심 전이면 점심, 이후엔 저녁)에 맞는 식단 하나 */
 	const todayMeal = $derived.by(() => {
@@ -144,6 +161,28 @@
 </script>
 
 <Seo title="Suriefing" />
+
+{#snippet bannerBody()}
+	<span class="block text-[13px] font-medium text-white/60 tabular md:hidden">
+		{formatDayLong(today)}
+	</span>
+	<span class="mt-1 block text-[22px] leading-snug font-bold tracking-tight md:mt-0 md:text-[26px]">
+		{#if home?.unreadCount != null}
+			{t('home.unreadNotices', { n: home.unreadCount })}
+		{:else}
+			{t('home.newNotices', { n: home?.newCount ?? 0 })}
+		{/if}<br class="sm:hidden" />
+		{t('home.closingThisWeek', { n: home?.deadlineWeekCount ?? 0 })}
+	</span>
+	{#if !noUnread}
+		<span
+			class="mt-2 inline-flex items-center gap-0.5 text-[13.5px] font-medium text-white/65 transition-colors group-hover:text-white"
+		>
+			{t('home.viewUnread')}
+			<Icon name="chevron-right" size={16} />
+		</span>
+	{/if}
+{/snippet}
 
 <!-- 모바일 상단 바 -->
 <header
@@ -178,34 +217,18 @@
 				<span
 					class="pointer-events-none absolute top-6 right-6 size-2.5 rounded-full bg-cyan md:top-7 md:right-7"
 				></span>
-				<!-- 읽지 않은 공지가 0건이면 갈 곳이 없으니 누를 수 없는 카드로 -->
-				<svelte:element
-					this={noUnread ? 'div' : 'a'}
-					href={noUnread ? undefined : resolve('/notices')}
-					class="group block px-6 pt-6 pb-6 md:px-7 md:pt-7 md:pb-7 {noUnread
-						? ''
-						: 'transition-colors hover:bg-white/[0.03]'}"
-				>
-					<p class="text-[13px] font-medium text-white/60 tabular md:hidden">
-						{formatDayLong(today)}
-					</p>
-					<p class="mt-1 text-[22px] leading-snug font-bold tracking-tight md:mt-0 md:text-[26px]">
-						{#if home?.unreadCount != null}
-							{t('home.unreadNotices', { n: home.unreadCount })}
-						{:else}
-							{t('home.newNotices', { n: home?.newCount ?? 0 })}
-						{/if}<br class="sm:hidden" />
-						{t('home.closingThisWeek', { n: home?.deadlineWeekCount ?? 0 })}
-					</p>
-					{#if !noUnread}
-						<span
-							class="mt-2 inline-flex items-center gap-0.5 text-[13.5px] font-medium text-white/65 transition-colors group-hover:text-white"
-						>
-							{t('home.viewUnread')}
-							<Icon name="chevron-right" size={16} />
-						</span>
-					{/if}
-				</svelte:element>
+				<!-- 로그인: 아래 목록을 '읽지 않은 공지만'으로 바꾸고 스크롤(버튼) / 비로그인: 읽지 않은 공지 페이지(로그인 안내) / 0건: 누를 수 없음 -->
+				{#if noUnread}
+					<div class={bannerClass}>{@render bannerBody()}</div>
+				{:else if unreadInPlace}
+					<button type="button" onclick={showUnread} class="{bannerClass} {bannerHover}">
+						{@render bannerBody()}
+					</button>
+				{:else}
+					<a href={resolve('/notices')} class="{bannerClass} {bannerHover}">
+						{@render bannerBody()}
+					</a>
+				{/if}
 			</section>
 
 			<!-- 알림이 꺼진 로그인 사용자에게 알림 켜기 안내 -->
@@ -225,7 +248,12 @@
 			{/if}
 
 			<!-- 공지 -->
-			<section class="mt-8 md:mt-10" aria-labelledby="notice-heading">
+			<!-- scroll-mt: 모바일 상단 바(h-14)에 가리지 않게 -->
+			<section
+				bind:this={noticeSection}
+				class="mt-8 scroll-mt-16 md:mt-10 md:scroll-mt-6"
+				aria-labelledby="notice-heading"
+			>
 				<div class="flex items-center justify-between">
 					<h2 id="notice-heading" class="text-[17px] font-bold tracking-tight md:text-[19px]">
 						{t('home.notices')}
