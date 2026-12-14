@@ -65,6 +65,9 @@ def test_academic_and_cafeteria(client, internal):
     home = client.get('/home').json()
     assert home['upcoming_events'][0]['title'] == '기말고사' and home['nickname'] is None
     assert home['today_meals'][0]['meals'][0]['menu'] == ['밥', '국']
+    assert home['today_meals'][0]['message'] is None
+    other = client.get('/cafeteria', params={'date': (d + timedelta(days=30)).isoformat()}).json()
+    assert other['cafeterias'][0]['meals'] == [] and other['cafeterias'][0]['message'] == '등록된 식단이 없습니다'
     week = client.get('/cafeteria/week').json()
     assert len(week['days']) == 7
 

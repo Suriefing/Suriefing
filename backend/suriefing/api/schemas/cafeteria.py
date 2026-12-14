@@ -18,6 +18,7 @@ class CafeteriaDayOut(BaseModel):
     name: str
     location: str | None
     meals: list[MealOut]
+    message: str | None = None       # 그날 올라온 식단이 없을 때 화면에 띄울 안내(있으면 meals 는 빈 배열)
 
 
 class CafeteriaOut(BaseModel):

@@ -9,6 +9,7 @@ from suriefing.shared.models import Cafeteria, Meal
 from suriefing.shared.time_utils import week_range
 
 LABEL = {'breakfast': '조식', 'lunch': '중식', 'dinner': '석식'}
+NO_MENU = '등록된 식단이 없습니다'
 ORDER = {'breakfast': 0, 'lunch': 1, 'dinner': 2}
 
 
@@ -22,7 +23,8 @@ def day_menu(db: Session, day: date) -> CafeteriaOut:
         items = sorted(by_cafe.get(cafe.id, []), key=lambda m: (ORDER.get(m.meal_type, 9), m.corner))
         out.append(CafeteriaDayOut(key=cafe.key, name=cafe.name, location=cafe.location, meals=[
             MealOut(meal_type=m.meal_type, label=LABEL.get(m.meal_type, m.meal_type), corner=m.corner, menu=m.menu,
-                    start_time=m.start_time, end_time=m.end_time, price=m.price) for m in items]))
+                    start_time=m.start_time, end_time=m.end_time, price=m.price) for m in items],
+                                      message=None if items else NO_MENU))
     return CafeteriaOut(date=day, cafeterias=out)
 
 
