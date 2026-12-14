@@ -150,6 +150,9 @@ export interface Building {
 	id: string;
 	name: string;
 	nameEn: string;
+	/** 이름 아래 보조 설명 (예: 기숙사 → 고운학사 A·B·C동). 검색에도 쓴다 */
+	subtitle?: string;
+	subtitleEn?: string;
 	category: BuildingCategory;
 	lat: number;
 	lng: number;

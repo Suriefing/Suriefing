@@ -11,10 +11,12 @@
 		lang: Language;
 		selectedId: string | null;
 		followed: string[];
+		/** 건물 id → 소식 표시 글자 (예: '정전·단수'). 있는 건물은 이름 옆에 표시하고 멀리서도 이름을 보여준다 */
+		alerts?: Record<string, string>;
 		onselect: (id: string) => void;
 	}
 
-	let { buildings, center, lang, selectedId, followed, onselect }: Props = $props();
+	let { buildings, center, lang, selectedId, followed, alerts = {}, onselect }: Props = $props();
 
 	let el: HTMLDivElement;
 	let map = $state<LeafletMap | null>(null);
@@ -29,11 +31,13 @@
 		const cls = [
 			'sf-marker',
 			b.id === selectedId ? 'is-selected' : '',
-			followed.includes(b.id) ? 'is-followed' : ''
+			followed.includes(b.id) ? 'is-followed' : '',
+			alerts[b.id] ? 'has-alert' : ''
 		].join(' ');
+		const alert = alerts[b.id] ? `<span class="sf-alert">${alerts[b.id]}</span>` : '';
 		return L!.divIcon({
 			className: '',
-			html: `<span class="${cls}"><span class="sf-dot"></span><span class="sf-label">${buildingName(b, lang)}</span></span>`,
+			html: `<span class="${cls}"><span class="sf-dot"></span><span class="sf-label">${buildingName(b, lang)}${alert}</span></span>`,
 			iconSize: [0, 0],
 			iconAnchor: [0, 0]
 		});
@@ -183,7 +187,17 @@
 		border-radius: 6px;
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
 	}
-	.sf-map.is-far :global(.sf-marker:not(.is-selected, .is-followed) .sf-label) {
+	/* 소식(정전·단수 등)이 있는 건물: 이름 옆 하늘색 표시, 멀리서도 이름을 보여준다 */
+	.sf-map :global(.sf-alert) {
+		margin-left: 5px;
+		padding: 0 5px;
+		border-radius: 4px;
+		background: #12b8d6;
+		color: #062a33;
+		font-size: 10.5px;
+		font-weight: 700;
+	}
+	.sf-map.is-far :global(.sf-marker:not(.is-selected, .is-followed, .has-alert) .sf-label) {
 		display: none;
 	}
 	.sf-map :global(.sf-marker.is-followed .sf-dot) {

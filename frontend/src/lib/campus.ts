@@ -198,30 +198,17 @@ export const BUILDINGS: Building[] = [
 		lng: 126.97978
 	},
 
-	// 기숙사
+	// 기숙사 — 고운학사 A·B·C동은 공지에서 구분하지 않아 한 곳으로 둔다.
+	// 이름·좌표(세 동의 중심)는 백엔드 시드의 '기숙사'와 같아야 한다 (backend/tests/test_seed.py)
 	{
-		id: 'dorm-a',
-		name: '고운기숙사 A동',
-		nameEn: 'Goun Dormitory A',
+		id: 'dorm',
+		name: '기숙사',
+		nameEn: 'Dormitory',
+		subtitle: '고운학사 A·B·C동',
+		subtitleEn: 'Goun Hall A·B·C',
 		category: 'dorm',
-		lat: 37.21055,
-		lng: 126.97123
-	},
-	{
-		id: 'dorm-b',
-		name: '고운기숙사 B동',
-		nameEn: 'Goun Dormitory B',
-		category: 'dorm',
-		lat: 37.21116,
-		lng: 126.97083
-	},
-	{
-		id: 'dorm-c',
-		name: '고운기숙사 C동',
-		nameEn: 'Goun Dormitory C',
-		category: 'dorm',
-		lat: 37.21091,
-		lng: 126.97145
+		lat: 37.21087,
+		lng: 126.97117
 	},
 
 	// 체육·야외 시설

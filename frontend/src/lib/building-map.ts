@@ -11,13 +11,9 @@ import type { Building } from './types.ts';
 
 /**
  * 프론트 건물 id → 백엔드 건물 이름 (이름이 다른 경우만).
- * 고운기숙사 A·B·C동은 공지에서 구분하지 않아 백엔드에 '기숙사' 한 곳으로 있다.
+ * 지금은 모두 같다 (기숙사 A·B·C동도 2026-12-14 부터 프론트에서 '기숙사' 한 곳으로 합쳤다).
  */
-export const API_BUILDING_NAME: Record<string, string> = {
-	'dorm-a': '기숙사',
-	'dorm-b': '기숙사',
-	'dorm-c': '기숙사'
-};
+export const API_BUILDING_NAME: Record<string, string> = {};
 
 export interface ApiBuildingInfo {
 	id: number;

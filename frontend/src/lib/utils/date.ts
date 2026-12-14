@@ -66,6 +66,12 @@ export function formatDayLong(date: string | Date): string {
 	});
 }
 
+/** 2026-11-26 (목) / 2026-11-26 (Thu) — 연도까지 보여야 할 때 (공지 게시일) */
+export function formatDateYmd(date: string | Date): string {
+	const d = toDate(date);
+	return `${toISODate(d)} (${weekday(d)})`;
+}
+
 /** 11.17 / 11/17 */
 export function formatDayShort(date: string | Date): string {
 	const d = toDate(date);

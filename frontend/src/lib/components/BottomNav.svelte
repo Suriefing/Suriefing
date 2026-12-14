@@ -1,5 +1,6 @@
 <script lang="ts">
-	// 모바일 전용 하단 탭 바 — 바탕(canvas)색으로 칠해 상단 바·시스템 내비게이션 바(theme-color)와 색을 맞춘다
+	// 모바일 전용 하단 탭 바 — 바탕(canvas)색으로 칠해 상단 바·시스템 내비게이션 바(theme-color)와 색을 맞춘다.
+	// 반투명(블러)이면 아래로 지나가는 내용(남색 카드 등)에 따라 탭 바와 그 아래 시스템 영역 색이 바뀌어 보여서 불투명으로 둔다
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import Icon from './Icon.svelte';
@@ -9,7 +10,7 @@
 
 <nav
 	style="view-transition-name: bottom-nav"
-	class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/90 pb-safe backdrop-blur-xl md:hidden"
+	class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas pb-safe md:hidden"
 	aria-label={t('nav.main')}
 >
 	<ul class="mx-auto flex h-16 max-w-lg">

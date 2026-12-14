@@ -5,6 +5,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
+	import { swipe } from '#lib/actions/swipe.ts';
 	import { rise, stagger } from '#lib/motion.ts';
 	import type { MealDay } from '#lib/types.ts';
 	import {
@@ -65,6 +66,19 @@
 		selected = weekOffset === 0 && !isWeekend ? today : week[0];
 	}
 
+	/** 다음·이전 날 (월~금, 주를 넘어가면 그 주를 받는다) — 메뉴 영역을 좌우로 밀 때 */
+	function moveDay(n: 1 | -1) {
+		const i = week.indexOf(selected) + n;
+		if (i >= 0 && i < week.length) {
+			selected = week[i];
+			return;
+		}
+		weekOffset += n;
+		const base = addDays(startOfDay(), weekOffset * 7);
+		const monday = addDays(base, -((base.getDay() + 6) % 7));
+		selected = toISODate(addDays(monday, n > 0 ? 0 : 4));
+	}
+
 	const won = (n: number) => t('meal.price', { n: n.toLocaleString('ko-KR') });
 </script>
 
@@ -121,7 +135,11 @@
 		</div>
 
 		<!-- 식당별 메뉴 -->
-		<div class="mt-6 grid gap-4 pb-10 md:grid-cols-2">
+		<!-- 좌우로 밀면 다음·이전 날 -->
+		<div
+			use:swipe={{ onleft: () => moveDay(1), onright: () => moveDay(-1) }}
+			class="mt-6 grid gap-4 pb-10 md:grid-cols-2"
+		>
 			{#if failed}
 				<p class="col-span-full py-16 text-center text-[14px] text-fg-3">
 					{t('meal.loadFailed')}
@@ -135,7 +153,7 @@
 					</div>
 				{/each}
 			{:else}
-				{#each cafeterias as c, i (c.id)}
+				{#each cafeterias as c, i (selected + c.id)}
 					<section
 						in:rise={{ delay: stagger(i, 60) }}
 						class="rounded-2xl border border-line bg-surface"

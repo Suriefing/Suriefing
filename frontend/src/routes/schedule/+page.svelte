@@ -10,6 +10,8 @@
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { eventKey, type ScheduleEvent } from '#lib/types.ts';
 	import { chunk, layoutWeek } from '#lib/utils/calendar.ts';
+	import { swipe } from '#lib/actions/swipe.ts';
+	import DeleteEventDialog from '#lib/components/DeleteEventDialog.svelte';
 	import { rise, stagger } from '#lib/motion.ts';
 	import {
 		addDays,
@@ -96,12 +98,29 @@
 		return e.phase === 'apply' ? t('schedule.applyPhase') : t('schedule.myEvent');
 	}
 
-	async function remove(e: ScheduleEvent) {
+	/* ── 일정 삭제: 확인창에서 '이 일정만' / '연관된 일정 모두' 를 고른다 ── */
+	let deleting = $state<ScheduleEvent | null>(null);
+	let deleteBusy = $state(false);
+	const related = $derived(deleting ? schedule.relatedTo(deleting) : []);
+
+	async function confirmDelete(all: boolean) {
+		const e = deleting;
+		if (!e) return;
+		deleteBusy = true;
 		try {
-			await schedule.remove(e);
+			if (all) await schedule.removeAll([e, ...related]);
+			// 같은 일정의 다른 줄(신청·활동)이 있으면 이 줄만, 아니면 일정 자체를 지운다
+			else
+				await schedule.remove(
+					e,
+					related.some((r) => r.id === e.id)
+				);
 			toast.show(t('toast.scheduleRemoved'));
+			deleting = null;
 		} catch {
 			toast.show(t('common.retryLater'));
+		} finally {
+			deleteBusy = false;
 		}
 	}
 </script>
@@ -113,7 +132,11 @@
 
 	<div class="px-4 pb-10 md:px-0 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-8">
 		<!-- 달력 -->
-		<section class="mt-4 rounded-2xl border border-line bg-surface p-4 md:mt-0 md:p-5">
+		<!-- 좌우로 밀면 다음·이전 달 -->
+		<section
+			use:swipe={{ onleft: () => move(1), onright: () => move(-1) }}
+			class="mt-4 rounded-2xl border border-line bg-surface p-4 md:mt-0 md:p-5"
+		>
 			<div class="flex items-center justify-between">
 				<h2 class="text-[17px] font-bold tabular">
 					{t('schedule.month', {
@@ -257,7 +280,7 @@
 								{#if e.kind !== 'academic'}
 									<button
 										type="button"
-										onclick={() => remove(e)}
+										onclick={() => (deleting = e)}
 										class="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 hover:bg-subtle hover:text-fg"
 										aria-label={t('schedule.delete')}
 									>
@@ -297,6 +320,15 @@
 		</div>
 	</div>
 </div>
+
+<DeleteEventDialog
+	event={deleting}
+	{related}
+	busy={deleteBusy}
+	ononly={() => confirmDelete(false)}
+	onall={() => confirmDelete(true)}
+	onclose={() => (deleting = null)}
+/>
 
 <style>
 	/* 한 주의 높이: 날짜 숫자 영역(2rem) + 막대 줄 수만큼 (막대 높이: 모바일 4px+3px, md 이상 18px+2px) */

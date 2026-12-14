@@ -149,8 +149,8 @@ export const realApi: Api = {
 		);
 	},
 
-	async removeEvent(id) {
-		await request<void>(`/me/events/${id}`, { method: 'DELETE' });
+	async removeEvent(id, phase) {
+		await request<void>(`/me/events/${id}${phase ? `?phase=${phase}` : ''}`, { method: 'DELETE' });
 	},
 
 	async getMealWeek(date) {

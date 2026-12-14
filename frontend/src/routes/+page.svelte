@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { asset, resolve } from '$app/paths';
 	import { api } from '#lib/api/index.ts';
@@ -12,23 +13,15 @@
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
-	import type { Channel, HomeData, Notice, NoticeSort } from '#lib/types.ts';
+	import { homeState } from '#lib/stores/home.svelte.ts';
+	import type { Channel, HomeData } from '#lib/types.ts';
 	import { ddayText, formatDayLong, startOfDay, toISODate } from '#lib/utils/date.ts';
 
 	const PAGE_SIZE = 20;
 
-	let sort = $state<NoticeSort>('importance');
-	let channel = $state<string | null>(null);
-	/** 검색창 입력값과, 입력이 멈춘 뒤(0.3초) 실제로 검색하는 값 */
-	let query = $state('');
-	let search = $state('');
-	/** 세부 필터: 맞춤 공지만 / 중요(긴급·필수) 공지만 */
-	let forMe = $state(false);
-	let important = $state(false);
+	// 정렬·채널·검색어·세부 필터·불러온 목록은 homeState(페이지 밖)에 둔다 → 공지를 보고 돌아와도 그대로
+	const hs = homeState;
 	let channels = $state<Channel[]>([]);
-	let notices = $state<Notice[] | null>(null);
-	let total = $state(0);
-	let page = $state(1);
 	let failed = $state(false);
 	let loadingMore = $state(false);
 
@@ -45,35 +38,38 @@
 	});
 
 	$effect(() => {
-		const q = query.trim();
-		const id = setTimeout(() => (search = q), 300);
+		const q = hs.query.trim();
+		const id = setTimeout(() => (hs.search = q), 300);
 		return () => clearTimeout(id);
 	});
 
-	// 정렬·채널·검색어·로그인 상태가 바뀌면 목록을 처음부터 다시 받는다 (개인화 결과가 달라진다)
+	/** 지금 목록 조건 (로그인이 풀리면 '맞춤만'은 쓸 수 없다) */
+	const params = $derived({
+		sort: hs.sort,
+		channel: hs.channel,
+		q: hs.search,
+		important: hs.important,
+		forMe: hs.forMe && session.authed
+	});
+	/** 조건이 같고 같은 사용자일 때만 받아 둔 목록을 다시 쓴다 (개인화 결과가 사용자마다 다르다) */
+	const listKey = $derived(`${session.user?.id ?? ''}|${JSON.stringify(params)}`);
+	const current = $derived(hs.list?.key === listKey ? hs.list : null);
+	const notices = $derived(current?.items ?? null);
+	const total = $derived(current?.total ?? 0);
+
+	// 조건이 바뀌면 목록을 처음부터 다시 받는다. 돌아왔을 때 같은 조건의 새 목록이 있으면 그대로 쓴다
 	$effect(() => {
 		if (session.status === 'loading') return;
-		void session.user?.id;
-		// 로그인이 풀리면 '맞춤만'은 쓸 수 없다
-		const params = {
-			sort,
-			channel,
-			q: search,
-			important,
-			forMe: forMe && session.authed,
-			page: 1,
-			size: PAGE_SIZE
-		};
+		const key = listKey;
+		const query = params;
+		if (untrack(() => hs.isFresh(key))) return;
 		let stale = false;
-		notices = null;
 		failed = false;
-		page = 1;
 		api
-			.getNotices(params)
+			.getNotices({ ...query, page: 1, size: PAGE_SIZE })
 			.then((r) => {
 				if (stale) return;
-				notices = r.items;
-				total = r.total;
+				hs.list = { key, items: r.items, total: r.total, page: 1, at: Date.now() };
 			})
 			.catch(() => {
 				if (!stale) failed = true;
@@ -97,32 +93,28 @@
 			toast.show(t('home.forMeNeedLogin'), { label: t('common.login'), href: resolve('/login') });
 			return;
 		}
-		forMe = !forMe;
+		hs.forMe = !hs.forMe;
 	}
 
 	async function loadMore() {
-		if (!notices || loadingMore) return;
+		const list = current;
+		if (!list || loadingMore) return;
 		loadingMore = true;
 		try {
-			const r = await api.getNotices({
-				sort,
-				channel,
-				q: search,
-				important,
-				forMe: forMe && session.authed,
-				page: page + 1,
-				size: PAGE_SIZE
-			});
-			const seen = new Set(notices.map((n) => n.id));
-			notices = [...notices, ...r.items.filter((n) => !seen.has(n.id))];
-			total = r.total;
-			page += 1;
+			const r = await api.getNotices({ ...params, page: list.page + 1, size: PAGE_SIZE });
+			const seen = new Set(list.items.map((n) => n.id));
+			list.items.push(...r.items.filter((n) => !seen.has(n.id)));
+			list.total = r.total;
+			list.page += 1;
 		} catch {
 			/* 다음에 다시 누르면 된다 */
 		} finally {
 			loadingMore = false;
 		}
 	}
+
+	/** 로그인했고 읽지 않은 공지가 0건 */
+	const noUnread = $derived(home?.unreadCount === 0);
 
 	/** 지금 시간대(점심 전이면 점심, 이후엔 저녁)에 맞는 식단 하나 */
 	const todayMeal = $derived.by(() => {
@@ -174,9 +166,13 @@
 				<span
 					class="pointer-events-none absolute top-6 right-6 size-2.5 rounded-full bg-cyan md:top-7 md:right-7"
 				></span>
-				<a
-					href={resolve('/notices')}
-					class="group block px-6 pt-6 transition-colors hover:bg-white/[0.03] md:px-7 md:pt-7 {home?.topDeadline
+				<!-- 읽지 않은 공지가 0건이면 갈 곳이 없으니 누를 수 없는 카드로 -->
+				<svelte:element
+					this={noUnread ? 'div' : 'a'}
+					href={noUnread ? undefined : resolve('/notices')}
+					class="group block px-6 pt-6 md:px-7 md:pt-7 {noUnread
+						? ''
+						: 'transition-colors hover:bg-white/[0.03]'} {home?.topDeadline
 						? 'pb-1'
 						: 'pb-6 md:pb-7'}"
 				>
@@ -191,13 +187,15 @@
 						{/if}<br class="sm:hidden" />
 						{t('home.closingThisWeek', { n: home?.deadlineWeekCount ?? 0 })}
 					</p>
-					<span
-						class="mt-2 inline-flex items-center gap-0.5 text-[13.5px] font-medium text-white/65 transition-colors group-hover:text-white"
-					>
-						{t('home.viewUnread')}
-						<Icon name="chevron-right" size={16} />
-					</span>
-				</a>
+					{#if !noUnread}
+						<span
+							class="mt-2 inline-flex items-center gap-0.5 text-[13.5px] font-medium text-white/65 transition-colors group-hover:text-white"
+						>
+							{t('home.viewUnread')}
+							<Icon name="chevron-right" size={16} />
+						</span>
+					{/if}
+				</svelte:element>
 				{#if home?.topDeadline}
 					<a
 						href={resolve('/notices/[id]', { id: home.topDeadline.postId })}
@@ -238,7 +236,7 @@
 					</h2>
 					<Segmented
 						label={t('home.sort')}
-						bind:value={sort}
+						bind:value={hs.sort}
 						options={[
 							{ value: 'importance', label: t('home.sortImportance') },
 							{ value: 'latest', label: t('home.sortLatest') },
@@ -256,19 +254,19 @@
 					/>
 					<input
 						type="search"
-						bind:value={query}
+						bind:value={hs.query}
 						maxlength={100}
 						placeholder={t('home.searchPlaceholder')}
 						aria-label={t('home.search')}
 						enterkeyhint="search"
 						autocomplete="off"
-						onkeydown={(e) => e.key === 'Enter' && (search = query.trim())}
+						onkeydown={(e) => e.key === 'Enter' && (hs.search = hs.query.trim())}
 						class="h-11 w-full rounded-xl border border-line bg-surface pr-11 pl-10 text-[15px] transition-colors placeholder:text-fg-3 focus:border-fg-3 focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
 					/>
-					{#if query}
+					{#if hs.query}
 						<button
 							type="button"
-							onclick={() => (query = search = '')}
+							onclick={() => (hs.query = hs.search = '')}
 							class="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-fg-3 hover:bg-subtle hover:text-fg-2"
 							aria-label={t('home.searchClear')}
 						>
@@ -284,10 +282,10 @@
 				>
 					<button
 						type="button"
-						onclick={() => (channel = null)}
-						aria-pressed={channel === null}
+						onclick={() => (hs.channel = null)}
+						aria-pressed={hs.channel === null}
 						class="h-8 shrink-0 rounded-full px-3.5 text-[13.5px] font-medium transition-colors
-							{channel === null
+							{hs.channel === null
 							? 'bg-brand text-on-brand'
 							: 'border border-line bg-surface text-fg-2 hover:border-line-strong'}"
 					>
@@ -296,10 +294,10 @@
 					{#each channels as c (c.key)}
 						<button
 							type="button"
-							onclick={() => (channel = c.key)}
-							aria-pressed={channel === c.key}
+							onclick={() => (hs.channel = c.key)}
+							aria-pressed={hs.channel === c.key}
 							class="h-8 shrink-0 rounded-full px-3.5 text-[13.5px] font-medium transition-colors
-								{channel === c.key
+								{hs.channel === c.key
 								? 'bg-brand text-on-brand'
 								: 'border border-line bg-surface text-fg-2 hover:border-line-strong'}"
 						>
@@ -322,8 +320,12 @@
 							{label}
 						</button>
 					{/snippet}
-					{@render toggle(forMe && session.authed, t('home.onlyForMe'), toggleForMe)}
-					{@render toggle(important, t('home.onlyImportant'), () => (important = !important))}
+					{@render toggle(hs.forMe && session.authed, t('home.onlyForMe'), toggleForMe)}
+					{@render toggle(
+						hs.important,
+						t('home.onlyImportant'),
+						() => (hs.important = !hs.important)
+					)}
 				</div>
 
 				<div
@@ -341,9 +343,9 @@
 						{/each}
 					{:else if notices.length === 0}
 						<p class="px-5 py-12 text-center text-[14px] text-fg-3">
-							{search
-								? t('home.searchEmpty', { q: search })
-								: forMe || important
+							{hs.search
+								? t('home.searchEmpty', { q: hs.search })
+								: hs.forMe || hs.important
 									? t('home.filterEmpty')
 									: t('home.empty')}
 						</p>

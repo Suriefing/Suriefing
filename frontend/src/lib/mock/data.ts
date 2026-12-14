@@ -86,7 +86,7 @@ export function buildNotices(): NoticeFixture[] {
 			postedAt: at(2, 11),
 			deadline: inDays(3),
 			url: SOURCE,
-			buildingId: 'dorm-a'
+			buildingId: 'dorm'
 		},
 		{
 			id: 'n4',
@@ -192,7 +192,7 @@ export function buildNotices(): NoticeFixture[] {
 			postedAt: at(6, 10),
 			deadline: inDays(2),
 			url: SOURCE,
-			buildingId: 'dorm-b'
+			buildingId: 'dorm'
 		},
 		{
 			id: 'n11',

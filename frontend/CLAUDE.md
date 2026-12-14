@@ -126,13 +126,16 @@ npm run format
 
 - [GuideDialog.svelte](src/lib/components/GuideDialog.svelte): 4단계 안내. 기기당 처음 한 번 자동 표시(첫 방문, 새 기기에서 첫 가입·로그인) — localStorage `guide-seen`
 - 프로필이 비어 있는 로그인 사용자(막 가입)는 마지막 버튼이 '내 정보 설정하기' → /my
+- 좌우 스와이프로 단계 이동, 아래는 [이전 화살표] [단계 점(가운데)] [다음 화살표/시작하기]
 - 마이 > 앱 설정 > '이용 가이드 다시 보기'
 
 ### 캠퍼스 건물 데이터
 
 - [src/lib/campus.ts](src/lib/campus.ts): OpenStreetMap(Overpass API)에서 캠퍼스 범위의 이름 있는 건물·시설을 조회하고 지도 라벨과 대조해 정리 (2026-11-17). 캠퍼스 밖 시설(화성여객 등)은 제외
-- 건물 이름·좌표는 이 정적 데이터가 기준이다. 백엔드 `/buildings`(DB 숫자 id, 공지 수, 팔로우 여부)와는 **이름으로 연결**한다 → [building-map.ts](src/lib/building-map.ts). 백엔드 시드가 이 목록과 같은 이름·좌표로 만들어져 있어 거의 그대로 연결되고, 고운기숙사 A·B·C동만 백엔드의 '기숙사' 한 곳으로 연결하는 예외 표가 있다. 연결된 건물만 팔로우·관련 공지가 동작한다 (연결 안 되면 팔로우 버튼이 숨겨진다)
-- **건물을 추가·수정하면 백엔드 시드(`backend/suriefing/shared/seed/buildings.py`)도 같이 고치고 `uv run python -m suriefing.shared.seed` 를 다시 실행**한다 (백엔드 테스트 `tests/test_seed.py` 가 프론트 `campus.ts` 와 이름·좌표가 같은지 검사한다)
+- 건물 이름·좌표는 이 정적 데이터가 기준이다. 백엔드 `/buildings`(DB 숫자 id, 공지 수, 팔로우 여부)와는 **이름으로 연결**한다 → [building-map.ts](src/lib/building-map.ts). 백엔드 시드가 이 목록과 같은 이름·좌표로 만들어져 있어 그대로 연결된다. 고운학사 A·B·C동은 2026-12-14 부터 백엔드와 같은 '기숙사' 한 곳(id `dorm`, 부제 '고운학사 A·B·C동')으로 합쳤다. 연결된 건물만 팔로우·관련 공지가 동작한다 (연결 안 되면 팔로우 버튼이 숨겨진다)
+- **건물 이름·좌표를 바꾸면 백엔드 시드(`backend/suriefing/shared/seed/buildings.py`)와 맞아야 한다** — 백엔드 테스트 `tests/test_seed.py` 가 프론트 `campus.ts` 의 이름·좌표가 시드에 있는지 검사하고, 백엔드 배포 워크플로가 이 테스트를 돌린다. 시드 변경은 백엔드 담당자에게 요청한다 (2026-12-11 부터 백엔드는 직접 고치지 않는다)
+- **건물 소식**(정전·단수·인터넷·공사·행사): 백엔드에 전용 데이터가 없어 [building-alerts.ts](src/lib/building-alerts.ts) 가 최근 공지를 검색어로 찾아(`GET /posts?q=`) 공지에 연결된 건물에 붙인다. 제목·요약에 단어가 있고 최근 14일 공지이거나 마감이 남은 것만. 건물이 없는 공지는 '캠퍼스 소식'. 지도 마커 이름 옆·건물 목록·상세에 표시하고 '최근 공지 기준'이라고 밝힌다
+- 모바일 캠퍼스맵: 선택한 건물 카드는 지도를 가리지 않게 **지도 아래**에 (태블릿은 지도 위, PC 는 왼쪽 목록 위)
 - 지도 출처 표기(© OpenStreetMap)는 지우지 않는다 (ODbL)
 - 이름은 수원대 공식 캠퍼스맵 기준: OSM '체육대학' → '체육관'(id `gym`). '문화예술융합대학(아마랜스홀)'은 OSM에 이름이 없어 공식 지도의 위치·모양으로 건물(way 485980397)을 추정해 추가함 — 실제 위치 확인 필요
 
@@ -202,14 +205,19 @@ static/manifest.webmanifest
   - 제목: `[페이지명] | Suriefing`, 홈만 `Suriefing`, 공지 상세는 `공지 | {공지 제목}`
   - OG·설명 태그는 [app.html](src/app.html) 에 한 벌만 두고 Seo 가 내용만 바꾼다. 페이지별 설명은 [seo-pages.js](src/lib/seo-pages.js)
   - SPA 라 링크 미리보기 봇(카카오톡 등)은 JS 를 안 돌린다 → `npm run build` 끝에 [scripts/seo-pages.js](scripts/seo-pages.js) 가 페이지별 HTML(`build/meal/index.html` 등)을 만든다. **새 페이지를 만들면 seo-pages.js 에 추가**
+  - 공지 상세(`/notices/:id`)는 수가 많아 빌드 때 만들 수 없어서 [middleware.js](middleware.js)(Vercel Routing Middleware)가 **링크 미리보기 봇이 열 때만** 백엔드에서 공지를 받아 제목(`공지 | 제목`)·요약을 태그에 넣는다. 사람이 열 때는 그냥 지나간다
   - og:image(`static/og-image.png`, 1200×630) 절대 주소: 빌드 환경변수 `SITE_URL` → 없으면 Vercel 의 `VERCEL_PROJECT_PRODUCTION_URL`
+- 좌우 스와이프는 [actions/swipe.ts](src/lib/actions/swipe.ts) (`use:swipe={{ onleft, onright }}`, 터치만) — 이용 가이드(단계)·학식(날)·달력(달)
+- 홈 공지 목록의 정렬·채널·검색어·세부 필터·불러온 목록은 [home.svelte.ts](src/lib/stores/home.svelte.ts) (페이지 밖)에 둔다 → 공지를 보고 돌아와도 그대로이고 스크롤도 되살아난다 (5분 지나면 새로 받음). 상세를 열면 `homeState.markRead` 로 목록의 읽음 점도 지운다
+- 날짜 표기: 공지 게시일은 연도까지 `2026-11-26 (목)` (`formatDateYmd`)
+- 일정 삭제는 확인창([DeleteEventDialog](src/lib/components/DeleteEventDialog.svelte)) — 연관된 일정(같은 일정의 신청·활동 줄, 같은 공지에서 담은 일정)이 있으면 '이 일정만 / 연관된 일정 모두'. '이 일정만'은 `DELETE /me/events/{id}?phase=` (백엔드 지원 요청 중, 지원 전엔 두 줄이 같이 지워진다)
 - 대화상자는 [Modal.svelte](src/lib/components/Modal.svelte) 로 (모바일 하단 시트·PC 가운데 창, 바깥 클릭·Esc 로 닫힘). 이용 가이드·탈퇴·저장 안 함 확인이 쓴다
 - 스위치는 [Switch.svelte](src/lib/components/Switch.svelte) — 제목·설명을 포함한 **줄 전체**가 눌리는 영역
 - 세그먼트(라디오 그룹)는 [Segmented.svelte](src/lib/components/Segmented.svelte) — 선택 표시가 미끄러져 옮겨 간다
 - 빨간색(`bg-danger`, `text-danger`)은 회원 탈퇴처럼 되돌릴 수 없는 동작에만
 - 읽지 않은 공지: 목록 왼쪽 하늘색 점(`bg-cyan`, #12B8D6). 읽은 공지는 한 단계 흐리게
 - 다크 모드는 바탕·카드·선·보조 글자 단계를 넓게 둔다 (구분이 안 된다는 피드백, 2026-12-11)
-- PWA: 앱 이름은 `Suriefing`. 상태 표시줄·시스템 내비게이션 바 색(theme-color)은 바탕색(`--canvas`)과 맞추고, 마이에서 테마를 직접 고르면 [app.svelte.ts](src/lib/stores/app.svelte.ts) `syncThemeColor` 가 바꾼다. 하단 탭 바도 바탕색
+- PWA: 앱 이름은 `Suriefing`. 하단 탭 바는 **불투명** 바탕색 — 반투명이면 아래로 지나가는 내용에 따라 탭 바·시스템 영역 색이 바뀌어 보인다. 상태 표시줄·시스템 내비게이션 바 색(theme-color)은 바탕색(`--canvas`)과 맞추고, 마이에서 테마를 직접 고르면 [app.svelte.ts](src/lib/stores/app.svelte.ts) `syncThemeColor` 가 바꾼다. 하단 탭 바도 바탕색
 - 애니메이션은 짧고 절제해서(대략 0.25초 이내) — '동작 줄이기' 설정이면 모두 끈다
   - 페이지 전환: View Transitions ([+layout.svelte](src/routes/+layout.svelte) 의 `onNavigate`, 스타일은 [layout.css](src/routes/layout.css)). 사이드바·하단 탭은 `view-transition-name` 으로 고정
   - 목록·카드 등장: [motion.ts](src/lib/motion.ts) 의 `in:rise={{ delay: stagger(i) }}`

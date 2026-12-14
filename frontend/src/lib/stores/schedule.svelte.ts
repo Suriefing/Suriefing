@@ -116,12 +116,42 @@ class Schedule {
 		return !wasSaved;
 	}
 
-	/** 일정 화면에서 일정 삭제 (활동 일정이면 두 줄 모두 지워진다) */
-	async remove(event: ScheduleEvent) {
-		await api.removeEvent(event.id);
+	/**
+	 * 일정 화면에서 일정 삭제.
+	 * onlyPhase: 활동 일정의 이 줄(신청 기간 또는 활동 기간)만 지우고 다른 줄은 남긴다
+	 */
+	async remove(event: ScheduleEvent, onlyPhase = false) {
+		await api.removeEvent(event.id, onlyPhase ? event.phase : undefined);
+		if (!onlyPhase) this.#forget(event);
+		await this.#refresh();
+	}
+
+	/** 여러 일정을 한 번에 지운다 (같은 일정의 두 줄은 한 번만 지우면 된다) */
+	async removeAll(events: ScheduleEvent[]) {
+		const unique = [...new Map(events.map((e) => [e.id, e])).values()];
+		await Promise.all(unique.map((e) => api.removeEvent(e.id)));
+		unique.forEach((e) => this.#forget(e));
+		await this.#refresh();
+	}
+
+	/** 지운 일정이 공지·활동의 '담음' 표시에 남지 않게 */
+	#forget(event: ScheduleEvent) {
 		if (event.activityId) this.#savedActivities[event.activityId] = null;
 		else if (event.postId) this.#saved[event.postId] = null;
-		await this.#refresh();
+	}
+
+	/**
+	 * 이 일정과 연관된 다른 일정 줄: 같은 일정의 다른 줄(신청 기간·활동 기간)과
+	 * 같은 공지에서 담은 다른 일정. 받아 둔 달·다가오는 일정 안에서 찾는다
+	 */
+	relatedTo(event: ScheduleEvent): ScheduleEvent[] {
+		const key = eventKey(event);
+		const byKey: Record<string, ScheduleEvent> = {};
+		for (const e of [...this.monthEvents, ...this.upcoming]) {
+			if (e.kind !== 'mine' || eventKey(e) === key) continue;
+			if (e.id === event.id || (event.postId && e.postId === event.postId)) byKey[eventKey(e)] = e;
+		}
+		return Object.values(byKey);
 	}
 }
 

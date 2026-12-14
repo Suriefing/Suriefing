@@ -3,6 +3,13 @@
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/index.ts';
 	import { CAMPUS_CENTER, buildingName } from '#lib/campus.ts';
+	import {
+		alertKinds,
+		loadCampusAlerts,
+		type AlertKind,
+		type BuildingAlert,
+		type CampusAlerts
+	} from '#lib/building-alerts.ts';
 	import CampusMap from '#lib/components/CampusMap.svelte';
 	import FloorGuide from '#lib/components/FloorGuide.svelte';
 	import { hasFloors, loadFloors, type BuildingFloors } from '#lib/floors.ts';
@@ -36,14 +43,45 @@
 		return () => (stale = true);
 	});
 
+	// 건물 소식(정전·단수·인터넷·공사·축제) — 최근 공지에서 찾는다 (building-alerts.ts)
+	let alerts = $state<CampusAlerts | null>(null);
+	$effect(() => {
+		loadCampusAlerts()
+			.then((a) => (alerts = a))
+			.catch(() => {});
+	});
+	const alertsOf = (b: Building) =>
+		b.apiId !== undefined ? (alerts?.byBuilding.get(b.apiId) ?? []) : [];
+	/** 지도 마커에 붙일 소식 글자 (건물 id → '정전·단수') */
+	const markerAlerts = $derived.by(() => {
+		const out: Record<string, string> = {};
+		for (const b of buildings ?? []) {
+			const kinds = alertKinds(alertsOf(b));
+			if (kinds.length) out[b.id] = kinds.map((k) => t(`map.alert.${k}`)).join('·');
+		}
+		return out;
+	});
+
 	const name = (b: Building) => buildingName(b, i18n.lang);
+	const subtitle = (b: Building) => (i18n.lang === 'en' ? b.subtitleEn : b.subtitle);
+
+	/** 목록에서 건물을 고르면 (모바일) 지도와 건물 카드가 보이게 맨 위로 */
+	function pick(id: string) {
+		selectedId = id;
+		if (matchMedia('(max-width: 767px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
 	const followed = $derived((buildings ?? []).filter((b) => b.followed).map((b) => b.id));
 	const visible = $derived.by(() => {
 		const q = query.trim().toLowerCase().replace(/\s/g, '');
 		return (buildings ?? []).filter(
 			(b) =>
 				(filter === 'all' || followed.includes(b.id)) &&
-				(!q || (b.name + b.nameEn).toLowerCase().replace(/\s/g, '').includes(q))
+				(!q ||
+					[b.name, b.nameEn, b.subtitle, b.subtitleEn]
+						.join('')
+						.toLowerCase()
+						.replace(/\s/g, '')
+						.includes(q))
 		);
 	});
 	const selected = $derived(buildings?.find((b) => b.id === selectedId) ?? null);
@@ -75,7 +113,7 @@
 			return;
 		}
 		const follow = !b.followed;
-		// 같은 백엔드 건물을 가리키는 건물(기숙사 A·B·C동 등)은 함께 바꾼다
+		// 같은 백엔드 건물을 가리키는 건물이 여럿이면 함께 바꾼다
 		const setFollowed = (value: boolean) =>
 			(buildings = (buildings ?? []).map((x) =>
 				x.apiId !== undefined && x.apiId === b.apiId ? { ...x, followed: value } : x
@@ -115,15 +153,47 @@
 	{/if}
 {/snippet}
 
+{#snippet alertChip(kind: AlertKind)}
+	<span
+		class="shrink-0 rounded bg-accent-soft px-1.5 py-px text-[11.5px] font-semibold text-accent-ink"
+		>{t(`map.alert.${kind}`)}</span
+	>
+{/snippet}
+
+{#snippet alertRow(a: BuildingAlert, where?: string)}
+	<a
+		href={resolve('/notices/[id]', { id: a.notice.id })}
+		class="flex items-center gap-2 rounded-xl bg-canvas px-3 py-2 text-[13.5px] transition-colors hover:bg-subtle"
+	>
+		{@render alertChip(a.kind)}
+		{#if where}<span class="shrink-0 font-semibold">{where}</span>{/if}
+		<span class="min-w-0 flex-1 truncate text-fg-2">{a.notice.title}</span>
+		<Icon name="chevron-right" size={15} class="shrink-0 text-fg-3" />
+	</a>
+{/snippet}
+
 {#snippet buildingDetail(b: Building)}
-	{@const related = relatedNotices?.id === b.id ? relatedNotices.items : []}
+	{@const buildingAlerts = alertsOf(b)}
+	<!-- 소식으로 이미 보여준 공지는 관련 공지에서 뺀다 -->
+	{@const related = (relatedNotices?.id === b.id ? relatedNotices.items : []).filter(
+		(n) => !buildingAlerts.some((a) => a.notice.id === n.id)
+	)}
 	<div class="flex items-start justify-between gap-3">
 		<div class="min-w-0">
 			<p class="text-[12.5px] text-fg-3">{t(`map.category.${b.category}`)}</p>
 			<h2 class="mt-0.5 text-[18px] leading-snug font-bold tracking-tight">{name(b)}</h2>
+			{#if subtitle(b)}<p class="text-[12.5px] text-fg-3">{subtitle(b)}</p>{/if}
 		</div>
 		{@render followButton(b, 'md')}
 	</div>
+	{#if buildingAlerts.length}
+		<!-- 이 건물의 현재 소식 (최근 공지 기준) -->
+		<ul class="mt-3 space-y-1.5">
+			{#each buildingAlerts as a (a.notice.id)}
+				<li>{@render alertRow(a)}</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if hasFloors(b.id)}
 		{@const summary = floorSummary?.id === b.id ? floorSummary.data : null}
 		<button
@@ -172,6 +242,7 @@
 				lang={i18n.lang}
 				{selectedId}
 				{followed}
+				alerts={markerAlerts}
 				onselect={(id) => (selectedId = id)}
 			/>
 			<button
@@ -186,10 +257,10 @@
 				<Icon name="locate" />
 			</button>
 
-			<!-- 모바일·태블릿: 선택한 건물 카드 (지도 위) -->
+			<!-- 태블릿: 선택한 건물 카드 (지도 위). 모바일은 지도를 가리지 않게 지도 아래에 둔다 -->
 			{#if selected}
 				<div
-					class="absolute inset-x-3 bottom-3 z-[500] rounded-2xl border border-line bg-surface p-4 shadow-lg shadow-black/5 xl:hidden"
+					class="absolute inset-x-3 bottom-3 z-[500] hidden rounded-2xl border border-line bg-surface p-4 shadow-lg shadow-black/5 md:block xl:hidden"
 				>
 					<button
 						type="button"
@@ -204,8 +275,37 @@
 			{/if}
 		</div>
 
+		<!-- 모바일: 선택한 건물 카드 (지도 바로 아래) -->
+		{#if selected}
+			<div class="relative border-b border-line bg-surface px-4 pt-4 pb-4 md:hidden">
+				<button
+					type="button"
+					onclick={() => (selectedId = null)}
+					class="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full text-fg-3 hover:bg-subtle"
+					aria-label={t('common.close')}
+				>
+					<Icon name="x" size={16} />
+				</button>
+				<div class="pr-6">{@render buildingDetail(selected)}</div>
+			</div>
+		{/if}
+
 		<!-- 건물 목록 -->
 		<aside class="flex min-h-0 flex-col md:order-1 md:w-80 md:shrink-0 xl:w-96">
+			<!-- 캠퍼스 전체 소식 (축제 등, 특정 건물과 연결되지 않은 것) -->
+			{#if alerts?.campus.length}
+				<section class="px-4 pt-4 md:px-0 md:pt-0 md:pb-4" aria-labelledby="campus-news">
+					<h2 id="campus-news" class="flex items-baseline gap-2 text-[15px] font-bold">
+						{t('map.campusNews')}
+						<span class="text-[12px] font-normal text-fg-3">{t('map.alertSource')}</span>
+					</h2>
+					<ul class="mt-2 space-y-1.5">
+						{#each alerts.campus.slice(0, 3) as a (a.notice.id)}
+							<li>{@render alertRow(a, t('map.wholeCampus'))}</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 			<div class="flex items-center justify-between px-4 pt-4 pb-2 md:px-0 md:pt-0">
 				<h2 class="text-[15px] font-bold">
 					{t('map.buildings')} <span class="font-medium text-fg-3 tabular">{visible.length}</span>
@@ -256,18 +356,22 @@
 								<div
 									role="button"
 									tabindex="0"
-									onclick={() => (selectedId = b.id)}
-									onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (selectedId = b.id)}
+									onclick={() => pick(b.id)}
+									onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && pick(b.id)}
 									class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors md:px-5
 										{selectedId === b.id ? 'bg-brand-soft' : 'hover:bg-subtle/60'}"
 								>
 									<div class="min-w-0 flex-1">
-										<p class="truncate text-[14.5px] font-semibold">{name(b)}</p>
+										<p class="flex items-center gap-1.5 text-[14.5px] font-semibold">
+											<span class="truncate">{name(b)}</span>
+											{#each alertKinds(alertsOf(b)) as kind (kind)}
+												{@render alertChip(kind)}
+											{/each}
+										</p>
 										<p class="mt-0.5 text-[12.5px] text-fg-3">
-											{t(`map.category.${b.category}`)}{#if count}<span class="mx-1">·</span>{t(
-													'map.noticeCount',
-													{ n: count }
-												)}{/if}
+											{subtitle(b) ?? t(`map.category.${b.category}`)}{#if count}<span class="mx-1"
+													>·</span
+												>{t('map.noticeCount', { n: count })}{/if}
 										</p>
 									</div>
 									{@render followButton(b)}

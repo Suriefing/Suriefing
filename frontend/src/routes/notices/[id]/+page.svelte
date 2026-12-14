@@ -12,7 +12,14 @@
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import type { Notice } from '#lib/types.ts';
-	import { daysUntil, ddayLabel, formatDayLong, formatDayShort } from '#lib/utils/date.ts';
+	import { homeState } from '#lib/stores/home.svelte.ts';
+	import {
+		daysUntil,
+		ddayLabel,
+		formatDateYmd,
+		formatDayLong,
+		formatDayShort
+	} from '#lib/utils/date.ts';
 
 	let notice = $state<Notice | null>(null);
 	let failed = $state(false);
@@ -35,6 +42,7 @@
 		if (notice && session.authed && !notice.read && markedId !== notice.id) {
 			markedId = notice.id;
 			api.markRead(notice.id).catch(() => {});
+			homeState.markRead(notice.id);
 		}
 	});
 
@@ -93,17 +101,28 @@
 			</div>
 		{:else}
 			<div in:rise class="pt-4 md:pt-0">
-				{#if badge}
-					<span
-						class="mb-2 inline-block rounded bg-accent-soft px-1.5 py-px text-[12px] font-semibold text-accent-ink"
-						>{t(`importance.${badge}`)}</span
-					>
+				<!-- 중요도(긴급·중요) 배지 옆에 맞춤 배지 — 목록과 같은 모양 -->
+				{#if badge || notice.matchesMe}
+					<div class="mb-2 flex items-center gap-1.5">
+						{#if badge}
+							<span
+								class="rounded bg-accent-soft px-1.5 py-px text-[12px] font-semibold text-accent-ink"
+								>{t(`importance.${badge}`)}</span
+							>
+						{/if}
+						{#if notice.matchesMe}
+							<span
+								class="rounded border border-line-strong px-1.5 text-[12px] leading-[1.35rem] font-semibold text-fg"
+								title={t('notice.forYouTitle')}>{t('notice.forYou')}</span
+							>
+						{/if}
+					</div>
 				{/if}
 				<h2 class="text-[22px] leading-snug font-bold tracking-tight md:text-[26px]">
 					{notice.title}
 				</h2>
 				<p class="mt-2 text-[13.5px] text-fg-3 tabular">
-					{t('notice.posted', { date: formatDayLong(new Date(notice.postedAt)) })}
+					{t('notice.posted', { date: formatDateYmd(new Date(notice.postedAt)) })}
 				</p>
 			</div>
 
