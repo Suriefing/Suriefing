@@ -1,10 +1,13 @@
 """공지 파이프라인: 목록 수집 → 신규 판별 → 본문 수집 → AI 분석 → API 저장."""
+from datetime import timedelta
+
 from suriefing.crawler.ai.base import AnalysisInput, Analyzer
 from suriefing.crawler.api_client import ApiClient
 from suriefing.crawler.base import PostSource
+from suriefing.shared.config import settings
 from suriefing.shared.logger import getLogger
 from suriefing.shared.schemas.ingest import PostIn, PostKey
-from suriefing.shared.time_utils import utc_to_kst_date, to_utc_naive
+from suriefing.shared.time_utils import today_kst, utc_to_kst_date, to_utc_naive
 
 logger = getLogger(__name__)
 
@@ -18,6 +21,12 @@ def run_post_source(source: PostSource, api: ApiClient, analyzer: Analyzer, limi
     raws = source.list_posts()
     new_keys = {k.external_id for k in api.filter_new([PostKey(channel_key=source.key, external_id=r.external_id) for r in raws])}
     todo = [r for r in raws if r.external_id in new_keys]
+    if settings.crawler_max_age_days:
+        oldest = today_kst() - timedelta(days=settings.crawler_max_age_days)
+        fresh = [r for r in todo if utc_to_kst_date(to_utc_naive(r.posted_at)) >= oldest]
+        if len(fresh) != len(todo):
+            logger.info('[%s] %d일보다 오래된 글 %d건은 건너뜀', source.key, settings.crawler_max_age_days, len(todo) - len(fresh))
+        todo = fresh
     if limit is not None:
         todo = todo[:limit]
     logger.info('[%s] 신규 %d건 / 목록 %d건', source.key, len(todo), len(raws))

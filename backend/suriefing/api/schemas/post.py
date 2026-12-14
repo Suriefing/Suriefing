@@ -15,17 +15,32 @@ class BuildingRef(BaseModel):
     name: str
 
 
+class SessionOut(BaseModel):
+    """활동의 세부 일정 한 줄 (건물별 단수, 일차별 정전 등)."""
+    start_date: date
+    end_date: date | None
+    start_time: str | None
+    end_time: str | None
+    location: str | None             # 공지에 적힌 건물·장소 원문
+    campus_wide: bool                # 본교 전체
+    buildings: list[BuildingRef]     # 건물 목록과 연결된 건물
+
+
 class ActivityOut(BaseModel):
     """공지 안의 활동 하나. '일정에 추가하기'는 활동 단위로 POST /me/events {activity_id}."""
     id: int
     title: str                       # 캘린더용 짧은 일정명
     apply_start: date | None
     apply_end: date | None           # 신청 마감
-    start_date: date | None          # 활동 시작일
+    apply_start_time: str | None     # 신청 시작 시각 'HH:MM' (신청 시작일)
+    apply_end_time: str | None       # 신청 마감 시각 'HH:MM' (마감일)
+    start_date: date | None          # 활동 시작일 (세부 일정이 있으면 가장 이른 날)
     end_date: date | None
-    start_time: str | None           # 'HH:MM'
+    start_time: str | None           # 'HH:MM' (세부 일정이 있으면 null)
     end_time: str | None
     location: str | None
+    alert_kind: str | None           # power|water|network|construction|event (시설·행사 소식)
+    sessions: list[SessionOut]       # 날짜·건물이 다른 세부 일정(없으면 빈 목록). 활동 하나를 담으면 세부 일정이 모두 일정에 들어간다
     saved: bool | None = None        # 로그인 시: 이 활동을 내 일정에 담았는지
     saved_event_id: int | None = None
 

@@ -24,6 +24,15 @@ class Category(StrEnum):
     ETC = '기타'
 
 
+class AlertKind(StrEnum):
+    """캠퍼스맵 '건물 소식'의 종류."""
+    POWER = 'power'                # 정전
+    WATER = 'water'                # 단수
+    NETWORK = 'network'            # 인터넷·네트워크
+    CONSTRUCTION = 'construction'  # 공사
+    EVENT = 'event'                # 축제·행사
+
+
 class Affiliation(StrEnum):
     UNDERGRAD = 'undergrad'  # 학부생
     GRAD = 'grad'            # 대학원생

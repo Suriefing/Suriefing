@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     crawler_timeout: float = 20.0
     crawler_request_delay: float = 0.5         # 요청 사이 대기(초): 학교 서버 부하 방지
     crawler_max_posts_per_source: int = 30
+    crawler_max_age_days: int = 180            # 정기 크롤링에서 이보다 오래된 글은 저장하지 않는다(글이 적은 게시판 목록에 작년 글이 섞여 있어서). 0이면 제한 없음
     suwon_base_url: str = 'https://www.suwon.ac.kr'
     dorm_base_url: str = 'https://swudorm.suwon.ac.kr'
     dsml_base_url: str = 'https://dsml.suwon.ac.kr'

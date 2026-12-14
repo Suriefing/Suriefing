@@ -10,8 +10,6 @@ from suriefing.shared.seed.__main__ import run as seed
 from suriefing.shared.seed.buildings import BUILDINGS, RENAMES
 
 CAMPUS_TS = Path(__file__).resolve().parents[2] / 'frontend' / 'src' / 'lib' / 'campus.ts'
-# 프론트에서 기숙사 A·B·C동은 백엔드의 '기숙사' 한 곳으로 연결한다
-DORM_IDS = {'dorm-a', 'dorm-b', 'dorm-c'}
 
 
 def _frontend_buildings() -> dict[str, tuple[float, float]]:
@@ -19,8 +17,6 @@ def _frontend_buildings() -> dict[str, tuple[float, float]]:
     out = {}
     for m in re.finditer(r"\{([^{}]*?id:\s*'[^']+'[^{}]*?)\}", src, re.S):
         body = m.group(1)
-        if re.search(r"id:\s*'(dorm-[abc])'", body):
-            continue
         name = re.search(r"name:\s*'([^']*)'", body).group(1)
         out[name] = (float(re.search(r'lat:\s*([\d.]+)', body).group(1)), float(re.search(r'lng:\s*([\d.]+)', body).group(1)))
     return out
