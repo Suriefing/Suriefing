@@ -37,10 +37,11 @@
 | push | `POST` | `/push/subscriptions` | 🔒 로그인 | 이 기기의 푸시 구독 등록(같은 endpoint면 갱신) |
 | push | `DELETE` | `/push/subscriptions` | 🔒 로그인 | 이 기기의 푸시 구독 해제 |
 | internal | `POST` | `/internal/posts/filter-new` | 🔑 내부 키 | 아직 DB에 없는 공지만 골라내기 |
-| internal | `POST` | `/internal/posts` | 🔑 내부 키 | 공지 저장(신규면 푸시 알림 예약) |
+| internal | `POST` | `/internal/posts` | 🔑 내부 키 | 공지 저장(푸시는 크롤링 후 `/internal/notify/new-posts` 로 일괄) |
 | internal | `PUT` | `/internal/meals` | 🔑 내부 키 | 식단 입력(식당·날짜·식사·코너 기준 upsert) |
 | internal | `PUT` | `/internal/academic-events` | 🔑 내부 키 | 학사일정 입력((제목, 시작일) 기준 upsert) |
 | internal | `POST` | `/internal/crawl-runs` | 🔑 내부 키 | 크롤러 소스별 실행 결과 기록 |
+| internal | `POST` | `/internal/notify/new-posts` | 🔑 내부 키 | 새 공지 푸시 알림 실행(크롤링이 끝난 뒤 1회. 2건 이상이면 한 통으로 묶음) |
 | internal | `POST` | `/internal/reminders/run` | 🔑 내부 키 | 담은 일정 D-n 푸시 알림 실행(매일 1회 호출) |
 
 ## 주요 요청/응답 메모
@@ -112,7 +113,7 @@
 | 엔드포인트 | 본문 |
 |---|---|
 | `POST /internal/posts/filter-new` | `{"items":[{"channel_key","external_id"}]}` → 아직 없는 것만 `new` 로 반환 |
-| `POST /internal/posts` | `shared/schemas/ingest.py` 의 `PostIn` (분석 결과 `analysis` 포함). `(channel_key, external_id)` 기준 upsert, 신규면 푸시 예약 |
+| `POST /internal/posts` | `shared/schemas/ingest.py` 의 `PostIn` (분석 결과 `analysis` 포함). `(channel_key, external_id)` 기준 upsert |
 | `PUT /internal/meals` | `MealsIn` |
 | `PUT /internal/academic-events` | `AcademicEventsIn` |
 | `POST /internal/crawl-runs` | `CrawlRunIn` |
