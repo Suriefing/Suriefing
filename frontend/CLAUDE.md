@@ -206,7 +206,8 @@ static/manifest.webmanifest
   - OG·설명 태그는 [app.html](src/app.html) 에 한 벌만 두고 Seo 가 내용만 바꾼다. 페이지별 설명은 [seo-pages.js](src/lib/seo-pages.js)
   - SPA 라 링크 미리보기 봇(카카오톡 등)은 JS 를 안 돌린다 → `npm run build` 끝에 [scripts/seo-pages.js](scripts/seo-pages.js) 가 페이지별 HTML(`build/meal/index.html` 등)을 만든다. **새 페이지를 만들면 seo-pages.js 에 추가**
   - 공지 상세(`/notices/:id`)는 수가 많아 빌드 때 만들 수 없어서 [middleware.js](middleware.js)(Vercel Routing Middleware)가 **링크 미리보기 봇이 열 때만** 백엔드에서 공지를 받아 제목(`공지 | 제목`)·요약을 태그에 넣는다. 사람이 열 때는 그냥 지나간다
-  - og:image(`static/og-image.png`, 1200×630) 절대 주소: 빌드 환경변수 `SITE_URL` → 없으면 Vercel 의 `VERCEL_PROJECT_PRODUCTION_URL`
+  - 검색엔진: 같은 빌드 후 스크립트가 `build/sitemap.xml`(seo-pages.js 에서 `changefreq` 가 있는 페이지)과 `build/robots.txt`(사이트맵 위치, `/auth/` 제외)를 만든다. Google Search Console 에는 `https://suriefing.com/sitemap.xml` 을 등록. 로그인·마이·읽지 않은 공지는 `noindex`
+  - og:image(`static/og-image.png`, 1200×630) 절대 주소: 빌드 환경변수 `SITE_URL` → 없으면 Vercel 의 `VERCEL_PROJECT_PRODUCTION_URL` → 없으면 `https://suriefing.com`
 - 좌우 스와이프는 [actions/swipe.ts](src/lib/actions/swipe.ts) (`use:swipe={{ onleft, onright }}`, 터치만) — 이용 가이드(단계)·학식(날)·달력(달)
 - 홈 공지 목록의 정렬·채널·검색어·세부 필터·불러온 목록은 [home.svelte.ts](src/lib/stores/home.svelte.ts) (페이지 밖)에 둔다 → 공지를 보고 돌아와도 그대로이고 스크롤도 되살아난다 (5분 지나면 새로 받음). 상세를 열면 `homeState.markRead` 로 목록의 읽음 점도 지운다
 - 날짜 표기: 공지 게시일은 연도까지 `2026-11-26 (목)` (`formatDateYmd`)
