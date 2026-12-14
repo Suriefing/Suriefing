@@ -8,6 +8,7 @@ import type {
 	NoticeSort,
 	ScheduleEvent,
 	EventPhase,
+	CampusAlert,
 	User,
 	UserProfile,
 	UserSettings
@@ -71,7 +72,10 @@ export interface Api {
 	/** date 가 속한 주(월~일) 식단 */
 	getMealWeek(date: string): Promise<MealDay[]>;
 
-	/** 정적 건물 목록 + 백엔드 정보(공지 수·팔로우 여부) */
+	/** 캠퍼스 전체 소식 (특정 건물이 없는 정전·단수, 축제 등) */
+	getCampusAlerts(): Promise<CampusAlert[]>;
+
+	/** 정적 건물 목록 + 백엔드 정보(공지 수·팔로우 여부·건물 소식) */
 	getBuildings(): Promise<Building[]>;
 	setFollow(building: Building, follow: boolean): Promise<void>;
 

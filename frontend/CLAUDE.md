@@ -134,7 +134,7 @@ npm run format
 - [src/lib/campus.ts](src/lib/campus.ts): OpenStreetMap(Overpass API)에서 캠퍼스 범위의 이름 있는 건물·시설을 조회하고 지도 라벨과 대조해 정리 (2026-11-17). 캠퍼스 밖 시설(화성여객 등)은 제외
 - 건물 이름·좌표는 이 정적 데이터가 기준이다. 백엔드 `/buildings`(DB 숫자 id, 공지 수, 팔로우 여부)와는 **이름으로 연결**한다 → [building-map.ts](src/lib/building-map.ts). 백엔드 시드가 이 목록과 같은 이름·좌표로 만들어져 있어 그대로 연결된다. 고운학사 A·B·C동은 2026-12-14 부터 백엔드와 같은 '기숙사' 한 곳(id `dorm`, 부제 '고운학사 A·B·C동')으로 합쳤다. 연결된 건물만 팔로우·관련 공지가 동작한다 (연결 안 되면 팔로우 버튼이 숨겨진다)
 - **건물 이름·좌표를 바꾸면 백엔드 시드(`backend/suriefing/shared/seed/buildings.py`)와 맞아야 한다** — 백엔드 테스트 `tests/test_seed.py` 가 프론트 `campus.ts` 의 이름·좌표가 시드에 있는지 검사하고, 백엔드 배포 워크플로가 이 테스트를 돌린다. 시드 변경은 백엔드 담당자에게 요청한다 (2026-12-11 부터 백엔드는 직접 고치지 않는다)
-- **건물 소식**(정전·단수·인터넷·공사·행사): 백엔드에 전용 데이터가 없어 [building-alerts.ts](src/lib/building-alerts.ts) 가 최근 공지를 검색어로 찾아(`GET /posts?q=`) 공지에 연결된 건물에 붙인다. 제목·요약에 단어가 있고 최근 14일 공지이거나 마감이 남은 것만. 건물이 없는 공지는 '캠퍼스 소식'. 지도 마커 이름 옆·건물 목록·상세에 표시하고 '최근 공지 기준'이라고 밝힌다
+- **건물 소식**(정전·단수·인터넷·공사·행사): 백엔드가 공지 분석(AI)의 활동 세부 일정에서 만든다 — 건물별은 `GET /buildings` 의 `alerts`, 특정 건물이 없는 캠퍼스 전체 소식은 `GET /campus/alerts` (진행 중이거나 30일 안에 시작, `active` 로 진행 중/예정 구분). 지도 마커·건물 목록에는 진행 중인 종류만, 상세·캠퍼스 소식에는 예정까지 기간과 함께 보여준다 ([building-alerts.ts](src/lib/building-alerts.ts))
 - 모바일 캠퍼스맵: 선택한 건물 카드는 지도를 가리지 않게 **지도 아래**에 (태블릿은 지도 위, PC 는 왼쪽 목록 위)
 - 지도 출처 표기(© OpenStreetMap)는 지우지 않는다 (ODbL)
 - 이름은 수원대 공식 캠퍼스맵 기준: OSM '체육대학' → '체육관'(id `gym`). '문화예술융합대학(아마랜스홀)'은 OSM에 이름이 없어 공식 지도의 위치·모양으로 건물(way 485980397)을 추정해 추가함 — 실제 위치 확인 필요
@@ -211,7 +211,7 @@ static/manifest.webmanifest
 - 좌우 스와이프는 [actions/swipe.ts](src/lib/actions/swipe.ts) (`use:swipe={{ onleft, onright }}`, 터치만) — 이용 가이드(단계)·학식(날)·달력(달)
 - 홈 공지 목록의 정렬·채널·검색어·세부 필터·불러온 목록은 [home.svelte.ts](src/lib/stores/home.svelte.ts) (페이지 밖)에 둔다 → 공지를 보고 돌아와도 그대로이고 스크롤도 되살아난다 (5분 지나면 새로 받음). 상세를 열면 `homeState.markRead` 로 목록의 읽음 점도 지운다
 - 날짜 표기: 공지 게시일은 연도까지 `2026-11-26 (목)` (`formatDateYmd`)
-- 일정 삭제는 확인창([DeleteEventDialog](src/lib/components/DeleteEventDialog.svelte)) — 연관된 일정(같은 일정의 신청·활동 줄, 같은 공지에서 담은 일정)이 있으면 '이 일정만 / 연관된 일정 모두'. '이 일정만'은 `DELETE /me/events/{id}?phase=` (백엔드 지원 요청 중, 지원 전엔 두 줄이 같이 지워진다)
+- 일정 삭제는 확인창([DeleteEventDialog](src/lib/components/DeleteEventDialog.svelte)) — 연관된 일정(같은 일정의 신청·활동 줄, 같은 공지에서 담은 일정)이 있으면 '이 일정만 / 연관된 일정 모두'. '이 일정만'은 `DELETE /me/events/{id}?phase=`. 같은 활동의 세부 일정 줄끼리는 연관 일정으로 세지 않는다
 - 대화상자는 [Modal.svelte](src/lib/components/Modal.svelte) 로 (모바일 하단 시트·PC 가운데 창, 바깥 클릭·Esc 로 닫힘). 이용 가이드·탈퇴·저장 안 함 확인이 쓴다
 - 스위치는 [Switch.svelte](src/lib/components/Switch.svelte) — 제목·설명을 포함한 **줄 전체**가 눌리는 영역
 - 세그먼트(라디오 그룹)는 [Segmented.svelte](src/lib/components/Segmented.svelte) — 선택 표시가 미끄러져 옮겨 간다
@@ -245,7 +245,9 @@ static/manifest.webmanifest
 - 공지 정렬 `importance` 는 서버 기준. 중요도는 `urgent`(긴급)·`required`(필수)·`recommended`·`normal` — '중요' 배지는 앞의 둘에만
 - **활동별 일정** (백엔드 2026-12-11 추가): 공지 상세의 `activities`(일정명·신청 기간·활동 일시·장소)가 있으면 공지 단위가 아니라 활동마다 `POST /me/events {activity_id}` 로 담는다 (상세 하단의 공지 단위 '일정에 추가' 버튼은 숨김)
   - 담은 활동 일정은 일정 API 에서 **같은 `id` 로 두 줄**(`phase: apply` 신청 기간 "{일정명} 신청" / `activity` 활동 기간 + 시간·장소)로 온다. 삭제하면 두 줄 다 사라진다
-  - 그래서 일정 목록·달력의 `{#each}` key 와 중복 제거는 `id` 가 아니라 **`eventKey(e)`**(`#lib/types.ts`, 종류:id:phase)로 한다 — id 로 쓰면 key 중복 에러로 화면이 깨진다
+  - 활동에 **세부 일정**(`sessions`: 일차별 정전, 건물별 단수 등)이 있으면 활동 줄이 **세부 일정마다 한 줄씩**(같은 id·같은 `phase`) 온다. 각 줄에 `buildings`·`campus_wide`·`alert_kind`
+  - 그래서 일정 목록·달력의 `{#each}` key 와 중복 제거는 `id` 가 아니라 **`eventKey(e)`**(`#lib/types.ts`, 종류:id:phase:날짜:시각:장소:건물)로 한다 — id 로 쓰면 key 중복 에러로 화면이 깨진다
+  - `DELETE /me/events/{id}?phase=apply|activity` 로 한 줄(세부 일정이면 활동 줄 전체)만 지운다 (백엔드 2026-12-14 지원)
 - 공지에 일정을 담았는지는 목록의 `saved`(boolean)만 있어서, 담은 일정을 **취소할 때** 일정 id 를 모르면 `POST /me/events` 를 한 번 더 불러(이미 담았으면 기존 일정을 돌려준다) id 를 얻어 삭제한다 ([schedule.svelte.ts](src/lib/stores/schedule.svelte.ts))
 - 시각은 UTC(`Z`), 날짜(`deadline` 등)는 KST 기준 `YYYY-MM-DD`
 - 공지 AI 요약은 크롤러의 `AI_PROVIDER` 에 따라 달라진다 (`heuristic` 이면 본문 첫 줄 수준, `claude` 면 Haiku 요약)

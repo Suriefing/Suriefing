@@ -8,6 +8,7 @@ import { clearToken, getToken, setToken } from './auth.ts';
 import { API_BASE, ApiError, request } from './client.ts';
 import {
 	fromProfile,
+	toAlert,
 	toBuildingInfo,
 	toChannel,
 	toEvent,
@@ -16,6 +17,7 @@ import {
 	toNotice,
 	toNoticePage,
 	toUser,
+	type RawAlert,
 	type RawBuilding,
 	type RawChannel,
 	type RawEvent,
@@ -158,6 +160,10 @@ export const realApi: Api = {
 			days: { date: string; cafeterias: Parameters<typeof toMealDays>[0][number]['cafeterias'] }[];
 		}>(`/cafeteria/week?date=${date}`);
 		return toMealDays(r.days);
+	},
+
+	async getCampusAlerts() {
+		return (await request<RawAlert[]>('/campus/alerts')).map(toAlert);
 	},
 
 	async getBuildings() {

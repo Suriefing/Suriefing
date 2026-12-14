@@ -20,7 +20,10 @@ class Schedule {
 
 	async loadUpcoming() {
 		try {
-			this.upcoming = await api.getUpcoming(8);
+			// 같은 줄(같은 key)이 두 번 오면 화면 목록 key 가 겹치므로 하나로
+			const byKey: Record<string, ScheduleEvent> = {};
+			for (const e of await api.getUpcoming(8)) byKey[eventKey(e)] = e;
+			this.upcoming = Object.values(byKey);
 		} catch {
 			this.upcoming = [];
 		}
@@ -149,6 +152,8 @@ class Schedule {
 		const byKey: Record<string, ScheduleEvent> = {};
 		for (const e of [...this.monthEvents, ...this.upcoming]) {
 			if (e.kind !== 'mine' || eventKey(e) === key) continue;
+			// 같은 활동의 세부 일정 줄(같은 id·같은 phase)은 이 일정의 일부라 따로 세지 않는다
+			if (e.id === event.id && e.phase === event.phase) continue;
 			if (e.id === event.id || (event.postId && e.postId === event.postId)) byKey[eventKey(e)] = e;
 		}
 		return Object.values(byKey);

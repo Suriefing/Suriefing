@@ -4,11 +4,10 @@
 	import { api } from '#lib/api/index.ts';
 	import { CAMPUS_CENTER, buildingName } from '#lib/campus.ts';
 	import {
-		alertKinds,
-		loadCampusAlerts,
+		alertWhen,
+		currentKinds,
 		type AlertKind,
-		type BuildingAlert,
-		type CampusAlerts
+		type CampusAlert
 	} from '#lib/building-alerts.ts';
 	import CampusMap from '#lib/components/CampusMap.svelte';
 	import FloorGuide from '#lib/components/FloorGuide.svelte';
@@ -43,20 +42,24 @@
 		return () => (stale = true);
 	});
 
-	// 건물 소식(정전·단수·인터넷·공사·축제) — 최근 공지에서 찾는다 (building-alerts.ts)
-	let alerts = $state<CampusAlerts | null>(null);
+	// 건물 소식(정전·단수·인터넷·공사·축제) — 백엔드가 공지 분석에서 만든다.
+	// 건물별은 GET /buildings 의 alerts, 특정 건물이 없는 캠퍼스 전체 소식은 GET /campus/alerts
+	let campusAlerts = $state<CampusAlert[]>([]);
 	$effect(() => {
-		loadCampusAlerts()
-			.then((a) => (alerts = a))
+		api
+			.getCampusAlerts()
+			.then((a) => (campusAlerts = a))
 			.catch(() => {});
 	});
-	const alertsOf = (b: Building) =>
-		b.apiId !== undefined ? (alerts?.byBuilding.get(b.apiId) ?? []) : [];
-	/** 지도 마커에 붙일 소식 글자 (건물 id → '정전·단수') */
+	const alertsOf = (b: Building) => b.alerts ?? [];
+	/** 같은 공지의 소식이 세부 일정마다 여러 개일 수 있어 날짜·시각까지 넣은 key */
+	const alertKey = (a: CampusAlert, i: number) =>
+		`${a.postId}:${a.startDate}:${a.startTime ?? ''}:${i}`;
+	/** 지도 마커에 붙일 소식 글자 (건물 id → '정전·단수') — 지금 진행 중인 것만 */
 	const markerAlerts = $derived.by(() => {
 		const out: Record<string, string> = {};
 		for (const b of buildings ?? []) {
-			const kinds = alertKinds(alertsOf(b));
+			const kinds = currentKinds(alertsOf(b));
 			if (kinds.length) out[b.id] = kinds.map((k) => t(`map.alert.${k}`)).join('·');
 		}
 		return out;
@@ -160,14 +163,24 @@
 	>
 {/snippet}
 
-{#snippet alertRow(a: BuildingAlert, where?: string)}
+{#snippet alertRow(a: CampusAlert, where?: string)}
+	<!-- 소식 한 줄: 종류 · 활동 이름 / 기간(곧 시작이면 '예정') · 장소 — 누르면 원래 공지 -->
 	<a
-		href={resolve('/notices/[id]', { id: a.notice.id })}
+		href={resolve('/notices/[id]', { id: a.postId })}
 		class="flex items-center gap-2 rounded-xl bg-canvas px-3 py-2 text-[13.5px] transition-colors hover:bg-subtle"
 	>
 		{@render alertChip(a.kind)}
-		{#if where}<span class="shrink-0 font-semibold">{where}</span>{/if}
-		<span class="min-w-0 flex-1 truncate text-fg-2">{a.notice.title}</span>
+		<span class="min-w-0 flex-1">
+			<span class="flex items-center gap-1.5">
+				{#if where}<span class="shrink-0 font-semibold">{where}</span>{/if}
+				<span class="truncate font-medium">{a.activityTitle}</span>
+			</span>
+			<span class="block truncate text-[12px] text-fg-3 tabular">
+				{[!a.active && t('map.alertUpcoming'), alertWhen(a), a.location]
+					.filter(Boolean)
+					.join(' · ')}
+			</span>
+		</span>
 		<Icon name="chevron-right" size={15} class="shrink-0 text-fg-3" />
 	</a>
 {/snippet}
@@ -176,7 +189,7 @@
 	{@const buildingAlerts = alertsOf(b)}
 	<!-- 소식으로 이미 보여준 공지는 관련 공지에서 뺀다 -->
 	{@const related = (relatedNotices?.id === b.id ? relatedNotices.items : []).filter(
-		(n) => !buildingAlerts.some((a) => a.notice.id === n.id)
+		(n) => !buildingAlerts.some((a) => a.postId === n.id)
 	)}
 	<div class="flex items-start justify-between gap-3">
 		<div class="min-w-0">
@@ -187,9 +200,9 @@
 		{@render followButton(b, 'md')}
 	</div>
 	{#if buildingAlerts.length}
-		<!-- 이 건물의 현재 소식 (최근 공지 기준) -->
+		<!-- 이 건물의 소식 (진행 중 + 30일 안에 시작) -->
 		<ul class="mt-3 space-y-1.5">
-			{#each buildingAlerts as a (a.notice.id)}
+			{#each buildingAlerts as a, i (alertKey(a, i))}
 				<li>{@render alertRow(a)}</li>
 			{/each}
 		</ul>
@@ -293,14 +306,14 @@
 		<!-- 건물 목록 -->
 		<aside class="flex min-h-0 flex-col md:order-1 md:w-80 md:shrink-0 xl:w-96">
 			<!-- 캠퍼스 전체 소식 (축제 등, 특정 건물과 연결되지 않은 것) -->
-			{#if alerts?.campus.length}
+			{#if campusAlerts.length}
 				<section class="px-4 pt-4 md:px-0 md:pt-0 md:pb-4" aria-labelledby="campus-news">
 					<h2 id="campus-news" class="flex items-baseline gap-2 text-[15px] font-bold">
 						{t('map.campusNews')}
 						<span class="text-[12px] font-normal text-fg-3">{t('map.alertSource')}</span>
 					</h2>
 					<ul class="mt-2 space-y-1.5">
-						{#each alerts.campus.slice(0, 3) as a (a.notice.id)}
+						{#each campusAlerts.slice(0, 3) as a, i (alertKey(a, i))}
 							<li>{@render alertRow(a, t('map.wholeCampus'))}</li>
 						{/each}
 					</ul>
@@ -364,7 +377,7 @@
 									<div class="min-w-0 flex-1">
 										<p class="flex items-center gap-1.5 text-[14.5px] font-semibold">
 											<span class="truncate">{name(b)}</span>
-											{#each alertKinds(alertsOf(b)) as kind (kind)}
+											{#each currentKinds(alertsOf(b)) as kind (kind)}
 												{@render alertChip(kind)}
 											{/each}
 										</p>

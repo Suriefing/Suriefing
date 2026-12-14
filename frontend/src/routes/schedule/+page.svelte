@@ -86,8 +86,18 @@
 		return [
 			label(e),
 			e.endDate ? `${formatDayShort(e.date)} – ${formatDayShort(e.endDate)}` : null,
-			e.startTime ? `${e.startTime}${e.endTime ? `–${e.endTime}` : ''}` : null,
-			e.location
+			// 시각: 09:00–18:00 / 마감 시각만 있으면 ~18:00
+			e.startTime
+				? `${e.startTime}${e.endTime ? `–${e.endTime}` : ''}`
+				: e.endTime
+					? `~${e.endTime}`
+					: null,
+			// 세부 일정(건물별 단수 등)은 공지에 적힌 장소 대신 본교 전체·연결된 건물
+			e.campusWide
+				? t('notice.campusWide')
+				: e.buildings?.length
+					? e.buildings.map((b) => b.name).join(', ')
+					: e.location
 		]
 			.filter(Boolean)
 			.join(' · ');

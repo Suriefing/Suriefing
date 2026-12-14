@@ -318,6 +318,9 @@ export const mockApi: Api = {
 		);
 	},
 
+	// 목업에는 건물 소식이 없다
+	getCampusAlerts: () => delay([], 80),
+
 	async getBuildings() {
 		const followed = follows();
 		const counts = new Map<string, number>();

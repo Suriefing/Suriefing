@@ -92,14 +92,65 @@ export interface ScheduleEvent {
 	memo?: string;
 	activityId?: string;
 	phase?: EventPhase;
-	/** 'HH:MM' — 활동 기간 줄에만 */
+	/** 'HH:MM' — 신청 줄은 신청 시작·마감 시각, 활동 줄은 활동(세부 일정) 시각 */
 	startTime?: string;
 	endTime?: string;
 	location?: string;
+	/** 시설·행사 소식 종류 (정전·단수 등 세부 일정) */
+	alertKind?: AlertKind;
+	/** 세부 일정이 본교 전체 대상 */
+	campusWide?: boolean;
+	/** 세부 일정이 적용되는 건물 (건물별 단수 등) */
+	buildings?: BuildingRef[];
 }
 
-/** 화면 목록에서 일정 한 줄을 구분하는 key */
-export const eventKey = (e: ScheduleEvent) => `${e.kind}:${e.id}:${e.phase ?? ''}`;
+/**
+ * 화면 목록에서 일정 한 줄을 구분하는 key.
+ * 같은 일정(id)이 신청·활동 줄로, 또 세부 일정(일차·건물별)마다 활동 줄이 여러 개로 오므로
+ * 날짜·시각·장소·건물까지 넣어 구분한다
+ */
+export const eventKey = (e: ScheduleEvent) =>
+	[
+		e.kind,
+		e.id,
+		e.phase ?? '',
+		e.date,
+		e.startTime ?? '',
+		e.location ?? '',
+		(e.buildings ?? []).map((b) => b.id).join(',')
+	].join(':');
+
+/** 시설·행사 소식 종류: 정전·단수·인터넷·공사·축제/행사 */
+export type AlertKind = 'power' | 'water' | 'network' | 'construction' | 'event';
+
+/** 건물(또는 캠퍼스 전체)의 소식 하나 — 백엔드가 공지 분석의 세부 일정에서 만든다 */
+export interface CampusAlert {
+	kind: AlertKind;
+	postId: string;
+	/** 공지 제목 */
+	title: string;
+	/** 활동 이름 (예: '물탱크 청소 단수') */
+	activityTitle: string;
+	startDate: string;
+	endDate?: string;
+	startTime?: string;
+	endTime?: string;
+	/** 공지에 적힌 건물·장소 원문 */
+	location?: string;
+	/** 오늘이 기간 안이면 true, 곧 시작할 소식이면 false */
+	active: boolean;
+}
+
+/** 활동의 세부 일정 한 줄 (건물별 단수, 일차별 정전 등) */
+export interface ActivitySession {
+	startDate: string;
+	endDate?: string;
+	startTime?: string;
+	endTime?: string;
+	location?: string;
+	campusWide: boolean;
+	buildings: BuildingRef[];
+}
 
 /** 공지 안의 활동 하나 (공지 상세에서만). 일정에는 활동 단위로 담는다 */
 export interface NoticeActivity {
@@ -108,11 +159,17 @@ export interface NoticeActivity {
 	title: string;
 	applyStart?: string;
 	applyEnd?: string;
+	/** 신청 시작·마감 시각 'HH:MM' (신청 시작일·마감일 당일) */
+	applyStartTime?: string;
+	applyEndTime?: string;
 	startDate?: string;
 	endDate?: string;
 	startTime?: string;
 	endTime?: string;
 	location?: string;
+	alertKind?: AlertKind;
+	/** 세부 일정 (같은 활동이 날짜·시간·건물을 달리해 여러 번) — 없으면 빈 목록 */
+	sessions: ActivitySession[];
 	saved: boolean;
 	savedEventId?: string;
 }
@@ -160,6 +217,8 @@ export interface Building {
 	apiId?: number;
 	noticeCount?: number;
 	followed?: boolean;
+	/** 건물 소식 (진행 중이거나 30일 안에 시작하는 것, 날짜순) */
+	alerts?: CampusAlert[];
 }
 
 export type Affiliation = 'undergrad' | 'grad' | 'staff';

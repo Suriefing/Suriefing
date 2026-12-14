@@ -7,7 +7,7 @@
  * 맞는 건물이 없으면(apiId 없음) 지도에는 보이지만 팔로우·관련 공지 연결은 되지 않는다.
  */
 import { BUILDINGS } from './campus.ts';
-import type { Building } from './types.ts';
+import type { Building, CampusAlert } from './types.ts';
 
 /**
  * 프론트 건물 id → 백엔드 건물 이름 (이름이 다른 경우만).
@@ -20,6 +20,7 @@ export interface ApiBuildingInfo {
 	name: string;
 	noticeCount: number;
 	followed: boolean;
+	alerts: CampusAlert[];
 }
 
 /** 정적 건물 목록에 백엔드 정보(id·공지 수·팔로우 여부)를 이름으로 합친다 */
@@ -28,7 +29,13 @@ export function mergeBuildings(api: ApiBuildingInfo[]): Building[] {
 	return BUILDINGS.map((b) => {
 		const match = byName.get(API_BUILDING_NAME[b.id] ?? b.name);
 		return match
-			? { ...b, apiId: match.id, noticeCount: match.noticeCount, followed: match.followed }
+			? {
+					...b,
+					apiId: match.id,
+					noticeCount: match.noticeCount,
+					followed: match.followed,
+					alerts: match.alerts
+				}
 			: { ...b, noticeCount: 0, followed: false };
 	});
 }

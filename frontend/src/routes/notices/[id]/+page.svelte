@@ -11,7 +11,7 @@
 	import { toggleActivitySchedule, toggleNoticeSchedule } from '#lib/schedule-actions.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
-	import type { Notice } from '#lib/types.ts';
+	import type { ActivitySession, Notice } from '#lib/types.ts';
 	import { homeState } from '#lib/stores/home.svelte.ts';
 	import {
 		daysUntil,
@@ -72,6 +72,22 @@
 		if (start && end && start !== end) return `${formatDayShort(start)} – ${formatDayShort(end)}`;
 		if (!start && end) return `~ ${formatDayShort(end)}`;
 		return formatDayShort((start ?? end)!);
+	}
+
+	/** 기간 + 시각: '12.1 09:00 – 12.5 18:00', 하루면 '12.1 09:00–18:00' */
+	function periodAt(start?: string, end?: string, startTime?: string, endTime?: string) {
+		if (start && end && start !== end)
+			return `${[formatDayShort(start), startTime].filter(Boolean).join(' ')} – ${[formatDayShort(end), endTime].filter(Boolean).join(' ')}`;
+		const day = period(start, end);
+		if (!startTime && !endTime) return day;
+		return `${day} ${startTime ?? ''}${endTime ? `–${endTime}` : ''}`.trim();
+	}
+
+	/** 세부 일정의 장소: 본교 전체 / 연결된 건물 / 공지에 적힌 장소 */
+	function sessionPlace(x: ActivitySession) {
+		if (x.campusWide) return t('notice.campusWide');
+		if (x.buildings.length) return x.buildings.map((b) => b.name).join(', ');
+		return x.location ?? '';
 	}
 
 	let expanded = $state(false);
@@ -165,7 +181,9 @@
 										{#if a.applyStart || a.applyEnd}
 											<div class="flex gap-2">
 												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityApply')}</dt>
-												<dd>{period(a.applyStart, a.applyEnd)}</dd>
+												<dd>
+													{periodAt(a.applyStart, a.applyEnd, a.applyStartTime, a.applyEndTime)}
+												</dd>
 											</div>
 										{/if}
 										{#if a.startDate || a.endDate}
@@ -188,6 +206,19 @@
 											</div>
 										{/if}
 									</dl>
+									<!-- 세부 일정: 같은 활동이 날짜·시간·건물을 달리해 여러 번 (일차별 정전, 건물별 단수 등) -->
+									{#if a.sessions.length}
+										<ul class="mt-2 space-y-1 rounded-xl bg-canvas px-3 py-2">
+											{#each a.sessions as x, i (i)}
+												<li class="flex gap-2 text-[12.5px] text-fg-2 tabular">
+													<span class="shrink-0"
+														>{periodAt(x.startDate, x.endDate, x.startTime, x.endTime)}</span
+													>
+													<span class="min-w-0 truncate text-fg-3">{sessionPlace(x)}</span>
+												</li>
+											{/each}
+										</ul>
+									{/if}
 								</div>
 								{#if dated}
 									<button

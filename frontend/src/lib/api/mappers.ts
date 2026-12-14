@@ -19,6 +19,9 @@ import type {
 	NoticeTarget,
 	NoticeActivity,
 	ScheduleEvent,
+	ActivitySession,
+	AlertKind,
+	CampusAlert,
 	Theme,
 	User,
 	UserProfile,
@@ -66,13 +69,38 @@ export interface RawActivity {
 	title: string;
 	apply_start: string | null;
 	apply_end: string | null;
+	apply_start_time?: string | null;
+	apply_end_time?: string | null;
 	start_date: string | null;
 	end_date: string | null;
 	start_time: string | null;
 	end_time: string | null;
 	location: string | null;
+	alert_kind?: string | null;
+	sessions?: RawSession[];
 	saved?: boolean | null;
 	saved_event_id?: number | null;
+}
+export interface RawSession {
+	start_date: string;
+	end_date: string | null;
+	start_time: string | null;
+	end_time: string | null;
+	location: string | null;
+	campus_wide: boolean;
+	buildings: { id: number; name: string }[];
+}
+export interface RawAlert {
+	kind: string;
+	post_id: number;
+	title: string;
+	activity_title: string;
+	start_date: string;
+	end_date: string | null;
+	start_time: string | null;
+	end_time: string | null;
+	location: string | null;
+	active: boolean;
 }
 export interface RawPostList {
 	items: RawPost[];
@@ -93,6 +121,9 @@ export interface RawEvent {
 	start_time?: string | null;
 	end_time?: string | null;
 	location?: string | null;
+	alert_kind?: string | null;
+	campus_wide?: boolean;
+	buildings?: { id: number; name: string }[];
 }
 export interface RawMeal {
 	meal_type: string;
@@ -120,6 +151,7 @@ export interface RawBuilding {
 	name: string;
 	notice_count: number;
 	followed?: boolean | null;
+	alerts?: RawAlert[];
 }
 export interface RawUser {
 	id: number;
@@ -203,20 +235,54 @@ export function toEvent(e: RawEvent): ScheduleEvent {
 		phase: e.phase === 'apply' || e.phase === 'activity' ? e.phase : undefined,
 		startTime: e.start_time ?? undefined,
 		endTime: e.end_time ?? undefined,
-		location: e.location ?? undefined
+		location: e.location ?? undefined,
+		alertKind: toAlertKind(e.alert_kind),
+		campusWide: !!e.campus_wide,
+		buildings: e.buildings ?? []
 	};
 }
+
+const ALERT_KINDS: AlertKind[] = ['power', 'water', 'network', 'construction', 'event'];
+const toAlertKind = (k: string | null | undefined): AlertKind | undefined =>
+	ALERT_KINDS.includes(k as AlertKind) ? (k as AlertKind) : undefined;
+
+export const toAlert = (a: RawAlert): CampusAlert => ({
+	kind: toAlertKind(a.kind) ?? 'event',
+	postId: String(a.post_id),
+	title: a.title,
+	activityTitle: a.activity_title,
+	startDate: a.start_date,
+	endDate: a.end_date ?? undefined,
+	startTime: a.start_time ?? undefined,
+	endTime: a.end_time ?? undefined,
+	location: a.location ?? undefined,
+	active: a.active
+});
+
+const toSession = (s: RawSession): ActivitySession => ({
+	startDate: s.start_date,
+	endDate: s.end_date ?? undefined,
+	startTime: s.start_time ?? undefined,
+	endTime: s.end_time ?? undefined,
+	location: s.location ?? undefined,
+	campusWide: s.campus_wide,
+	buildings: s.buildings
+});
 
 const toActivity = (a: RawActivity): NoticeActivity => ({
 	id: String(a.id),
 	title: a.title,
 	applyStart: a.apply_start ?? undefined,
 	applyEnd: a.apply_end ?? undefined,
+	applyStartTime: a.apply_start_time ?? undefined,
+	applyEndTime: a.apply_end_time ?? undefined,
 	startDate: a.start_date ?? undefined,
 	endDate: a.end_date ?? undefined,
 	startTime: a.start_time ?? undefined,
 	endTime: a.end_time ?? undefined,
 	location: a.location ?? undefined,
+	alertKind: toAlertKind(a.alert_kind),
+	sessions: (a.sessions ?? []).map(toSession),
 	saved: !!a.saved,
 	savedEventId: a.saved_event_id != null ? String(a.saved_event_id) : undefined
 });
@@ -261,7 +327,8 @@ export const toBuildingInfo = (b: RawBuilding): ApiBuildingInfo => ({
 	id: b.id,
 	name: b.name,
 	noticeCount: b.notice_count,
-	followed: !!b.followed
+	followed: !!b.followed,
+	alerts: (b.alerts ?? []).map(toAlert)
 });
 
 export function toUser(u: RawUser): User {
