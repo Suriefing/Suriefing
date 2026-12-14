@@ -5,7 +5,7 @@
 export const SERVICE_NAME = 'Suriefing';
 
 /** 서비스를 만들고 운영하는 사람 (개인정보 보호책임자 겸임) */
-export const OPERATORS = ['정민찬', '권은우', '권지후'] as const;
+export const OPERATORS = ['정민찬', '권은우', '윤지후'] as const;
 export const OPERATORS_TEXT = OPERATORS.join(', ');
 
 export const CONTACT_EMAIL = 'contact@suriefing.com';
