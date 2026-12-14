@@ -162,6 +162,20 @@
 
 <Seo title="Suriefing" />
 
+{#snippet upcomingSection(cls: string)}
+	{#if schedule.upcoming.length}
+		<section class={cls}>
+			<div class="mb-3 flex items-baseline justify-between">
+				<h2 class="text-[17px] font-bold tracking-tight">{t('home.upcoming')}</h2>
+				<a href={resolve('/schedule')} class="text-[13.5px] font-medium text-fg-3"
+					>{t('common.all')}</a
+				>
+			</div>
+			<UpcomingList events={schedule.upcoming} variant="scroll" limit={8} />
+		</section>
+	{/if}
+{/snippet}
+
 {#snippet bannerBody()}
 	<span class="block text-[13px] font-medium text-white/60 tabular md:hidden">
 		{formatDayLong(today)}
@@ -234,18 +248,8 @@
 			<!-- 알림이 꺼진 로그인 사용자에게 알림 켜기 안내 -->
 			<NotifyPrompt />
 
-			<!-- 다가오는 일정 (모바일·태블릿) -->
-			{#if schedule.upcoming.length}
-				<section class="mt-8 xl:hidden">
-					<div class="mb-3 flex items-baseline justify-between">
-						<h2 class="text-[17px] font-bold tracking-tight">{t('home.upcoming')}</h2>
-						<a href={resolve('/schedule')} class="text-[13.5px] font-medium text-fg-3"
-							>{t('common.all')}</a
-						>
-					</div>
-					<UpcomingList events={schedule.upcoming} variant="scroll" limit={8} />
-				</section>
-			{/if}
+			<!-- 다가오는 일정: 태블릿은 공지 위, 모바일은 공지 아래 (PC 는 오른쪽 패널) -->
+			{@render upcomingSection('mt-8 hidden md:block xl:hidden')}
 
 			<!-- 공지 -->
 			<!-- scroll-mt: 모바일 상단 바(h-14)에 가리지 않게 -->
@@ -395,6 +399,8 @@
 				{/if}
 				<p class="mt-3 px-1 pb-8 text-[12px] text-fg-3">{t('home.aiNotice')}</p>
 			</section>
+
+			{@render upcomingSection('mt-4 pb-8 md:hidden')}
 		</div>
 
 		<!-- PC 우측 패널 -->
