@@ -43,18 +43,22 @@
 		return () => clearTimeout(id);
 	});
 
-	/** 지금 목록 조건 (로그인이 풀리면 '맞춤만'은 쓸 수 없다) */
+	/** 지금 목록 조건 (로그인이 풀리면 '맞춤만'·'읽지 않은 공지만'은 쓸 수 없다) */
 	const params = $derived({
 		sort: hs.sort,
 		channel: hs.channel,
 		q: hs.search,
 		important: hs.important,
-		forMe: hs.forMe && session.authed
+		forMe: hs.forMe && session.authed,
+		unread: hs.unread && session.authed
 	});
 	/** 조건이 같고 같은 사용자일 때만 받아 둔 목록을 다시 쓴다 (개인화 결과가 사용자마다 다르다) */
 	const listKey = $derived(`${session.user?.id ?? ''}|${JSON.stringify(params)}`);
 	const current = $derived(hs.list?.key === listKey ? hs.list : null);
-	const notices = $derived(current?.items ?? null);
+	/** '읽지 않은 공지만'이면 보고 돌아온 공지(이제 읽음)는 목록에서 뺀다 */
+	const notices = $derived(
+		current ? (params.unread ? current.items.filter((n) => n.read !== true) : current.items) : null
+	);
 	const total = $derived(current?.total ?? 0);
 
 	// 조건이 바뀌면 목록을 처음부터 다시 받는다. 돌아왔을 때 같은 조건의 새 목록이 있으면 그대로 쓴다
@@ -94,6 +98,14 @@
 			return;
 		}
 		hs.forMe = !hs.forMe;
+	}
+
+	function toggleUnread() {
+		if (!session.authed) {
+			toast.show(t('home.unreadNeedLogin'), { label: t('common.login'), href: resolve('/login') });
+			return;
+		}
+		hs.unread = !hs.unread;
 	}
 
 	async function loadMore() {
@@ -291,7 +303,7 @@
 				</div>
 
 				<!-- 세부 필터: 채널과 함께 걸린다 -->
-				<div class="mt-2 flex gap-1.5" role="group" aria-label={t('home.detailFilter')}>
+				<div class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t('home.detailFilter')}>
 					{#snippet toggle(on: boolean, label: string, onclick: () => void)}
 						<button
 							type="button"
@@ -310,6 +322,7 @@
 						t('home.onlyImportant'),
 						() => (hs.important = !hs.important)
 					)}
+					{@render toggle(hs.unread && session.authed, t('home.onlyUnread'), toggleUnread)}
 				</div>
 
 				<div
@@ -329,7 +342,7 @@
 						<p class="px-5 py-12 text-center text-[14px] text-fg-3">
 							{hs.search
 								? t('home.searchEmpty', { q: hs.search })
-								: hs.forMe || hs.important
+								: hs.forMe || hs.important || hs.unread
 									? t('home.filterEmpty')
 									: t('home.empty')}
 						</p>
@@ -341,7 +354,7 @@
 					{/if}
 				</div>
 
-				{#if notices && notices.length < total}
+				{#if current && current.items.length < total}
 					<button
 						type="button"
 						onclick={loadMore}
@@ -349,7 +362,7 @@
 						class="mt-4 h-11 w-full rounded-xl border border-line bg-surface text-[14px] font-medium text-fg-2 hover:text-fg disabled:opacity-60"
 					>
 						{t('home.loadMore')}
-						<span class="text-fg-3 tabular">({notices.length}/{total})</span>
+						<span class="text-fg-3 tabular">({current.items.length}/{total})</span>
 					</button>
 				{/if}
 				<p class="mt-3 px-1 pb-8 text-[12px] text-fg-3">{t('home.aiNotice')}</p>

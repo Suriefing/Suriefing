@@ -24,9 +24,10 @@ class HomeState {
 	query = $state('');
 	/** 입력이 멈춘 뒤(0.3초) 실제로 검색하는 값 */
 	search = $state('');
-	/** 세부 필터: 맞춤 공지만 / 중요(긴급·필수) 공지만 */
+	/** 세부 필터: 맞춤 공지만 / 중요(긴급·필수) 공지만 / 읽지 않은 공지만(최근 7일) */
 	forMe = $state(false);
 	important = $state(false);
+	unread = $state(false);
 
 	list = $state<CachedList | null>(null);
 

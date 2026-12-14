@@ -86,6 +86,8 @@ const en: Record<MessageKey, string> = {
 	'home.detailFilter': 'More filters',
 	'home.onlyForMe': 'For you',
 	'home.onlyImportant': 'Important',
+	'home.onlyUnread': 'Unread',
+	'home.unreadNeedLogin': 'Sign in to see only unread notices',
 	'home.forMeNeedLogin': 'Sign in to see notices that match your info',
 	'home.filterEmpty': 'No notices match these filters.',
 	'my.withdrawMismatch':

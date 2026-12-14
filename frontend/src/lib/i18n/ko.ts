@@ -94,6 +94,8 @@ const ko = {
 	'home.detailFilter': '세부 필터',
 	'home.onlyForMe': '맞춤만',
 	'home.onlyImportant': '중요·긴급만',
+	'home.onlyUnread': '읽지 않은 공지만',
+	'home.unreadNeedLogin': '로그인하면 읽지 않은 공지만 모아 볼 수 있어요',
 	'home.forMeNeedLogin': '로그인하면 내 정보에 맞는 공지만 볼 수 있어요',
 	'home.filterEmpty': '조건에 맞는 공지가 없어요.',
 	'my.withdrawMismatch': '가입한 카카오 계정과 다른 계정으로 로그인해서 탈퇴하지 않았어요',
