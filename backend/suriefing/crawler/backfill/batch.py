@@ -36,7 +36,7 @@ def analysis_input(post: dict) -> AnalysisInput:
 def build_request(cid: str, post: dict) -> Request:
     """기존 ClaudeAnalyzer 와 같은 요청(모델·스키마·effort). 달라지는 것은 1시간 캐시와 배치뿐이다."""
     return Request(custom_id=cid, params=MessageCreateParamsNonStreaming(
-        model=settings.anthropic_model, max_tokens=2048, system=SYSTEM,
+        model=settings.anthropic_model, max_tokens=8192, system=SYSTEM,
         output_config={'effort': 'low', 'format': {'type': 'json_schema', 'schema': transform_schema(AiResult)}},
         messages=[{'role': 'user', 'content': build_user_prompt(analysis_input(post))}]))
 
