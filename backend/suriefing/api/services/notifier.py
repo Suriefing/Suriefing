@@ -1,16 +1,17 @@
 """푸시 알림 대상 선정 + 발송 (새 공지 / 마감 임박 일정)."""
+import hashlib
 from datetime import timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from suriefing.api.services import push_sender
+from suriefing.api.services import building_service, push_sender
 from suriefing.api.services.relevance import target_matches
 from suriefing.shared.config import settings
 from suriefing.shared.database import SessionLocal
 from suriefing.shared.enums import IMPORTANCE_WEIGHT, Importance
 from suriefing.shared.logger import getLogger
-from suriefing.shared.models import NotificationLog, Post, PushSubscription, User, UserBuilding, UserEvent
+from suriefing.shared.models import Building, NotificationLog, Post, PushSubscription, User, UserBuilding, UserEvent
 from suriefing.shared.time_utils import today_kst, utcnow
 
 logger = getLogger(__name__)
@@ -80,6 +81,68 @@ def notify_new_posts() -> dict:
     return {'users': sent_users, 'posts': total}
 
 
+ALERT_KIND_LABEL = {'power': '정전', 'water': '단수', 'network': '인터넷 장애', 'construction': '공사'}   # 팔로우한 건물에서 알림을 보내는 소식 종류
+ALERT_NOTIFY_DAYS = 7    # 시작까지 이 기간 안으로 들어오거나 이미 진행 중인 소식만 알린다(한 달 뒤 소식을 미리 알리지 않는다)
+_WEEKDAY = '월화수목금토일'
+
+
+def _alert_period(a) -> str:
+    def fmt(d, t):
+        return f'{d.month}/{d.day}({_WEEKDAY[d.weekday()]})' + (f' {t}' if t else '')
+    end = f' ~ {fmt(a.end_date, a.end_time)}' if a.end_date and a.end_date != a.start_date else (f' ~ {a.end_time}' if a.end_time else '')
+    return fmt(a.start_date, a.start_time) + end
+
+
+def _alert_key(building_id: int, a) -> str:
+    return f'alert:{building_id}:{a.post_id or 0}:{a.kind}:{a.start_date:%y%m%d}:{hashlib.md5(a.activity_title.encode()).hexdigest()[:6]}'
+
+
+def notify_building_alerts() -> dict:
+    """내가 팔로우한 건물의 정전·단수·공사 알림. 크롤링이 끝난 뒤 호출한다.
+    진행 중이거나 ALERT_NOTIFY_DAYS 일 안에 시작하는 소식을 사용자별로 한 번만 알리고, 여러 건이면 한 통으로 묶는다."""
+    today = today_kst()
+    soon = today + timedelta(days=ALERT_NOTIFY_DAYS)
+    sent_users = total = 0
+    with SessionLocal() as db:
+        by_building, _campus = building_service.collect_alerts(db)
+        wanted = {bid: [a for a in alerts if a.kind in ALERT_KIND_LABEL and a.start_date <= soon] for bid, alerts in by_building.items()}
+        wanted = {bid: alerts for bid, alerts in wanted.items() if alerts}
+        if not wanted:
+            return {'users': 0, 'alerts': 0}
+        names = dict(db.execute(select(Building.id, Building.name).where(Building.id.in_(wanted))).all())
+        users = db.scalars(select(User).where(User.settings.has(notify_enabled=True), User.id.in_(select(UserBuilding.user_id)))).all()
+        for user in users:
+            followed = set(db.scalars(select(UserBuilding.building_id).where(UserBuilding.user_id == user.id))) & set(wanted)
+            candidates = [(bid, a) for bid in sorted(followed) for a in wanted[bid]]
+            done = set(db.scalars(select(NotificationLog.dedup_key).where(
+                NotificationLog.user_id == user.id, NotificationLog.dedup_key.in_([_alert_key(b, a) for b, a in candidates]))))
+            todo = [(b, a) for b, a in candidates if _alert_key(b, a) not in done]
+            if not todo:
+                continue
+            for b, a in todo:
+                db.add(NotificationLog(user_id=user.id, dedup_key=_alert_key(b, a), title=f'{names[b]} {a.activity_title}'[:300]))
+            db.commit()
+            total += len(todo)
+            tag = f'building-alerts-{int(utcnow().timestamp())}'
+            if len(todo) == 1:
+                b, a = todo[0]
+                payload = dict(title=f'[{ALERT_KIND_LABEL[a.kind]}] {names[b]}', body=f'{_alert_period(a)} · {a.activity_title}',
+                               url=f'/notices/{a.post_id}' if a.post_id else '/map')
+            else:
+                heads = ' · '.join(f'{names[b]} {ALERT_KIND_LABEL[a.kind]}' for b, a in todo[:SUMMARY_TITLES])
+                rest = f' 외 {len(todo) - SUMMARY_TITLES}건' if len(todo) > SUMMARY_TITLES else ''
+                payload = dict(title=f'내가 팔로우한 건물 소식 {len(todo)}건', body=f'{heads}{rest}', url='/map')
+            if _send_to_user(db, user, tag=tag, **payload):
+                sent_users += 1
+    logger.info('건물 소식 알림 완료: 발송 사용자=%d명, 소식 %d건', sent_users, total)
+    return {'users': sent_users, 'alerts': total}
+
+
+def run_crawl_notifications() -> dict:
+    """크롤링이 끝난 뒤 한 번 호출: 새 공지 알림 + 팔로우한 건물 소식 알림."""
+    return {'new_posts': notify_new_posts(), 'building_alerts': notify_building_alerts()}
+
+
 def _reminder_targets(ev: UserEvent, day) -> list[tuple[str, str]]:
     """이 일정에서 `day`에 해당하는 알림 (dedup 키 조각, 종류: ''=일반 일정 / apply=신청 마감 / act=활동 시작)."""
     if ev.activity_id is None and ev.apply_end is None and ev.activity_start is None:
@@ -103,10 +166,19 @@ def _reminder_body(kind: str, n: int, time_: str | None) -> str:
     return f'내 일정에 담은 일정이 시작되기 {when}이에요{at}.' if n else f'내 일정에 담은 일정이 오늘이에요{at}.'
 
 
+def _followed_alert_keys(db: Session, user_id: int, by_building: dict) -> set[tuple]:
+    """내가 팔로우한 건물의 정전·단수·공사 소식 (공지 id, 소식 이름). 이 소식은 건물 소식 알림으로 이미 알렸으므로 D-n 알림을 또 보내지 않는다."""
+    ids = set(db.scalars(select(UserBuilding.building_id).where(UserBuilding.user_id == user_id)))
+    return {(a.post_id, a.activity_title) for bid in ids for a in by_building.get(bid, []) if a.kind in ALERT_KIND_LABEL and a.post_id}
+
+
 def run_reminders() -> dict:
-    """담은 일정의 D-n(.env REMINDER_DAYS) 알림. 크롤러 러너가 매일 호출한다."""
+    """담은 일정의 D-n(.env REMINDER_DAYS) 알림. 크롤러 러너가 매일 호출한다.
+    내가 팔로우한 건물의 정전·단수·공사를 담은 일정은 건물 소식 알림으로 이미 알렸으므로 D-n 알림을 보내지 않는다."""
     today, sent, checked = today_kst(), 0, 0
+    followed_keys: dict[int, set[tuple]] = {}
     with SessionLocal() as db:
+        by_building, _campus = building_service.collect_alerts(db)
         for n in settings.reminder_day_list:
             target_day = today + timedelta(days=n)
             evs = db.scalars(select(UserEvent).where(or_(UserEvent.start_date == target_day, UserEvent.apply_end == target_day,
@@ -117,6 +189,11 @@ def run_reminders() -> dict:
                     checked += 1
                     if not user or not user.settings.notify_enabled:
                         continue
+                    if ev.alert_kind in ALERT_KIND_LABEL:
+                        if user.id not in followed_keys:
+                            followed_keys[user.id] = _followed_alert_keys(db, user.id, by_building)
+                        if (ev.post_id, ev.title) in followed_keys[user.id]:
+                            continue
                     time_ = {'apply': ev.apply_end_time, 'act': ev.start_time}.get(kind, ev.start_time)
                     if not _claim(db, user.id, f'event:{ev.id}{key}:D-{n}', ev.title):
                         continue

@@ -318,3 +318,60 @@ def test_학식_운영_변경은_기간_안에서만_적용된다(client, intern
     assert cafes['staff']['meals'][0]['end_time'] == '13:30' and cafes['staff']['notice'] == '뷔페만'
     tomorrow = {c['key']: c for c in client.get('/cafeteria', params={'date': (t + timedelta(days=1)).isoformat()}).json()['cafeterias']}
     assert tomorrow['student']['notice'] is None and tomorrow['staff']['notice'] is None
+
+
+# ── 팔로우한 건물 소식 알림 ───────────────────────────────────────
+
+
+def test_팔로우한_건물의_정전_단수_공사만_알린다(client, internal, auth, monkeypatch):
+    from suriefing.api.services import push_sender
+    sent = []
+    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **p: sent.append(p) or 1)
+    client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
+    ids = {b['name']: b['id'] for b in client.get('/buildings').json()}
+    notify = lambda: client.post('/internal/notify/new-posts', headers=internal)
+    alerts = lambda: [p for p in sent if p['tag'].startswith('building-alerts')]   # 새 공지 알림(팔로우 건물 글)은 따로 간다
+    t = today_kst()
+
+    def post(ext, title, loc, kind, start, end=None):
+        client.post('/internal/posts', json=dict(channel_key='notice_main', external_id=ext, title=title, url=f'https://x/{ext}',
+            posted_at=f'{t.isoformat()}T09:00:00+09:00', analysis=dict(summary='s', model='t', importance='normal', activities=[
+                dict(title=title, start_date=start.isoformat(), end_date=end.isoformat() if end else None, location=loc, alert_kind=kind)])), headers=internal)
+
+    post('1', '제2공학관 단수', '제2공학관', 'water', t + timedelta(days=1))
+    notify()
+    assert alerts() == []                                                    # 팔로우하지 않았으면 알림 없음
+    client.put(f"/buildings/{ids['제2공학관']}/follow", headers=auth)
+    notify()
+    assert len(alerts()) == 1 and alerts()[0]['title'] == '[단수] 제2공학관' and '제2공학관 단수' in alerts()[0]['body'] and alerts()[0]['url'].startswith('/notices/')
+    notify()
+    assert len(alerts()) == 1                                                # 같은 소식은 한 번만
+    post('2', '제2공학관 행사', '제2공학관', 'event', t + timedelta(days=1))
+    post('3', '먼 공사', '제2공학관', 'construction', t + timedelta(days=20))
+    notify()
+    assert len(alerts()) == 1                                                # 행사는 대상 종류가 아니고, 20일 뒤 소식은 아직 알리지 않는다
+    client.put(f"/buildings/{ids['중앙도서관']}/follow", headers=auth)
+    post('4', '도서관 정전', '중앙도서관', 'power', t)
+    post('5', '제2공학관 공사', '제2공학관', 'construction', t + timedelta(days=2))
+    post('6', '도서관 인터넷', '중앙도서관', 'network', t)
+    notify()
+    assert len(alerts()) == 2 and alerts()[1]['title'] == '내가 팔로우한 건물 소식 3건' and alerts()[1]['url'] == '/map'   # 여러 건이면 한 통으로
+
+
+def test_팔로우한_건물의_소식을_담은_일정은_디데이_알림을_보내지_않는다(client, internal, auth, monkeypatch):
+    from suriefing.api.services import push_sender
+    sent = []
+    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **p: sent.append(p['title']) or 1)
+    client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
+    ids = {b['name']: b['id'] for b in client.get('/buildings').json()}
+    t = today_kst()
+    for ext, name in (('1', '제2공학관'), ('2', '중앙도서관')):
+        client.post('/internal/posts', json=dict(channel_key='notice_main', external_id=ext, title=f'{name} 단수', url=f'https://x/{ext}',
+            posted_at=f'{t.isoformat()}T09:00:00+09:00', analysis=dict(summary='s', model='t', importance='normal', activities=[
+                dict(title=f'{name} 단수', start_date=(t + timedelta(days=1)).isoformat(), location=name, alert_kind='water')])), headers=internal)
+    acts = [(a['id'], a['title']) for p in client.get('/posts').json()['items'] for a in client.get(f"/posts/{p['id']}").json()['activities']]
+    for aid, _ in acts:
+        client.post('/me/events', json={'activity_id': aid}, headers=auth)
+    client.put(f"/buildings/{ids['제2공학관']}/follow", headers=auth)          # 제2공학관만 팔로우
+    client.post('/internal/reminders/run', headers=internal)
+    assert [s for s in sent if s.startswith('[D-1]')] == ['[D-1] 중앙도서관 단수']    # 팔로우한 건물 소식은 건너뛴다

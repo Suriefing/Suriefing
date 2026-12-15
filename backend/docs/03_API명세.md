@@ -41,7 +41,7 @@
 | internal | `PUT` | `/internal/meals` | 🔑 내부 키 | 식단 입력(식당·날짜·식사·코너 기준 upsert) |
 | internal | `PUT` | `/internal/academic-events` | 🔑 내부 키 | 학사일정 입력((제목, 시작일) 기준 upsert) |
 | internal | `POST` | `/internal/crawl-runs` | 🔑 내부 키 | 크롤러 소스별 실행 결과 기록 |
-| internal | `POST` | `/internal/notify/new-posts` | 🔑 내부 키 | 새 공지 푸시 알림 실행(크롤링이 끝난 뒤 1회. 2건 이상이면 한 통으로 묶음) |
+| internal | `POST` | `/internal/notify/new-posts` | 🔑 내부 키 | 새 공지 + 팔로우한 건물 소식(정전·단수·인터넷 장애·공사) 푸시 알림 실행(크롤링이 끝난 뒤 1회. 여러 건이면 한 통으로 묶음) |
 | internal | `POST` | `/internal/reminders/run` | 🔑 내부 키 | 담은 일정 D-n 푸시 알림 실행(매일 1회 호출) |
 
 ## 주요 요청/응답 메모
