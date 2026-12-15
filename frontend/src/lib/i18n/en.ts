@@ -79,6 +79,8 @@ const en: Record<MessageKey, string> = {
 	'home.onlyBookmarked': 'Saved',
 	'home.bookmarkedNeedLogin': 'Sign in to see your saved notices',
 	'home.audience': 'For',
+	'home.filterToggle': 'Show or hide more filters',
+	'home.filterActive': '{n} more filters on',
 	'home.audience.staff': 'Staff',
 	'home.audience.grad': 'Graduate',
 	'home.audience.undergrad': 'Students',

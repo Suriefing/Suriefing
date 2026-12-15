@@ -35,6 +35,9 @@ class HomeState {
 	/** 재학생을 골랐을 때 학년 (1~4, 5 = 초과학기). 비우면 모든 학년 */
 	grades = $state<number[]>([]);
 
+	/** 숨겨 두는 세부 필터(저장한 공지만·대상) 영역을 펼쳤는지 — 필터 초기화와 무관 */
+	filterOpen = $state(false);
+
 	/** 세부 필터·대상자 필터를 모두 끈다 */
 	clearFilters() {
 		this.forMe = this.important = this.unread = this.bookmarked = false;

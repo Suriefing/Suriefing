@@ -171,7 +171,7 @@ src/
     api/auth.ts           토큰 저장 (localStorage)
     api/index.ts          PUBLIC_USE_MOCK 에 따라 real/mock 선택
     mock/                 목업 API·데이터 (날짜는 오늘 기준 상대값, localStorage 저장)
-    stores/*.svelte.ts    전역 상태 (runes 클래스): session, schedule, app(테마·PWA 설치), notify(알림 권한·구독, 홈 '알림 켜기' 안내), toast
+    stores/*.svelte.ts    전역 상태 (runes 클래스): session, schedule, home·map(페이지 상태 유지), bookmarks, app(테마·PWA 설치), notify(알림 권한·구독, 홈 '알림 켜기' 안내), toast
     return-to.ts          로그인 후 돌아갈 페이지 (sessionStorage)
     seo-pages.js          페이지별 제목·설명 (Seo.svelte + 빌드 후 scripts/seo-pages.js)
     components/           Sidebar(태블릿 레일/PC), BottomNav(모바일), NoticeItem, CampusMap(Leaflet) 등
@@ -211,6 +211,8 @@ static/manifest.webmanifest
   - og:image(`static/og-image.png`, 1200×630) 절대 주소: 빌드 환경변수 `SITE_URL` → 없으면 Vercel 의 `VERCEL_PROJECT_PRODUCTION_URL` → 없으면 `https://suriefing.com`
 - 좌우 스와이프는 [actions/swipe.ts](src/lib/actions/swipe.ts) (`use:swipe={{ onleft, onright }}`, 터치만) — 이용 가이드(단계)·학식(날)·달력(달)
 - 홈 공지 목록의 정렬·채널·검색어·세부 필터·불러온 목록은 [home.svelte.ts](src/lib/stores/home.svelte.ts) (페이지 밖)에 둔다 → 공지를 보고 돌아와도 그대로이고 스크롤도 되살아난다 (5분 지나면 새로 받음). 상세를 열면 `homeState.markRead` 로 목록의 읽음 점도 지운다
+- 홈 세부 필터: 맞춤만·중요/긴급만·읽지 않은 공지만은 항상 보이고, '저장한 공지만'과 대상자(+학년)는 검색창 오른쪽 필터 아이콘으로 펼친다(`homeState.filterOpen`, 기본 접힘, 필터 초기화와 무관). 접힌 채 켜진 필터가 있으면 아이콘에 개수 배지
+- 캠퍼스맵도 같은 방식: 선택한 건물·필터·검색어·지도 위치(확대 포함)·받아 둔 건물 목록은 [map.svelte.ts](src/lib/stores/map.svelte.ts). 지도 위치를 되살릴 때는 `CampusMap` 이 처음 맞춤(fitBounds)·선택 건물로 날아가기를 하지 않는다(`initialView`, 위치는 `onviewchange`). 로그인 상태·계정이 바뀌면 `reset()`. 메모리에만 두므로 새로고침하면 처음 상태
 - 날짜 표기: 공지 게시일은 연도까지 `2026-11-26 (목)` (`formatDateYmd`, '게시' 글자 없이)
 - 일정 삭제는 확인창([DeleteEventDialog](src/lib/components/DeleteEventDialog.svelte)) — 같은 공지에서 담은 다른 일정(신청·발표·행사 등)이 있으면 '이 일정만 / 연관된 일정 모두'. 같은 일정의 세부 일정 줄은 그 일정과 함께 지워지고 연관 일정으로 세지 않는다
 - 대화상자는 [Modal.svelte](src/lib/components/Modal.svelte) 로 (모바일 하단 시트·PC 가운데 창, 바깥 클릭·Esc 로 닫힘). 이용 가이드·탈퇴·저장 안 함 확인이 쓴다

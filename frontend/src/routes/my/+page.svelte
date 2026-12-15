@@ -254,9 +254,16 @@
 				<!-- 프로필 -->
 				<section class="flex items-center gap-4 rounded-3xl bg-navy p-6 text-white">
 					<Avatar user={session.user} class="size-14 bg-white/10 text-[20px] font-bold" />
-					<div class="min-w-0">
+					<div class="min-w-0 flex-1">
 						<p class="text-[19px] font-bold">{session.user.nickname}</p>
-						<p class="mt-0.5 truncate text-[13.5px] text-white/65">{profileLine}</p>
+						<!-- 요약 한 줄은 말줄임, 프로필이 없을 때의 안내 문구는 줄바꿈으로 끝까지 -->
+						<p
+							class="mt-0.5 text-[13.5px] text-white/65 {session.user.profile
+								? 'truncate'
+								: 'leading-snug break-keep'}"
+						>
+							{profileLine}
+						</p>
 					</div>
 				</section>
 

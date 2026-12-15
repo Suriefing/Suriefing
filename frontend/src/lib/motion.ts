@@ -4,7 +4,7 @@
  */
 import { cubicOut } from 'svelte/easing';
 import { prefersReducedMotion } from 'svelte/motion';
-import type { TransitionConfig } from 'svelte/transition';
+import { slide, type TransitionConfig } from 'svelte/transition';
 
 /** 아래에서 살짝 떠오르며 나타난다 (목록 항목·카드 등장) */
 export function rise(
@@ -18,6 +18,15 @@ export function rise(
 		easing: cubicOut,
 		css: (t, u) => `opacity: ${t}; transform: translateY(${u * y}px)`
 	};
+}
+
+/** 높이가 접혔다 펼쳐진다 (필터 영역 등) — 동작 줄이기면 바로 */
+export function reveal(
+	node: Element,
+	{ duration = 200 }: { duration?: number } = {}
+): TransitionConfig {
+	if (prefersReducedMotion.current) return { duration: 0 };
+	return slide(node, { duration, easing: cubicOut });
 }
 
 /** 목록에서 i 번째 항목의 지연 시간 — 앞쪽 몇 개만 차례로, 나머지는 함께 (너무 길어지지 않게) */

@@ -4,6 +4,7 @@
 	import type { Map as LeafletMap, Marker } from 'leaflet';
 	import { buildingName } from '#lib/campus.ts';
 	import type { AlertKind, Building, Language } from '#lib/types.ts';
+	import type { MapView } from '#lib/stores/map.svelte.ts';
 
 	interface Props {
 		buildings: Building[];
@@ -17,14 +18,35 @@
 		 */
 		alerts?: Record<string, { label: string; kind: AlertKind }>;
 		onselect: (id: string) => void;
+		/**
+		 * 되살릴 지도 위치 (공지를 보고 돌아왔을 때). 있으면 처음의 캠퍼스 전체 맞춤과
+		 * 선택한 건물로 날아가기를 하지 않는다 — 보던 위치가 흐트러지지 않게
+		 */
+		initialView?: MapView | null;
+		/** 지도를 옮기거나 확대할 때마다 (페이지가 저장해 뒀다가 initialView 로 돌려준다) */
+		onviewchange?: (v: MapView) => void;
 	}
 
-	let { buildings, center, lang, selectedId, followed, alerts = {}, onselect }: Props = $props();
+	let {
+		buildings,
+		center,
+		lang,
+		selectedId,
+		followed,
+		alerts = {},
+		onselect,
+		initialView = null,
+		onviewchange
+	}: Props = $props();
 
 	let el: HTMLDivElement;
 	let map = $state<LeafletMap | null>(null);
 	let zoom = $state(17);
-	let fitted = false;
+	// 되살린 위치가 있으면 처음 맞춤은 이미 한 것으로, 선택한 건물은 이미 날아간 것으로 친다
+	// svelte-ignore state_referenced_locally
+	let fitted = !!initialView;
+	// svelte-ignore state_referenced_locally
+	let flownTo: string | null = initialView ? selectedId : null;
 	let L: typeof import('leaflet') | null = null;
 	// 마커 인스턴스 보관용 (반응성 불필요)
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -52,13 +74,24 @@
 		import('leaflet').then((mod) => {
 			if (disposed) return;
 			L = mod.default ?? mod;
-			const m = L.map(el, { zoomControl: false, attributionControl: true }).setView(center, 17);
+			const start = initialView ?? { center, zoom: 17 };
+			const m = L.map(el, { zoomControl: false, attributionControl: true }).setView(
+				start.center,
+				start.zoom,
+				{ animate: false }
+			);
+			zoom = start.zoom;
 			L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 				maxZoom: 19,
 				attribution: '&copy; OpenStreetMap'
 			}).addTo(m);
 			L.control.zoom({ position: 'topright' }).addTo(m);
 			m.on('zoomend', () => (zoom = m.getZoom()));
+			// 확대·축소 끝에도 moveend 가 불린다
+			m.on('moveend', () => {
+				const c = m.getCenter();
+				onviewchange?.({ center: [c.lat, c.lng], zoom: m.getZoom() });
+			});
 			map = m;
 		});
 		return () => {
@@ -103,9 +136,15 @@
 
 	// 선택한 건물로 이동
 	$effect(() => {
-		if (!map || !selectedId) return;
+		if (!selectedId) {
+			flownTo = null;
+			return;
+		}
+		// 같은 건물로 다시 날아가지 않는다 (건물 목록을 새로 받았을 때, 되살린 선택)
+		if (!map || flownTo === selectedId) return;
 		const b = buildings.find((x) => x.id === selectedId);
 		if (!b) return;
+		flownTo = selectedId;
 		const z = Math.max(map.getZoom(), 18);
 		// PC 미만에서는 지도 하단에 상세 카드가 떠서, 마커가 위쪽에 보이도록 중심을 내린다
 		const offsetY = window.innerWidth < 1280 ? el.clientHeight * 0.22 : 0;
