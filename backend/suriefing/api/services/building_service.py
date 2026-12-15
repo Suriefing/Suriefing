@@ -1,7 +1,7 @@
 """캠퍼스맵: 건물 목록 + 최근 관련 공지 수 + 내 팔로우 여부."""
 from datetime import timedelta
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from suriefing.api.schemas.building import AlertOut, BuildingOut
@@ -23,29 +23,25 @@ def collect_alerts(db: Session) -> tuple[dict[int, list[AlertOut]], list[AlertOu
     """(건물 id → 소식들, 캠퍼스 전체 소식들). 건물은 활동마다 정한다(공지에 연결된 건물 전체가 아니다).
     - 세부 일정(sessions)이 있으면 줄마다 적힌 건물에 붙인다.
     - 없으면 활동의 장소(location)에서 건물을 찾아 붙인다. 정전·공사 같은 소식(alert_kind)은 장소에서 못 찾으면 공지에 연결된 건물(없으면 캠퍼스 전체)로 본다.
-    - 장소로 건물이 정해지는 일반 활동(행사·특강 등)도 그 건물의 '행사' 소식으로 보여 준다."""
+    소식(alert_kind)이 붙은 활동만 맵에 올린다. 근로학생 모집 같은 일반 활동은 장소가 건물이어도 올리지 않는다."""
     today = today_kst()
     limit = today + timedelta(days=ALERT_AHEAD_DAYS)
-    in_window = and_(PostActivity.start_date.is_not(None), func.coalesce(PostActivity.end_date, PostActivity.start_date) >= today,
-                     PostActivity.start_date <= limit)
-    acts = db.scalars(select(PostActivity).where(or_(PostActivity.alert_kind.is_not(None), in_window)).options(
+    acts = db.scalars(select(PostActivity).where(PostActivity.alert_kind.is_not(None)).options(
         selectinload(PostActivity.post).selectinload(Post.buildings), selectinload(PostActivity.sessions).selectinload(PostActivitySession.buildings)))
     all_buildings = list(db.scalars(select(Building)))
     by_building: dict[int, list[AlertOut]] = {}
     campus: list[AlertOut] = []
     for act in acts:
-        if act.sessions and act.alert_kind:
+        if act.sessions:
             rows = [(x.start_date, x.end_date, x.start_time, x.end_time, x.location, x.campus_wide, [b.id for b in x.buildings]) for x in act.sessions]
         elif act.start_date:
             located = [b.id for b in resolve_buildings(all_buildings, [act.location])] if act.location else []
-            if not located and act.alert_kind:
+            if not located:
                 located = [b.id for b in act.post.buildings]
-            elif not located:
-                continue                                  # 일반 활동은 건물을 못 찾으면 맵에 올리지 않는다
             rows = [(act.start_date, act.end_date, act.start_time, act.end_time, act.location, False, located)]
         else:
             continue
-        kind = act.alert_kind or 'event'
+        kind = act.alert_kind
         for start, end, st, et, loc, wide, building_ids in rows:
             if (end or start) < today or start > limit:
                 continue
