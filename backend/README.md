@@ -119,6 +119,7 @@ uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때�
 ```
 - `scan` 옵션: `--only notice_main,dorm` 채널 선택, `--since 2026-01-01`(기본) / `--until`, `--max-pages`(채널당 안전장치, 기본 300, 부족하면 표에 "아니오"가 뜨고 종료 코드 1), `--limit N` 채널당 N건만.
 - `submit --no-batch [--workers 4]`: 배치를 쓰지 않고 **바로 분석**한다(요금은 배치의 2배, 1,000건 기준 약 $0.4~0.6 vs $0.2~0.3). 24시간 대기 없이 끝나며, 끝나면 `apply` 만 실행하면 된다(`--wait` 불필요). 요청 내용·1시간 캐시는 배치와 같고, 한 건이 실패해도 계속하며 실패한 글은 `submit --no-batch` 를 다시 하면 재시도된다.
+- `apply --workers N`: 저장이 느릴 때(운영 API 왕복이 글당 1초 안팎이라 900건이면 15~20분) **이미 있는 글을 덮어쓰는 글**을 N개씩 동시에 보낸다(기본 1=차례로, 권장 4). 새로 만드는 글은 id 를 시간순으로 맞추고 중복 정리 규칙이 경합하지 않도록 항상 차례로 저장한다. 재분석(`reanalyze`) 후 저장에 쓴다: `uv run python -m suriefing.crawler.backfill apply --workers 4`
 - `status`: 배치 진행 상황과 토큰·캐시 적중률 확인. `--state 경로` 로 상태 파일을 바꿀 수 있다(시험용 분리).
 - **이미 있는 글까지 전부 다시 분석해 덮어쓰기** (새 분석 항목을 과거 글에도 채울 때):
   ```bash
@@ -131,7 +132,7 @@ uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때�
   ```bash
   uv run python -m suriefing.crawler.backfill reanalyze                 # 전체 (--only dorm,library 채널 선택, --limit 5 최신 5건만)
   uv run python -m suriefing.crawler.backfill submit --no-batch --workers 4
-  uv run python -m suriefing.crawler.backfill apply
+  uv run python -m suriefing.crawler.backfill apply --workers 4        # 덮어쓰기 저장은 4건씩 동시에
   ```
 - 처음부터 다시 하려면 `data/backfill/state.json` 을 지운다(운영 DB 에 저장된 글은 `scan` 이 "이미 있음"으로 건너뛴다).
 - AI 응답이 길어 잘리면(출력 한도 `max_tokens`) 그 글은 `failed` 로 남는다. 한도는 8192 로 올려 두었고, `submit` 을 다시 하면 실패한 글만 재제출된다.

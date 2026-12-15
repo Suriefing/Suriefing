@@ -206,3 +206,44 @@ def test_reanalyze_본문은_그대로_두고_분석만_다시_하도록_되돌�
     assert state.reset_for_reanalysis(None, limit=1) == 1                           # 최신 글 1건: b__3(12-03)
     assert state.posts['b__3']['status'] == 'collected' and state.posts['b__4']['overwrite'] is False   # 이미 collected 인 글은 대상이 아니다
     assert batch_step.select_for_submit(state, None).__len__() == 4
+
+
+def test_save_analyzed_덮어쓰기_글만_동시에_저장하고_새_글은_차례로_저장한다(tmp_path):
+    import threading
+    import time as _time
+
+    class SlowApi(FakeApi):
+        """동시에 몇 건이 처리 중인지 센다. 7번 글은 저장에 실패한다."""
+        def __init__(self, existing):
+            super().__init__(existing)
+            self.lock, self.active, self.peak = threading.Lock(), 0, 0
+
+        def upsert_post(self, post):
+            with self.lock:
+                self.active += 1
+                self.peak = max(self.peak, self.active)
+            _time.sleep(0.05)
+            with self.lock:
+                self.active -= 1
+            if post.external_id == '7':
+                raise RuntimeError('서버 오류')
+            return super().upsert_post(post)
+
+    state = State(tmp_path / 's.json')
+    analysis = dict(category='기타', importance='normal', summary='요약', deadline=None, target={}, model='claude:x')
+    for i in range(1, 9):                      # 1~6: 덮어쓰기(이미 운영에 있음), 7·8: 덮어쓰기 아님(8 은 새 글)
+        state.posts[f'c__{i}'] = dict(channel_key='c', external_id=str(i), title=f't{i}', url='u', author=None, content='', has_attachment=False,
+                                      is_pinned=False, posted_at=datetime.fromisoformat(f'2026-03-0{i}T00:00:00+09:00').isoformat(), status='analyzed',
+                                      analysis=analysis, error=None, overwrite=i <= 6)
+    api = SlowApi(existing={'1', '2', '3', '4', '5', '6'})
+    assert apply_step.save_analyzed(state, api, workers=4) == (7, 0, 1)
+    saved = [p.external_id for p in api.saved]
+    assert api.peak <= 4 and api.peak >= 2                                  # 덮어쓰기 글은 동시에 처리된다
+    assert sorted(saved) == ['1', '2', '3', '4', '5', '6', '8'] and state.posts['c__7']['status'] == 'analyzed'   # 7번은 실패해도 나머지는 저장, 7번은 재시도 대상으로 남음
+    assert state.posts['c__7']['error'].startswith('저장 실패') and state.posts['c__8']['status'] == 'saved'
+    # workers=1(기본)이면 예전처럼 전부 차례로
+    state2 = State(tmp_path / 's2.json')
+    state2.posts = {k: dict(v, status='analyzed', error=None) for k, v in state.posts.items()}
+    api2 = SlowApi(existing={'1', '2', '3', '4', '5', '6'})
+    apply_step.save_analyzed(state2, api2)
+    assert api2.peak == 1 and [p.external_id for p in api2.saved] == ['1', '2', '3', '4', '5', '6', '8']

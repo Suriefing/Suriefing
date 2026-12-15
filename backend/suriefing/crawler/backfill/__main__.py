@@ -134,7 +134,7 @@ def cmd_apply(args, state: State) -> int:
         time.sleep(60)
     api = ApiClient()
     try:
-        saved, skipped, failed = apply_step.save_analyzed(state, api)
+        saved, skipped, failed = apply_step.save_analyzed(state, api, workers=args.workers)
     finally:
         api.close()
     _print_status(state)
@@ -179,6 +179,7 @@ def main() -> int:
 
     p = sub.add_parser('apply', help='끝난 배치의 분석 결과를 운영 DB 에 저장')
     p.add_argument('--wait', action='store_true', help='배치가 끝날 때까지 기다림')
+    p.add_argument('--workers', type=int, default=1, help='이미 있는 글을 덮어쓰는 글을 동시에 보낼 개수(기본 1=차례로). 새로 만드는 글은 항상 차례로. 재분석 저장이 느릴 때 4 정도')
     p.set_defaults(fn=cmd_apply)
 
     args = parser.parse_args()
