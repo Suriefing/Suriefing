@@ -39,6 +39,7 @@
 | push | `POST` | `/push/subscriptions` | 🔒 로그인 | 이 기기의 푸시 구독 등록(같은 endpoint면 갱신) |
 | push | `DELETE` | `/push/subscriptions` | 🔒 로그인 | 이 기기의 푸시 구독 해제 |
 | internal | `POST` | `/internal/posts/filter-new` | 🔑 내부 키 | 아직 DB에 없는 공지만 골라내기 |
+| internal | `POST` | `/internal/posts/dedupe` | 🔑 내부 키 | 이미 저장된 중복 공지 정리(`apply=false` 는 대상만 보여 줌, `apply=true` 로 실행) |
 | internal | `POST` | `/internal/posts` | 🔑 내부 키 | 공지 저장(푸시는 크롤링 후 `/internal/notify/new-posts` 로 일괄) |
 | internal | `PUT` | `/internal/meals` | 🔑 내부 키 | 식단 입력(식당·날짜·식사·코너 기준 upsert) |
 | internal | `PUT` | `/internal/academic-events` | 🔑 내부 키 | 학사일정 입력((제목, 시작일) 기준 upsert) |
