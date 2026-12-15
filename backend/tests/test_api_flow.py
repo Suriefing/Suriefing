@@ -43,6 +43,21 @@ def test_personalized_ranking(client, internal, auth):
     assert client.get('/posts', headers=auth).json()['items'][0]['title'] == '3학년 대상'
 
 
+def test_학년과_학적_대상_판단(client, internal, auth):
+    client.post('/internal/posts', json=_post(1, title='졸업예정자 재학생', analysis=dict(importance='required', target=dict(
+        affiliations=['undergrad'], statuses=['enrolled'], grades=[4, 5]))), headers=internal)
+    titles = lambda: [p['title'] for p in client.get('/posts', headers=auth).json()['items'] if p['matches_me']]
+    client.put('/users/me/profile', json={'grade': 5, 'major': '컴퓨터학부'}, headers=auth)           # 초과학기
+    assert titles() == ['졸업예정자 재학생']
+    client.put('/users/me/profile', json={'grade': 3, 'major': '컴퓨터학부'}, headers=auth)
+    assert titles() == []
+    client.put('/users/me/profile', json={'grade': 4, 'major': '컴퓨터학부', 'enrollment_status': 'leave'}, headers=auth)
+    assert titles() == []                                                                          # 휴학생 제외
+    client.put('/users/me/profile', json={'major': '컴퓨터학부', 'enrollment_status': 'graduated'}, headers=auth)
+    assert titles() == []                                                                          # 졸업생 제외(학년이 null 이어도)
+    assert client.put('/users/me/profile', json={'grade': 6}, headers=auth).status_code == 422
+
+
 def test_my_events_and_schedule(client, internal, auth):
     pid = client.post('/internal/posts', json=_post(1), headers=internal).json()['id']
     assert client.post('/me/events', json={'post_id': pid}, headers=auth).status_code == 201
@@ -57,7 +72,9 @@ def test_my_events_and_schedule(client, internal, auth):
     assert client.get('/schedule/upcoming', headers=auth).json() == []
 
 
-def test_academic_and_cafeteria(client, internal):
+def test_academic_and_cafeteria(client, internal, monkeypatch):
+    from suriefing.api.services import cafeteria
+    monkeypatch.setattr(cafeteria, 'CAFETERIA_OVERRIDES', [])   # 실제 방학 운영 변경과 무관하게 검사
     d = today_kst()
     client.put('/internal/academic-events', headers=internal, json={'events': [{'title': '기말고사', 'start_date': d.isoformat()}]})
     client.put('/internal/meals', headers=internal, json={'meals': [dict(
@@ -65,6 +82,9 @@ def test_academic_and_cafeteria(client, internal):
     home = client.get('/home').json()
     assert home['upcoming_events'][0]['title'] == '기말고사' and home['nickname'] is None
     assert home['today_meals'][0]['meals'][0]['menu'] == ['밥', '국']
+    assert home['today_meals'][0]['message'] is None
+    other = client.get('/cafeteria', params={'date': (d + timedelta(days=30)).isoformat()}).json()
+    assert other['cafeterias'][0]['meals'] == [] and other['cafeterias'][0]['message'] == '등록된 식단이 없습니다'
     week = client.get('/cafeteria/week').json()
     assert len(week['days']) == 7
 
@@ -72,24 +92,49 @@ def test_academic_and_cafeteria(client, internal):
 def test_buildings_follow_and_push(client, internal, auth, monkeypatch):
     sent = []
     monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **kw: sent.append(kw) or True)
+    notify = lambda: client.post('/internal/notify/new-posts', headers=internal)
     client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
 
     client.post('/internal/posts', json=_post(1, analysis=dict(importance='normal', target=dict())), headers=internal)
+    notify()
     assert sent == []                                              # 일반 공지 + 팔로우 없음 → 알림 없음
     bid = next(b['id'] for b in client.get('/buildings').json() if b['name'] == '기숙사')
     assert client.put(f'/buildings/{bid}/follow', headers=auth).status_code == 204
     client.post('/internal/posts', json=_post(2, analysis=dict(importance='normal', target=dict())), headers=internal)
+    notify()
     assert len(sent) == 1                                          # 팔로우한 건물의 공지 → 알림
     client.post('/internal/posts', json=_post(2, analysis=dict(importance='normal', target=dict())), headers=internal)
+    notify()
     assert len(sent) == 1                                          # 같은 글 재수집 → 중복 알림 없음
     client.post('/internal/posts', json=_post(3, analysis=dict(importance='urgent', target=dict(grades=[2]))), headers=internal)
+    notify()
     client.put('/users/me/profile', json={'grade': 4}, headers=auth)
     client.post('/internal/posts', json=_post(4, analysis=dict(importance='urgent', target=dict(grades=[2]))), headers=internal)
+    notify()
     assert len(sent) == 2                                          # 긴급이어도 대상(2학년)이 아니면 알림 없음 (3번은 프로필 설정 전이라 발송됨)
     client.patch('/users/me/settings', json={'notify_enabled': False}, headers=auth)
     client.post('/internal/posts', json=_post(5, analysis=dict(importance='urgent', target=dict())), headers=internal)
+    notify()
     assert len(sent) == 2                                          # 알림 끄면 발송 안 함
     assert client.get('/buildings?following=true', headers=auth).json()[0]['followed'] is True
+
+
+def test_새_공지가_여러_건이면_한_통으로_묶는다(client, internal, auth, monkeypatch):
+    sent = []
+    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **kw: sent.append(kw) or True)
+    client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
+    for i in (1, 2, 3, 4, 5):
+        client.post('/internal/posts', json=_post(i, analysis=dict(importance='required', target=dict())), headers=internal)
+    assert sent == []                                      # 저장만으로는 알림이 가지 않는다
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 1 and sent[0]['title'] == '오늘 5개의 공지가 새로 등록됐어요'
+    assert sent[0]['tag'].startswith('new-posts-') and sent[0]['url'] == '/notices' and sent[0]['body'].endswith('외 2건')
+    client.post('/internal/posts', json=_post(6, analysis=dict(importance='required', target=dict())), headers=internal)
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 2 and sent[1]['title'].startswith('[필수] ') and sent[1]['tag'].startswith('new-posts-')   # 1건이면 개별 형식
+    assert sent[1]['url'].startswith('/notices/')
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 2                                  # 재호출해도 중복 없음
 
 
 def test_old_posts_do_not_push(client, internal, auth, monkeypatch):
@@ -117,7 +162,8 @@ def test_reminders(client, internal, auth, monkeypatch):
     client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
     client.post('/me/events', headers=auth, json={'title': '내 일정', 'start_date': (today_kst() + timedelta(days=1)).isoformat()})
     client.post('/internal/reminders/run', headers=internal)
-    assert len(sent) == 1 and sent[0]['title'].startswith('D-1')
+    assert len(sent) == 1 and sent[0]['title'] == '[D-1] 내 일정' and sent[0]['tag'].startswith('dday-')
+    assert sent[0]['body'] == '내 일정에 담은 일정이 시작되기 1일 전이에요.'
     client.post('/internal/reminders/run', headers=internal)
     assert len(sent) == 1   # 같은 날 재실행해도 중복 없음
 

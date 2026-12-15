@@ -5,13 +5,14 @@ from datetime import date, timedelta
 from pydantic import BaseModel
 
 from suriefing.crawler.ai.base import AnalysisInput
-from suriefing.shared.enums import Affiliation, AlertKind, Category, Importance
+from suriefing.shared.enums import MAX_GRADE, Affiliation, AlertKind, Category, EnrollmentStatus, Importance
 from suriefing.shared.schemas.ingest import ActivityIn, Analysis, SessionIn, Target
 
 
 class AiTarget(BaseModel):
     """Claude 에게 요구하는 출력 스키마(structured output). 기본값 없이 모든 항목을 채우게 한다."""
     affiliations: list[Affiliation]
+    statuses: list[EnrollmentStatus]
     grades: list[int]
     majors: list[str]
     dorm_only: bool
@@ -30,12 +31,8 @@ class AiSession(BaseModel):
 
 
 class AiActivity(BaseModel):
-    """공지 안의 활동 하나(프로그램·행사·신청 건). 공지에 적힌 값만 채우고 없으면 null."""
+    """공지 안의 활동 하나 = 일정 하나(신청 기간·발표·행사 등). 공지에 적힌 값만 채우고 없으면 null."""
     title: str
-    apply_start: date | None
-    apply_end: date | None
-    apply_start_time: str | None
-    apply_end_time: str | None
     start_date: date | None
     end_date: date | None
     start_time: str | None
@@ -54,7 +51,7 @@ class AiResult(BaseModel):
     activities: list[AiActivity]
 
 
-MAX_ACTIVITIES = 10
+MAX_ACTIVITIES = 15   # 신청·발표·행사가 각각 활동이 되므로 넉넉하게
 MAX_SESSIONS = 20
 _TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
 
@@ -115,13 +112,11 @@ def to_sessions(items: list[AiSession], posted: date) -> list[SessionIn]:
 
 def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
     """날짜가 하나도 없는 활동(일정으로 담을 수 없음)은 버리고, 값의 범위를 정리한다.
-    세부 일정이 있으면 활동의 시작·종료일은 세부 일정에서 구하고 시각은 비운다(시각은 세부 일정마다 다르므로)."""
+    세부 일정이 있으면 활동의 시작·종료일은 세부 일정에서 구하고 시각은 비운다(시각은 세부 일정마다 다르므로).
+    날짜 하나가 마감일뿐이면 start_date 는 비우고 end_date·end_time 만 쓴다."""
     out: list[ActivityIn] = []
     for a in items:
-        apply_start, apply_end = _in_range(a.apply_start, posted), _in_range(a.apply_end, posted)
         start, end = _in_range(a.start_date, posted), _in_range(a.end_date, posted)
-        if apply_start and apply_end and apply_end < apply_start:
-            apply_start = None
         title = _clean(a.title, 100)
         sessions = to_sessions(a.sessions, posted)
         start_time, end_time, location = _time(a.start_time), _time(a.end_time), _clean(a.location, 100)
@@ -136,13 +131,12 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
             last = max(x.end_date or x.start_date for x in sessions)
             end = last if last > start else None
             start_time = end_time = None
-        if not title or not (apply_end or apply_start or start):
+        if not title or not (start or end):
             continue
+        # 마감일만 있는 활동은 start_date 없이 end_date·end_time 만 쓴다
         out.append(ActivityIn(
-            title=title, apply_start=apply_start, apply_end=apply_end,
-            apply_start_time=_time(a.apply_start_time) if apply_start else None, apply_end_time=_time(a.apply_end_time) if apply_end else None,
-            start_date=start, end_date=_clean_end(start, end), start_time=start_time if start else None,
-            end_time=end_time if (start and start_time) else None, location=location, alert_kind=alert_kind, sessions=sessions))
+            title=title, start_date=start, end_date=end if start is None else _clean_end(start, end), start_time=start_time if start else None,
+            end_time=end_time, location=location, alert_kind=alert_kind, sessions=sessions))
         if len(out) >= MAX_ACTIVITIES:
             break
     return out
@@ -150,13 +144,12 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
 
 def to_analysis(result: AiResult, item: AnalysisInput, model: str) -> Analysis:
     t = result.target
-    target = Target(affiliations=[a.value for a in t.affiliations], grades=[g for g in t.grades if 1 <= g <= 6],
+    target = Target(affiliations=[a.value for a in t.affiliations], statuses=[s.value for s in t.statuses],
+                    grades=sorted({g for g in t.grades if 1 <= g <= MAX_GRADE}),
                     majors=[m[:50] for m in t.majors][:10], dorm_only=t.dorm_only, international_only=t.international_only,
                     shuttle_only=t.shuttle_only)
     summary = re.sub(r'\s+', ' ', result.summary).strip()[:200] or item.title
     activities = to_activities(result.activities, item.posted_date)
     deadline = _deadline(result.deadline, item.posted_date)
-    if deadline is None:  # 공지 전체 마감이 비었으면 활동들의 신청 마감 중 가장 이른 것
-        deadline = min((a.apply_end for a in activities if a.apply_end and a.apply_end >= item.posted_date), default=None)
     return Analysis(category=result.category, importance=result.importance, summary=summary, deadline=deadline, target=target,
                     activities=activities, model=model)

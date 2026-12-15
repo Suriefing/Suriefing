@@ -32,7 +32,7 @@ class UserProfile(Base):
     affiliation: Mapped[str] = mapped_column(String(20), default='undergrad')   # undergrad|grad|staff
     major: Mapped[str | None] = mapped_column(String(100))
     enrollment_status: Mapped[str] = mapped_column(String(20), default='enrolled')  # enrolled|leave|graduated
-    grade: Mapped[int | None] = mapped_column(Integer)                         # 1~4(학부), 대학원은 null
+    grade: Mapped[int | None] = mapped_column(Integer)                         # 1~4(학부), 5=초과학기, 대학원은 null
     dorm_resident: Mapped[bool] = mapped_column(Boolean, default=False)
     international_student: Mapped[bool] = mapped_column(Boolean, default=False)
     shuttle_user: Mapped[bool] = mapped_column(Boolean, default=False)          # 셔틀버스 이용
@@ -122,14 +122,11 @@ class PostActivity(Base):
     post_id: Mapped[int] = mapped_column(ForeignKey('posts.id', ondelete='CASCADE'), index=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     title: Mapped[str] = mapped_column(String(100))                # 캘린더용 짧은 일정명
-    apply_start: Mapped[date | None] = mapped_column(Date)         # 신청 시작일
-    apply_end: Mapped[date | None] = mapped_column(Date)           # 신청 마감일
-    apply_start_time: Mapped[str | None] = mapped_column(String(5))  # 신청 시작 시각 'HH:MM' (신청 시작일 당일)
-    apply_end_time: Mapped[str | None] = mapped_column(String(5))    # 신청 마감 시각 'HH:MM' (마감일 당일)
-    start_date: Mapped[date | None] = mapped_column(Date)          # 활동 시작일 (세부 일정이 있으면 그중 가장 이른 날)
-    end_date: Mapped[date | None] = mapped_column(Date)            # 활동 종료일(하루면 null, 세부 일정이 있으면 가장 늦은 날)
-    start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00' (세부 일정이 있으면 null)
-    end_time: Mapped[str | None] = mapped_column(String(5))
+    # 활동은 일정 하나(날짜 또는 기간 하나)다. 신청 기간·합격자 발표·행사 일시는 각각 별도의 활동으로 저장한다.
+    start_date: Mapped[date | None] = mapped_column(Date)          # 시작일 (세부 일정이 있으면 그중 가장 이른 날). 마감일만 있는 일정은 null
+    end_date: Mapped[date | None] = mapped_column(Date)            # 종료일(하루면 null, 세부 일정이 있으면 가장 늦은 날). 마감일만 있으면 마감일
+    start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00' 시작일의 시각. 세부 일정이 있으면 null
+    end_time: Mapped[str | None] = mapped_column(String(5))        # 종료일의 시각(날짜 하나에 '17:00까지'만 있으면 그 시각)
     location: Mapped[str | None] = mapped_column(String(100))      # 예: 미래혁신관 111호
     # 시설·행사 소식의 종류: power(정전)|water(단수)|network(인터넷)|construction(공사)|event(축제·행사). 캠퍼스맵 '건물 소식'에 쓴다
     alert_kind: Mapped[str | None] = mapped_column(String(20))
@@ -220,21 +217,14 @@ class UserEvent(Base):
     post_id: Mapped[int | None] = mapped_column(ForeignKey('posts.id', ondelete='SET NULL'))
     activity_id: Mapped[int | None] = mapped_column(ForeignKey('post_activities.id', ondelete='SET NULL'))
     title: Mapped[str] = mapped_column(String(300))
-    # start_date~end_date: 이 일정이 차지하는 전체 기간(신청 시작 ~ 활동 종료). 정렬·알림·겹침 조회의 기준.
+    # start_date~end_date: 이 일정의 날짜(세부 일정이 있으면 그 전체 범위). 정렬·알림·겹침 조회의 기준. 활동을 담았다면 활동 시점의 사본이다.
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
-    # 활동 일정 담기일 때만 채워진다(활동 시점의 사본). 달력에는 신청 기간과 활동 기간이 따로 표시된다.
-    apply_start: Mapped[date | None] = mapped_column(Date)
-    apply_end: Mapped[date | None] = mapped_column(Date)
-    apply_start_time: Mapped[str | None] = mapped_column(String(5))
-    apply_end_time: Mapped[str | None] = mapped_column(String(5))
-    activity_start: Mapped[date | None] = mapped_column(Date)
-    activity_end: Mapped[date | None] = mapped_column(Date)
     start_time: Mapped[str | None] = mapped_column(String(5))
     end_time: Mapped[str | None] = mapped_column(String(5))
     location: Mapped[str | None] = mapped_column(String(100))
     alert_kind: Mapped[str | None] = mapped_column(String(20))
-    # 세부 일정 사본 [{start_date,end_date,start_time,end_time,location,campus_wide,buildings:[{id,name}]}]. 있으면 활동 기간 줄이 세부 일정마다 나온다
+    # 세부 일정 사본 [{start_date,end_date,start_time,end_time,location,campus_wide,buildings:[{id,name}]}]. 있으면 달력에 세부 일정마다 한 줄이 나온다
     sessions: Mapped[list | None] = mapped_column(JSON)
     memo: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
