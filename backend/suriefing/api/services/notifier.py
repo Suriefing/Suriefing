@@ -48,7 +48,7 @@ def _wanted(db: Session, user: User, post: Post, min_weight: int) -> bool:
 
 def notify_new_posts() -> dict:
     """새 공지 알림. 크롤링이 끝난 뒤 한 번 호출한다(BackgroundTasks 에서 실행되므로 자기 세션을 연다).
-    사용자별로 아직 알리지 않은 최근 글을 모아, 1건이면 그 글을, 2건 이상이면 '오늘 n개의 공지가 새로 등록됐어요' 한 통으로 보낸다."""
+    사용자별로 아직 알리지 않은 최근 글을 모아, 1건이면 그 글을, 2건 이상이면 'n개의 공지가 새로 등록됐어요' 한 통으로 보낸다."""
     min_weight = IMPORTANCE_WEIGHT[Importance(settings.push_min_importance)]
     sent_users = total = 0
     with SessionLocal() as db:
@@ -74,7 +74,7 @@ def notify_new_posts() -> dict:
                 top = sorted(todo, key=lambda p: (-IMPORTANCE_WEIGHT[Importance(p.importance)], -p.posted_at.timestamp()))
                 titles = ' · '.join(p.title for p in top[:SUMMARY_TITLES])
                 rest = f' 외 {len(top) - SUMMARY_TITLES}건' if len(top) > SUMMARY_TITLES else ''
-                payload = dict(title=f'오늘 {len(todo)}개의 공지가 새로 등록됐어요', body=f'{titles}{rest}', url='/notices')
+                payload = dict(title=f'{len(todo)}개의 공지가 새로 등록됐어요', body=f'{titles}{rest}', url='/?unread=1')
             if _send_to_user(db, user, tag=f'new-posts-{int(utcnow().timestamp())}', **payload):
                 sent_users += 1
     logger.info('새 공지 알림 완료: 발송 사용자=%d명, 대상 글 %d건', sent_users, total)

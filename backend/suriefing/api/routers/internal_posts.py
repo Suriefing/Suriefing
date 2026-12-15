@@ -10,7 +10,7 @@ from suriefing.shared.schemas.ingest import FilterNewIn, FilterNewOut, PostIn, P
 router = APIRouter(prefix='/internal/posts', tags=['internal'], dependencies=[Depends(require_internal_key)])
 
 
-@router.post('/filter-new', response_model=FilterNewOut, summary='아직 DB에 없는 공지만 골라내기')
+@router.post('/filter-new', response_model=FilterNewOut, response_model_exclude_none=True, summary='아직 DB에 없는 공지만 골라내기')
 def filter_new(body: FilterNewIn, db: Session = Depends(get_db)):
     return FilterNewOut(new=ingest_posts.find_new(db, body))
 
@@ -22,3 +22,9 @@ def upsert(body: PostIn, db: Session = Depends(get_db)):
     except ValueError as e:
         raise HTTPException(422, str(e))
     return PostUpsertOut(id=post.id, created=created)
+
+
+@router.post('/dedupe', summary='이미 저장된 중복 공지 정리(다른 게시판의 같은 글). apply=false 는 대상만 보여 준다')
+def dedupe(apply: bool = False, db: Session = Depends(get_db)):
+    items = ingest_posts.dedupe_existing(db, apply)
+    return {'applied': apply, 'count': len(items), 'items': items}

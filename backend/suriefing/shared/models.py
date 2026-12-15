@@ -128,7 +128,7 @@ class PostActivity(Base):
     start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00' 시작일의 시각. 세부 일정이 있으면 null
     end_time: Mapped[str | None] = mapped_column(String(5))        # 종료일의 시각(날짜 하나에 '17:00까지'만 있으면 그 시각)
     location: Mapped[str | None] = mapped_column(String(100))      # 예: 미래혁신관 111호
-    # 시설·행사 소식의 종류: power(정전)|water(단수)|network(인터넷)|construction(공사)|event(축제·행사). 캠퍼스맵 '건물 소식'에 쓴다
+    # 시설·행사 소식의 종류: power(정전)|water(단수)|network(인터넷)|construction(공사)|event(행사)|open(개방). 캠퍼스맵 '건물 소식'에 쓴다
     alert_kind: Mapped[str | None] = mapped_column(String(20))
 
     post: Mapped[Post] = relationship(back_populates='activities')
@@ -170,6 +170,15 @@ class PostRead(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
     post_id: Mapped[int] = mapped_column(ForeignKey('posts.id', ondelete='CASCADE'), primary_key=True)
     read_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PostBookmark(Base):
+    """사용자가 별표로 저장한 공지. '저장한 공지만 보기'에 쓴다."""
+    __tablename__ = 'post_bookmarks'
+
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey('posts.id', ondelete='CASCADE'), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class PostBuilding(Base):

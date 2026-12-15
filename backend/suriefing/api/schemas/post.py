@@ -35,7 +35,7 @@ class ActivityOut(BaseModel):
     start_time: str | None           # 'HH:MM' 시작일의 시각. 세부 일정이 있으면 null
     end_time: str | None
     location: str | None
-    alert_kind: str | None           # power|water|network|construction|event (시설·행사 소식)
+    alert_kind: str | None           # power|water|network|construction|event|open (시설·행사·개방 소식)
     sessions: list[SessionOut]       # 날짜·건물이 다른 세부 일정(없으면 빈 목록). 활동 하나를 담으면 세부 일정이 모두 일정에 들어간다
     saved: bool | None = None        # 로그인 시: 이 활동을 내 일정에 담았는지
     saved_event_id: int | None = None
@@ -60,6 +60,7 @@ class PostOut(BaseModel):
     saved: bool | None = None        # 로그인 시: 내 일정에 담았는지
     saved_event_id: int | None = None  # 담았다면 그 일정 id (취소할 때 DELETE /me/events/{id} 에 쓴다)
     is_read: bool | None = None      # 로그인 시: 상세를 열어 본 공지인지 (PUT /posts/{id}/read 로 기록)
+    bookmarked: bool | None = None   # 로그인 시: 별표로 저장한 공지인지 (PUT|DELETE /posts/{id}/bookmark)
 
 
 class PostDetailOut(PostOut):

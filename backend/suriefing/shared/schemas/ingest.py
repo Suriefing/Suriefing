@@ -36,7 +36,7 @@ class ActivityIn(BaseModel):
     start_time: str | None = None               # 'HH:MM' 시작일의 시각
     end_time: str | None = None                 # 종료일의 시각(날짜 하나에 '17:00까지'만 있으면 그 시각)
     location: str | None = None
-    alert_kind: str | None = None               # power|water|network|construction|event (시설·행사 소식일 때)
+    alert_kind: str | None = None               # power|water|network|construction|event|open (시설·행사·개방 소식일 때)
     sessions: list[SessionIn] = Field(default_factory=list)   # 날짜·건물이 다른 세부 일정(없으면 빈 목록)
 
 
@@ -67,6 +67,10 @@ class PostIn(BaseModel):
 class PostKey(BaseModel):
     channel_key: str
     external_id: str
+    # 아래 셋은 선택. 보내면 다른 게시판에 이미 같은 글(제목·게시일·작성자가 같음)이 있는지도 확인한다(중복 등록 방지)
+    title: str | None = None
+    author: str | None = None
+    posted_at: datetime | None = None
 
 
 class FilterNewIn(BaseModel):

@@ -65,7 +65,7 @@ def filter_new(api: ApiClient, channel: str, posts: list[RawPost]) -> list[RawPo
     new_ids: set[str] = set()
     for i in range(0, len(posts), FILTER_CHUNK):
         chunk = posts[i:i + FILTER_CHUNK]
-        new_ids |= {k.external_id for k in api.filter_new([PostKey(channel_key=channel, external_id=p.external_id) for p in chunk])}
+        new_ids |= {k.external_id for k in api.filter_new([PostKey(channel_key=channel, external_id=p.external_id, title=p.title, author=p.author, posted_at=p.posted_at) for p in chunk])}
     return [p for p in posts if p.external_id in new_ids]
 
 

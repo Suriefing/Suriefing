@@ -75,12 +75,13 @@ Dockerfile, compose.yml, deploy/   API 이미지, api+tunnel(공식 이미지) �
 - **사이트 구조가 바뀌면** 해당 `crawler/sources/*.py` 하나만 고친다. 새 사이트는 `PostSource`/`DataSource` 를 상속한 파일을 만들고 `sources/__init__.py` 의 `REGISTRY` 에 등록, 공지 채널이면 `shared/seed/channels.py` 에도 추가 후 시드를 다시 실행.
 - **AI 분석**: 기본은 Claude Haiku 5.5(`ANTHROPIC_API_KEY` 필요). 응답 형식은 structured output(JSON 스키마)으로 강제하고, 시스템 프롬프트 캐시는 기본 꺼짐(`AI_PROMPT_CACHE=true` 로 켬. 프롬프트가 최소 캐시 길이 512토큰보다 짧으면 켜도 적용되지 않음). 키가 없거나 호출이 실패하면 규칙 기반(heuristic)으로 자동 대체되어 크롤링이 멈추지 않는다. LLM 없이 돌리려면 `AI_PROVIDER=heuristic`.
 - 일부만 실행: `uv run python -m suriefing.crawler --only dorm,library`
+- **중복 공지**: 같은 글이 여러 게시판에 올라오면(제목·작성자·게시일 같음, 공백·기호 표기 차이는 무시) 구체적인 게시판 글 하나만 남긴다(통합공지 글은 대체). 이미 저장된 중복은 `POST /internal/posts/dedupe?apply=true` 로 정리(먼저 `apply=false` 로 대상 확인).
 - **AI가 뽑는 것**: 분류·중요도·한 줄 요약·마감일·대상(소속·학적·학년·전공·기숙사·유학생·셔틀)·활동. 프롬프트는 `crawler/ai/prompt.py`, 결과 정리는 `crawler/ai/parsing.py`. 프롬프트를 고친 뒤에는 결과가 글마다 조금씩 달라질 수 있으니 문제 공지로 실제 분석을 돌려 확인한다.
 - **활동 = 일정 하나**: 신청 기간, 합격자 발표, 행사 일시, 납부 기간은 각각 별도의 활동(`start_date`~`end_date`, `start_time`/`end_time`)이다. 마감일만 있으면 `start_date` 없이 `end_date`·`end_time` 만 저장하고, 일정에 담을 때 마감일·마감 시각이 일정의 시작일·시작 시각이 된다. 같은 일의 여러 회차·건물별 일정은 `sessions`(세부 일정)에 담는다. 정전·단수·인터넷·공사·행사는 `alert_kind` 로 표시되어 캠퍼스맵 건물 소식이 된다.
 
 ## 알림 (웹 푸시)
 크롤러가 모든 소스를 돌린 뒤 `POST /internal/notify/new-posts` 를 한 번 호출하고, `--reminders` 를 붙이면 `POST /internal/reminders/run` 도 호출한다.
-- **새 공지**: 대상에 해당하고 (중요도 `PUSH_MIN_IMPORTANCE` 이상이거나 팔로우한 건물의 글인) 사용자에게, 게시 48시간 안의 글만. 사용자별로 글이 1건이면 `[필수] 제목`+요약, 2건 이상이면 `오늘 n개의 공지가 새로 등록됐어요` 한 통.
+- **새 공지**: 대상에 해당하고 (중요도 `PUSH_MIN_IMPORTANCE` 이상이거나 팔로우한 건물의 글인) 사용자에게, 게시 48시간 안의 글만. 사용자별로 글이 1건이면 `[필수] 제목`+요약, 2건 이상이면 `n개의 공지가 새로 등록됐어요` 한 통.
 - **팔로우한 건물 소식**: 내가 팔로우한 건물의 정전·단수·인터넷 장애·공사가 진행 중이거나 7일 안에 시작하면 한 번 알린다(여러 건이면 한 통). 이 소식을 일정에 담았다면 D-n 알림은 보내지 않는다.
 - **내 일정 D-n**: `[D-3] 일정명`, 당일은 `[D-Day]`. 기간 일정은 시작일과 끝나는 날에 각각.
 - 알림마다 `tag` 가 달라 기기에서 서로 대체되지 않고 쌓인다. 알림을 끈 사용자(`notify_enabled=false`)에게는 가지 않고, 같은 알림은 `notification_logs` 로 한 번만 보낸다.

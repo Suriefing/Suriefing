@@ -357,3 +357,15 @@ def test_마감일만_있으면_end_date와_end_time만_쓴다(client, internal,
     assert act['start_date'] is None and act['end_date'] == (t + timedelta(days=2)).isoformat() and act['end_time'] == '17:00'
     ev = client.post('/me/events', json={'activity_id': act['id']}, headers=auth).json()           # 마감일·마감 시각이 일정의 시작일·시작 시각이 된다
     assert ev['start_date'] == act['end_date'] and ev['end_date'] is None and ev['start_time'] == '17:00' and ev['end_time'] is None
+
+
+def test_개방_소식은_open으로_건물에_붙는다(client, internal):
+    t = today_kst()
+    body = dict(channel_key='library', external_id='880', title='열람실 24시간 개방', url='https://x/880', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(summary='s', model='t', activities=[dict(title='열람실 24시간 개방', start_date=t.isoformat(), end_date=(t + timedelta(days=5)).isoformat(),
+                                                                       location='중앙도서관 자유열람실', alert_kind='open')]))
+    client.post('/internal/posts', json=body, headers=internal)
+    lib = {b['name']: b for b in client.get('/buildings').json()}['중앙도서관']['alerts']
+    assert [(a['kind'], a['activity_title']) for a in lib] == [('open', '열람실 24시간 개방')] and lib[0]['active'] is True
+    a = _analysis([_act(title='개방', start_date=date(2026, 12, 2), alert_kind='open')]).activities[0]
+    assert a.alert_kind == 'open'
