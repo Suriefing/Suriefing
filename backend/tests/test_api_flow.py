@@ -384,3 +384,81 @@ def test_대상자_필터는_최근_500건이_아니라_전체에서_거른다(c
         client.post('/internal/posts', json=_post(n, title=f'학부 {n}', analysis=dict(importance='normal', target=dict(affiliations=['undergrad']))), headers=internal)
     res = client.get('/posts', params={'affiliation': 'staff'}).json()
     assert [p['title'] for p in res['items']] == ['오래된 교직원 공지'] and res['total'] == 1
+
+
+# ── 여러 게시판에 같은 글이 올라온 경우 ─────────────────────────────
+
+
+def _dup(i, channel, **over):
+    base = dict(channel_key=channel, title='[취업지원처] 12월 뉴스레터', author='취업지원처', posted_at='2026-11-30T15:00:00+09:00')
+    return _post(i, **{**base, **over})
+
+
+def _key(i, channel, **over):
+    return {**dict(channel_key=channel, external_id=str(i), title='[취업지원처] 12월 뉴스레터', author='취업지원처', posted_at='2026-11-30T15:00:00+09:00'), **over}
+
+
+def test_구체적인_게시판이_먼저면_통합공지의_같은_글은_저장하지_않는다(client, internal):
+    assert client.post('/internal/posts', json=_dup(1, 'notice_job'), headers=internal).json()['created'] is True
+    new = client.post('/internal/posts/filter-new', headers=internal, json={'items': [_key(2, 'notice_main'), _key(3, 'notice_main', title='다른 글')]}).json()['new']
+    assert [k['external_id'] for k in new] == ['3']                                 # 같은 제목·게시일·작성자: 건너뜀
+    r = client.post('/internal/posts', json=_dup(2, 'notice_main'), headers=internal).json()
+    assert r['created'] is False                                                    # 크롤러가 막지 못해도 저장 단계에서 막는다
+    assert client.get('/posts').json()['total'] == 1 and client.get('/posts').json()['items'][0]['channel']['key'] == 'notice_job'
+
+
+def test_통합공지에_먼저_있으면_구체적인_게시판_글이_대신하고_사용자_기록을_이어받는다(client, internal, auth, monkeypatch):
+    from suriefing.api.services import push_sender
+    sent = []
+    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **p: sent.append(p['title']) or True)
+    now = f'{today_kst().isoformat()}T09:00:00+09:00'      # 알림은 게시 48시간 안의 글만
+    client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
+    old = client.post('/internal/posts', json=_dup(1, 'notice_main', posted_at=now, analysis=dict(importance='urgent', summary='s', target=dict(), model='t')), headers=internal).json()['id']
+    client.put(f'/posts/{old}/read', headers=auth)
+    client.put(f'/posts/{old}/bookmark', headers=auth)
+    eid = client.post('/me/events', json={'post_id': old, 'start_date': today_kst().isoformat()}, headers=auth).json()['id']
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 1                                                           # 통합공지 글은 알렸다
+
+    new_keys = client.post('/internal/posts/filter-new', headers=internal, json={'items': [_key(5, 'notice_job', posted_at=now)]}).json()['new']
+    assert len(new_keys) == 1                                                       # 구체적인 게시판 글은 새 글로 받는다
+    new = client.post('/internal/posts', json=_dup(5, 'notice_job', posted_at=now, analysis=dict(importance='urgent', summary='s', target=dict(), model='t')), headers=internal).json()
+    assert new['created'] is True and new['id'] != old
+    posts = client.get('/posts', headers=auth).json()['items']
+    assert [(p['id'], p['channel']['key']) for p in posts] == [(new['id'], 'notice_job')]      # 통합공지 글은 사라졌다
+    assert posts[0]['is_read'] is True and posts[0]['bookmarked'] is True and posts[0]['saved'] is True   # 읽음·별표·담은 일정을 이어받는다
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 1                                                           # 같은 글을 두 번 알리지 않는다
+    assert client.get(f'/posts/{old}').status_code == 404
+    assert eid                                                                      # 담은 일정은 그대로 남는다
+
+
+def test_제목이나_작성자가_다르면_중복이_아니다(client, internal):
+    client.post('/internal/posts', json=_dup(1, 'notice_job'), headers=internal)
+    assert client.post('/internal/posts', json=_dup(2, 'notice_main', author='다른부서'), headers=internal).json()['created'] is True
+    assert client.get('/posts').json()['total'] == 2
+
+
+def test_이미_저장된_중복_공지를_정리한다(client, internal):
+    # 예전 크롤러(중복 확인 없음)가 저장한 상황을 직접 만든다: 통합공지 → 취업 순으로 같은 글 2건 + 겹치지 않는 글
+    from suriefing.api.services import ingest_posts
+    from suriefing.shared.database import SessionLocal
+    for i, ch in ((1, 'notice_main'), (2, 'notice_job')):
+        body = _dup(i, ch)
+        with SessionLocal() as db:       # 중복 방지 없이 넣기 위해 확인 함수를 잠시 끈다
+            orig = ingest_posts._duplicates
+            ingest_posts._duplicates = lambda *a, **k: []
+            try:
+                from suriefing.shared.schemas.ingest import PostIn
+                ingest_posts.upsert_post(db, PostIn(**body))
+            finally:
+                ingest_posts._duplicates = orig
+    client.post('/internal/posts', json=_post(9, title='다른 글'), headers=internal)
+    assert client.get('/posts').json()['total'] == 3
+    dry = client.post('/internal/posts/dedupe', headers=internal).json()
+    assert dry['applied'] is False and dry['count'] == 1 and dry['items'][0]['keep']['channel'] == 'notice_job' and dry['items'][0]['remove']['channel'] == 'notice_main'
+    assert client.get('/posts').json()['total'] == 3                                  # 대상만 보여 줄 뿐 지우지 않는다
+    done = client.post('/internal/posts/dedupe', params={'apply': True}, headers=internal).json()
+    assert done['applied'] is True and done['count'] == 1
+    assert sorted(p['channel']['key'] for p in client.get('/posts').json()['items']) == ['dorm', 'notice_job']
+    assert client.post('/internal/posts/dedupe', params={'apply': True}, headers=internal).json()['count'] == 0
