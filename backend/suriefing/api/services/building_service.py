@@ -8,11 +8,14 @@ from sqlalchemy.orm import Session, selectinload
 from suriefing.api.schemas.building import AlertOut, BuildingOut
 from suriefing.api.schemas.post import BuildingRef
 from suriefing.api.services.building_linker import resolve_buildings
-from suriefing.shared.manual_data import MANUAL_ALERTS
+from suriefing.shared.manual_data import CAMPUS_ALERT_KINDS, MANUAL_ALERTS
 from suriefing.shared.models import Building, Post, PostActivity, PostActivitySession, PostBuilding, User, UserBuilding
 from suriefing.shared.time_utils import today_kst, utcnow
 
 RECENT_DAYS = 30
+# 같은 소식인지 볼 때 제목을 비교하지 않는 종류. 같은 건물·날짜·시각의 정전·단수·개방은 제목이 달라도(예: '24시간 개방' / '24시간 운영') 같은 소식이다.
+# 행사는 같은 날 같은 건물에서 서로 다른 행사가 열릴 수 있어 제목까지 비교한다.
+TITLE_IGNORED_KINDS = {'power', 'water', 'network', 'construction', 'open'}
 ALERT_AHEAD_DAYS = 30   # 소식은 지금 진행 중인 것과 앞으로 이 기간 안에 시작하는 것만 보여준다
 
 
@@ -31,7 +34,7 @@ def collect_alerts(db: Session) -> tuple[dict[int, list[AlertOut]], list[AlertOu
     - 세부 일정(sessions)이 있으면 줄마다 적힌 건물에 붙인다.
     - 없으면 AI 가 활동마다 뽑은 건물(activity_buildings), 없으면 활동의 장소(location)에서 건물을 찾아 붙인다. 그래도 못 찾으면 공지의 관련 건물이 하나뿐일 때만 그 건물에 붙이고(둘 이상이면 붙이지 않는다), 건물이 하나도 없으면 캠퍼스 전체 소식이다.
     소식(alert_kind)이 붙은 활동만 맵에 올린다. 근로학생 모집 같은 일반 활동은 장소가 건물이어도 올리지 않는다.
-    같은 소식이 재공지로 여러 공지에 있으면(종류·제목·날짜·시각·대상 범위가 같음) 가장 최근에 게시된 공지의 것만 남긴다."""
+    같은 소식이 재공지로 여러 공지에 있으면(종류·날짜·시각·대상 범위가 같고, 행사는 제목도 같음) 가장 최근에 게시된 공지의 것만 남긴다."""
     today = today_kst()
     limit = today + timedelta(days=ALERT_AHEAD_DAYS)
     acts = db.scalars(select(PostActivity).where(PostActivity.alert_kind.is_not(None)).options(
@@ -65,7 +68,7 @@ def collect_alerts(db: Session) -> tuple[dict[int, list[AlertOut]], list[AlertOu
             if (end or start) < today or start > limit:
                 continue
             scope = None if (wide or not building_ids) else tuple(sorted(set(building_ids)))     # None = 본교 전체
-            key = (kind, _title_key(act.title), start, end, st, et, scope)
+            key = (kind, None if kind in TITLE_IGNORED_KINDS else _title_key(act.title), start, end, st, et, scope)
             newest = (act.post.posted_at, act.post_id)
             if key in unique and unique[key][0] >= newest:
                 continue
@@ -107,13 +110,14 @@ def _add_manual_alerts(db: Session, today, by_building: dict[int, list[AlertOut]
 
 
 def campus_alerts(db: Session) -> list[AlertOut]:
-    """캠퍼스 소식: 본교 전체 소식 + 모든 건물의 소식을 합친 것(오늘 진행 중이거나 앞으로 시작하는 것). 같은 소식이 여러 건물에 붙어 있어도 한 번만 나오고,
+    """캠퍼스 소식: 본교 전체 소식 + 모든 건물의 소식을 합친 것(오늘 진행 중이거나 앞으로 시작하는 것) 중 CAMPUS_ALERT_KINDS 에 있는 종류만. 같은 소식이 여러 건물에 붙어 있어도 한 번만 나오고,
     어느 건물 소식인지는 buildings, 본교 전체 대상이면 campus_wide 로 알 수 있다."""
     by_building, campus = collect_alerts(db)
     unique = {id(a): a for a in campus}
     for items in by_building.values():
         unique.update({id(a): a for a in items})      # 같은 소식 객체는 여러 건물 목록에 들어 있으므로 id 로 한 번만
-    return sorted(unique.values(), key=lambda a: (a.start_date, a.kind, a.activity_title))
+    shown = [a for a in unique.values() if a.kind in CAMPUS_ALERT_KINDS]      # 보여 줄 종류만(shared/manual_data.py 의 CAMPUS_ALERT_KINDS)
+    return sorted(shown, key=lambda a: (a.start_date, a.kind, a.activity_title))
 
 
 def list_buildings(db: Session, user: User | None, q: str | None, following_only: bool) -> list[BuildingOut]:
