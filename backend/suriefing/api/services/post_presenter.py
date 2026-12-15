@@ -16,6 +16,7 @@ class UserPostState:
     saved: dict[int, int] = field(default_factory=dict)
     saved_activities: dict[int, int] = field(default_factory=dict)   # 활동 id → 일정 id
     read: set[int] = field(default_factory=set)
+    bookmarked: set[int] = field(default_factory=set)               # 별표로 저장한 공지 id
 
 
 def _base(post: Post, profile: UserProfile | None, state: UserPostState | None) -> dict:
@@ -39,6 +40,7 @@ def _base(post: Post, profile: UserProfile | None, state: UserPostState | None) 
         saved=(post.id in state.saved) if state else None,
         saved_event_id=state.saved.get(post.id) if state else None,
         is_read=(post.id in state.read) if state else None,
+        bookmarked=(post.id in state.bookmarked) if state else None,
     )
 
 

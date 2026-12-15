@@ -2,12 +2,12 @@
 from datetime import timedelta
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, contains_eager, defer, selectinload
 
 from suriefing.shared.config import settings
 from suriefing.shared.enums import PostSort
 from suriefing.api.services import relevance
-from suriefing.shared.models import Channel, Post, PostRead, UserProfile
+from suriefing.shared.models import Channel, Post, PostBookmark, PostRead, UserProfile
 from suriefing.shared.time_utils import today_kst, utcnow
 
 MAX_CANDIDATES = 500  # 중요도순은 파이썬에서 점수를 매기므로, 최신 N건 안에서만 정렬한다
@@ -23,12 +23,14 @@ IMPORTANT_LEVELS = ('urgent', 'required')  # 홈의 '중요' 배지가 붙는 �
 
 
 def _filtered(channel: str | None, q: str | None, building_id: int | None, unread_for: int | None = None,
-              important: bool = False):
+              important: bool = False, bookmarked_by: int | None = None):
     stmt = select(Post).join(Channel).where(Channel.is_active.is_(True))
     if important:
         stmt = stmt.where(Post.importance.in_(IMPORTANT_LEVELS))
     if unread_for is not None:
         stmt = stmt.where(*unread_condition(unread_for))
+    if bookmarked_by is not None:
+        stmt = stmt.where(Post.id.in_(select(PostBookmark.post_id).where(PostBookmark.user_id == bookmarked_by)))
     if channel:
         stmt = stmt.where(Channel.key == channel)
     if q:
@@ -42,12 +44,18 @@ def _filtered(channel: str | None, q: str | None, building_id: int | None, unrea
 def list_posts(
     db: Session, profile: UserProfile | None, *, channel: str | None, q: str | None, sort: PostSort,
     page: int, size: int, building_id: int | None = None, unread_for: int | None = None,
-    important: bool = False, for_me: bool = False,
+    important: bool = False, for_me: bool = False, bookmarked_by: int | None = None,
+    affiliations: list[str] | None = None, grades: list[int] | None = None,
 ) -> tuple[list[Post], int]:
-    """important: 긴급·필수만. for_me: 내 정보와 맞는 공지(matches_me)만 — 대상 판정이 파이썬이라 최근 N건 안에서 거른다"""
-    stmt = _filtered(channel, q, building_id, unread_for, important)
-    if for_me:
-        return _list_for_me(db, stmt, profile, sort, page, size)
+    """bookmarked_by: 이 사용자가 별표로 저장한 공지만. important: 긴급·필수만.
+    for_me: 내 정보와 맞는 공지(matches_me)만. affiliations(+grades): 고른 대상자(교직원·대학원생·재학생 학년) 중 하나라도 해당하는 공지만.
+    두 필터는 대상 판정이 파이썬이라 조건에 맞는 전체 공지를 읽어 거른다(본문은 읽지 않는다)."""
+    stmt = _filtered(channel, q, building_id, unread_for, important, bookmarked_by)
+    if for_me or affiliations or grades:
+        def keep(p: Post) -> bool:
+            return (not for_me or relevance.target_matches(profile, p.target)) and \
+                   (not (affiliations or grades) or relevance.audiences_match(p.target, affiliations or [], grades))
+        return _list_filtered(db, stmt, keep, profile, sort, page, size)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     load = (selectinload(Post.channel), selectinload(Post.buildings))
     offset = (page - 1) * size
@@ -68,15 +76,17 @@ def list_posts(
     return candidates[offset:offset + size], total
 
 
-def _list_for_me(db: Session, stmt, profile: UserProfile | None, sort: PostSort, page: int, size: int) -> tuple[list[Post], int]:
-    load = (selectinload(Post.channel), selectinload(Post.buildings))
+def _list_filtered(db: Session, stmt, keep, profile: UserProfile | None, sort: PostSort, page: int, size: int) -> tuple[list[Post], int]:
+    """조건에 맞는 전체 공지(본문 제외)를 읽어 파이썬으로 거르고 정렬한 뒤, 이번 쪽의 공지만 건물까지 다시 읽는다."""
     today = today_kst()
     if sort == PostSort.DEADLINE:
         stmt = stmt.where(Post.deadline >= today).order_by(Post.deadline, Post.posted_at.desc())
     else:
         stmt = stmt.order_by(Post.posted_at.desc(), Post.id.desc())
-    posts = [p for p in db.scalars(stmt.options(*load).limit(MAX_CANDIDATES)) if relevance.target_matches(profile, p.target)]
+    posts = [p for p in db.scalars(stmt.options(defer(Post.content), contains_eager(Post.channel))) if keep(p)]
     if sort == PostSort.IMPORTANCE:
         posts.sort(key=lambda p: (relevance.score(p, profile, today), p.posted_at), reverse=True)
     offset = (page - 1) * size
-    return posts[offset:offset + size], len(posts)
+    ids = [p.id for p in posts[offset:offset + size]]
+    loaded = {p.id: p for p in db.scalars(select(Post).where(Post.id.in_(ids)).options(selectinload(Post.channel), selectinload(Post.buildings)))}
+    return [loaded[i] for i in ids], len(posts)

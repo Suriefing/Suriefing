@@ -172,6 +172,15 @@ class PostRead(Base):
     read_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class PostBookmark(Base):
+    """사용자가 별표로 저장한 공지. '저장한 공지만 보기'에 쓴다."""
+    __tablename__ = 'post_bookmarks'
+
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey('posts.id', ondelete='CASCADE'), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class PostBuilding(Base):
     """공지 ↔ 건물 (캠퍼스맵의 '관련 공지')."""
     __tablename__ = 'post_buildings'
