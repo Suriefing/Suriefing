@@ -33,7 +33,8 @@ class AlertKind(StrEnum):
     WATER = 'water'                # 단수
     NETWORK = 'network'            # 인터넷·네트워크
     CONSTRUCTION = 'construction'  # 공사
-    EVENT = 'event'                # 축제·행사
+    EVENT = 'event'                # 행사(특강·전시·공연·축제)
+    OPEN = 'open'                  # 개방(시험기간 열람실 24시간 개방, 자료실 개방, 기숙사 통금 해제 등)
 
 
 class Affiliation(StrEnum):

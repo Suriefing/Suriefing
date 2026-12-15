@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 class AlertOut(BaseModel):
     """건물(또는 캠퍼스 전체)의 소식 하나: 정전·단수·인터넷·공사·행사. 공지 분석(AI)의 활동 세부 일정에서 만든다."""
-    kind: str                        # power|water|network|construction|event
+    kind: str                        # power|water|network|construction|event|open
     post_id: int | None              # 수동 등록 소식(shared/manual_data.py)은 공지가 없을 수 있다
     title: str                       # 공지 제목
     activity_title: str              # 활동 이름 (예: '물탱크 청소 단수')
