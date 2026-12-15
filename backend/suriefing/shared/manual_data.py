@@ -5,6 +5,7 @@
 
 1. MANUAL_ALERTS      캠퍼스맵 건물에 띄우는 소식(공사·정전·단수 등) — 공지에서 자동으로 못 뽑았거나 종료일이 없을 때
 2. CAFETERIA_OVERRIDES 특정 기간의 학식 운영 변경(운영 안 함 / 운영 시간 변경) — 방학 중 운영 등
+3. CAMPUS_ALERT_KINDS  캠퍼스 소식(GET /campus/alerts)에 보여 줄 소식 종류. 여기 없는 종류는 캠퍼스 소식에서 빠진다(건물을 눌렀을 때의 건물별 소식에는 계속 나온다)
 """
 from dataclasses import dataclass
 from datetime import date
@@ -45,3 +46,6 @@ CAFETERIA_OVERRIDES: list[CafeteriaOverride] = [
     CafeteriaOverride('staff', date(2026, 12, 14), date(2027, 3, 1), meal_type='lunch', start_time='11:00', end_time='13:30',
                       note='방학 중에는 한식뷔페·셀프라면만 11:00~13:30에 운영해요'),
 ]
+
+# 캠퍼스 소식 목록에 보여 줄 종류: power 정전 / water 단수 / event 행사. (construction 공사, open 개방, network 인터넷은 건물별 소식에만 나온다)
+CAMPUS_ALERT_KINDS: tuple[str, ...] = ('event', 'water', 'power')

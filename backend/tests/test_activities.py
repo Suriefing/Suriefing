@@ -276,8 +276,9 @@ def test_수동_소식이_건물에_붙고_종료일이_없으면_계속_보인�
     assert [a['activity_title'] for a in b['사회관']['alerts']] == ['환경개선공사'] and b['사회관']['alerts'][0]['active'] is True
     assert b['사회관']['alerts'][0]['post_id'] is None and b['제1공학관']['alerts'][0]['end_date'] is None
     campus = client.get('/campus/alerts').json()
-    assert [a['activity_title'] for a in campus] == ['환경개선공사', '축제']                  # 건물 소식(공사)도 포함, 날짜순
-    assert [a['campus_wide'] for a in campus] == [False, True] and [b['name'] for b in campus[0]['buildings']] == ['사회관', '제1공학관']
+    assert [a['activity_title'] for a in campus] == ['축제']                                  # 공사(수동 소식)는 캠퍼스 소식에서 빠진다
+    b = {x['name']: [a['activity_title'] for a in x['alerts']] for x in client.get('/buildings').json()}
+    assert b['사회관'] == ['환경개선공사'] and b['제1공학관'] == ['환경개선공사']              # 건물 소식에는 그대로 나온다
 
 
 def test_학식_운영_변경은_기간_안에서만_적용된다(client, internal, monkeypatch):
@@ -463,9 +464,9 @@ def test_활동_건물과_장소를_못_찾으면_공지의_건물이_하나일_
     assert alerts['제2공학관'] == ['한 곳 개방']
     assert alerts['기숙사'] == [] and alerts['중앙도서관'] == []
     campus = client.get('/campus/alerts').json()
-    assert sorted(a['activity_title'] for a in campus if a['post_id']) == ['없음 개방', '한 곳 개방']       # 건물 소식도 캠퍼스 소식에 포함
-    assert [a['campus_wide'] for a in campus if a['activity_title'] == '없음 개방'] == [True]          # 건물이 없는 것만 본교 전체
-    assert [b['name'] for a in campus if a['activity_title'] == '한 곳 개방' for b in a['buildings']] == ['제2공학관']
+    assert campus == []                                                                                # 개방은 캠퍼스 소식에 안 나온다
+    b = {x['name']: [a['activity_title'] for a in x['alerts']] for x in client.get('/buildings').json()}
+    assert b['제2공학관'] == ['한 곳 개방']                                                             # 공지의 건물이 하나면 그 건물 소식
 
 
 def test_개방은_도서관과_기숙사에만_쓴다():
@@ -515,12 +516,11 @@ def test_재공지로_같은_소식이_여러_공지에_있으면_가장_최근_
 def test_제목이_표기만_다르면_같은_소식이고_다른_소식은_합치지_않는다(client, internal, no_manual_alerts):
     _outage_post(client, internal, '1', 10, '정전 안내', activity='전체 정전')
     keep = _outage_post(client, internal, '2', 3, '정전 재안내', activity='전체  정전!')                 # 공백·기호만 다름
-    _outage_post(client, internal, '3', 4, '다른 안내', activity='전기 점검')                           # 제목이 다름 → 별개
+    _outage_post(client, internal, '3', 4, '다른 안내', activity='전기 점검')                           # 정전은 제목이 달라도 같은 날·같은 범위면 같은 소식
     _outage_post(client, internal, '4', 4, '날짜 다른 안내', activity='전체 정전', day_offset=6)          # 날짜가 다름 → 별개
     alerts = client.get('/campus/alerts').json()
     assert sorted((a['activity_title'], a['start_date']) for a in alerts) == sorted([
-        ('전체  정전!', (today_kst() + timedelta(days=3)).isoformat()), ('전기 점검', (today_kst() + timedelta(days=3)).isoformat()),
-        ('전체 정전', (today_kst() + timedelta(days=6)).isoformat())])
+        ('전체  정전!', (today_kst() + timedelta(days=3)).isoformat()), ('전체 정전', (today_kst() + timedelta(days=6)).isoformat())])
     assert [a['post_id'] for a in alerts if a['activity_title'] == '전체  정전!'] == [keep]
 
 
@@ -536,3 +536,36 @@ def test_범위가_다른_같은_날_소식은_합치지_않는다(client, inter
     assert len(only) == 1 and [b['name'] for b in only[0]['buildings']] == ['사회관']                # 사회관 줄은 별개의 정보라 그대로
     b = {x['name']: x['alerts'] for x in client.get('/buildings').json()}
     assert len(b['사회관']) == 1
+
+
+def test_캠퍼스_소식은_행사_단수_정전만_보여준다(client, internal, no_manual_alerts):
+    t = today_kst()
+    d = t.isoformat()
+    acts = [dict(title='정전', start_date=d, alert_kind='power', buildings=['제2공학관']), dict(title='단수', start_date=d, alert_kind='water', buildings=['제2공학관']),
+            dict(title='특강', start_date=d, alert_kind='event', buildings=['제2공학관']), dict(title='공사', start_date=d, alert_kind='construction', buildings=['제2공학관']),
+            dict(title='열람실 개방', start_date=d, alert_kind='open', buildings=['중앙도서관']), dict(title='인터넷 장애', start_date=d, alert_kind='network', buildings=['제2공학관'])]
+    body = dict(channel_key='notice_main', external_id='1', title='여러 소식', url='https://x/1', posted_at=f'{d}T09:00:00+09:00',
+                analysis=dict(summary='s', model='t', buildings=['제2공학관'], activities=acts))
+    client.post('/internal/posts', json=body, headers=internal)
+    assert sorted(a['kind'] for a in client.get('/campus/alerts').json()) == ['event', 'power', 'water']      # 공사·개방·인터넷은 캠퍼스 소식에서 빠진다
+    b = {x['name']: sorted(a['kind'] for a in x['alerts']) for x in client.get('/buildings').json()}
+    assert b['제2공학관'] == ['construction', 'event', 'network', 'power', 'water'] and b['중앙도서관'] == ['open']   # 건물별 소식에는 모두 나온다
+
+
+def test_같은_개방이_기숙사_공지와_도서관_공지에_있으면_제목이_달라도_하나만_남긴다(client, internal, no_manual_alerts):
+    t = today_kst()
+    def post(ext, channel, title, activity, days_ago):
+        body = dict(channel_key=channel, external_id=ext, title=title, url=f'https://x/{ext}', posted_at=f'{(t - timedelta(days=days_ago)).isoformat()}T09:00:00+09:00',
+                    analysis=dict(summary='s', model='t', activities=[dict(title=activity, start_date=t.isoformat(), end_date=(t + timedelta(days=4)).isoformat(),
+                                                                           start_time='08:00', alert_kind='open', buildings=['중앙도서관'])]))
+        return client.post('/internal/posts', json=body, headers=internal).json()['id']
+    post('925', 'dorm', '기숙사 통금 안내', '도서관 열람실 24시간 개방', 3)
+    newer = post('889', 'library', '도서관 열람 안내', '열람실 24시간 운영', 1)                  # 제목이 다르지만 같은 날·시각·건물
+    alerts = {x['name']: x['alerts'] for x in client.get('/buildings').json()}['중앙도서관']
+    assert [(a['activity_title'], a['post_id']) for a in alerts] == [('열람실 24시간 운영', newer)]    # 최근 공지 하나만
+    # 행사는 같은 날 같은 건물에서 서로 다른 행사가 열릴 수 있어 제목이 다르면 합치지 않는다
+    for ext, title in (('11', 'AI 진로 특강'), ('12', '성과 공유회')):
+        client.post('/internal/posts', json=dict(channel_key='notice_main', external_id=ext, title=title, url=f'https://x/{ext}', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                    analysis=dict(summary='s', model='t', activities=[dict(title=title, start_date=t.isoformat(), alert_kind='event', buildings=['미래혁신관'])])), headers=internal)
+    events = {x['name']: sorted(a['activity_title'] for a in x['alerts']) for x in client.get('/buildings').json()}['미래혁신관']
+    assert events == ['AI 진로 특강', '성과 공유회']
