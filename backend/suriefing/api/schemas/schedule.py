@@ -18,7 +18,7 @@ class EventOut(BaseModel):
     start_time: str | None = None    # 'HH:MM' 시작일의 시각
     end_time: str | None = None      # 종료일의 시각
     location: str | None = None
-    alert_kind: str | None = None    # 시설·행사 소식이면 power|water|network|construction|event
+    alert_kind: str | None = None    # 시설·행사 소식이면 power|water|network|construction|event|open
     campus_wide: bool = False        # 세부 일정이 본교 전체 대상
     buildings: list[BuildingRef] = Field(default_factory=list)   # 세부 일정이 적용되는 건물(건물별 단수 등)
 

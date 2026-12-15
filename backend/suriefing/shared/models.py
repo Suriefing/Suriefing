@@ -128,7 +128,7 @@ class PostActivity(Base):
     start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00' 시작일의 시각. 세부 일정이 있으면 null
     end_time: Mapped[str | None] = mapped_column(String(5))        # 종료일의 시각(날짜 하나에 '17:00까지'만 있으면 그 시각)
     location: Mapped[str | None] = mapped_column(String(100))      # 예: 미래혁신관 111호
-    # 시설·행사 소식의 종류: power(정전)|water(단수)|network(인터넷)|construction(공사)|event(축제·행사). 캠퍼스맵 '건물 소식'에 쓴다
+    # 시설·행사 소식의 종류: power(정전)|water(단수)|network(인터넷)|construction(공사)|event(행사)|open(개방). 캠퍼스맵 '건물 소식'에 쓴다
     alert_kind: Mapped[str | None] = mapped_column(String(20))
 
     post: Mapped[Post] = relationship(back_populates='activities')

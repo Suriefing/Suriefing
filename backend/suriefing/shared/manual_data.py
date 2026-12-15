@@ -12,7 +12,7 @@ from datetime import date
 
 @dataclass(frozen=True)
 class ManualAlert:
-    kind: str                      # power|water|network|construction|event
+    kind: str                      # power|water|network|construction|event|open
     title: str                     # 화면에 보일 이름. post_id 가 있고 공지가 DB 에 있으면 공지 제목이 우선한다
     buildings: tuple[str, ...]     # 건물 이름(별칭 가능). 비우면 캠퍼스 전체 소식
     start_date: date
