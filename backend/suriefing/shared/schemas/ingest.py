@@ -47,6 +47,7 @@ class Analysis(BaseModel):
     summary: str = ''
     deadline: date | None = None
     target: Target = Field(default_factory=Target)
+    buildings: list[str] | None = None   # AI 가 뽑은 관련 건물 이름. None 이면 AI 분석이 아니므로 서버가 제목·본문의 이름으로 찾는다
     activities: list[ActivityIn] = Field(default_factory=list)   # 활동별 일정(없으면 빈 목록)
     model: str = 'unknown'
 

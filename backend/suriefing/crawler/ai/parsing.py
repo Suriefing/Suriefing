@@ -48,9 +48,11 @@ class AiResult(BaseModel):
     summary: str
     deadline: date | None
     target: AiTarget
+    buildings: list[str]            # 이 공지와 관련된 캠퍼스 건물(목록의 이름으로). 없으면 빈 목록
     activities: list[AiActivity]
 
 
+MAX_BUILDINGS = 10
 MAX_ACTIVITIES = 15   # 신청·발표·행사가 각각 활동이 되므로 넉넉하게
 MAX_SESSIONS = 20
 _TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -152,4 +154,4 @@ def to_analysis(result: AiResult, item: AnalysisInput, model: str) -> Analysis:
     activities = to_activities(result.activities, item.posted_date)
     deadline = _deadline(result.deadline, item.posted_date)
     return Analysis(category=result.category, importance=result.importance, summary=summary, deadline=deadline, target=target,
-                    activities=activities, model=model)
+                    buildings=_names(result.buildings)[:MAX_BUILDINGS], activities=activities, model=model)

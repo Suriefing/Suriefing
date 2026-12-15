@@ -2,6 +2,9 @@
 from suriefing.crawler.ai.base import AnalysisInput
 from suriefing.shared.config import settings
 from suriefing.shared.enums import Category
+from suriefing.shared.seed.buildings import BUILDINGS
+
+BUILDING_NAMES = ' / '.join(name for name, *_ in BUILDINGS)   # 캠퍼스 건물 목록(시드 데이터). 건물을 추가하면 프롬프트도 따라간다
 
 SYSTEM_PROMPT = f"""너는 수원대학교 공지를 분석하는 도우미다. 공지 한 건을 읽고 아래 항목을 채운다. 출력 형식은 스키마가 정하므로 항목 값만 정확히 고른다.
 
@@ -21,7 +24,16 @@ SYSTEM_PROMPT = f"""너는 수원대학교 공지를 분석하는 도우미다. 
   - dorm_only: 기숙사 거주자만 해당이면 true
   - international_only: 외국인 유학생만 해당이면 true
   - shuttle_only: 셔틀버스 이용자만 해당이면 true (셔틀버스 운행 시간·노선·정류장 변경 등)
+- buildings: 이 공지와 관련된 캠퍼스 건물. 아래 '건물 목록'의 이름으로만 적고 없으면 빈 목록. 아래 'buildings 작성 규칙'을 따른다
 - activities: 공지 안에서 학생이 챙길 일정(신청 기간·발표·행사 일시·납부 기간 등) 목록. 아래 'activities 작성 규칙'을 따른다
+
+buildings 작성 규칙:
+- 학생이 그 건물에 가거나 이용해야 하거나, 공사·정전·단수·개방처럼 그 건물이 직접 영향을 받는 공지일 때만 적는다. 행사·교육·면담·제출 장소, 공사·정전·단수 대상, 개방·이용 장소가 해당한다.
+- 건물 목록의 이름 중 다수는 단과대학 이름과 같다. 단과대학·학과가 대상이나 소속, 통계, 명단, 소속 표시로만 나오면(전공배정 대상 단과대, 교원 명단의 소속, 선택 비율 통계) 그 건물을 적지 않는다. 그 단과대학 건물에서 열리는 일일 때만 적는다.
+- 공지 한 건에 건물이 여럿 관련되면 모두 적되, 중심이 되는 건물부터 적는다. 장소가 건물 안의 호실·층(예: '미래혁신관 109호')이면 건물 이름만 적는다.
+- 이름은 건물 목록에 있는 표기 그대로 쓴다. 목록에 없는 장소(외부 기관, 온라인)는 적지 않는다.
+
+건물 목록: {BUILDING_NAMES}
 
 summary 작성 규칙 (토스증권 AI 요약처럼 쉽고 친근하게):
 - 말투는 '~요' 체로 쓴다. 학생이 해야 할 일이 있으면 '~하세요', 안내나 일정이면 '~해요', '~예요', '~받아요', '~예정이에요'로 끝낸다.

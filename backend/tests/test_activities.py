@@ -19,7 +19,7 @@ def _act(**kw) -> AiActivity:
 
 
 def _analysis(acts, deadline=None):
-    r = AiResult(category=Category.EVENT, importance=Importance.RECOMMENDED, summary='요약', deadline=deadline, activities=acts,
+    r = AiResult(category=Category.EVENT, importance=Importance.RECOMMENDED, summary='요약', deadline=deadline, buildings=[], activities=acts,
                  target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False))
     return to_analysis(r, ITEM, 'test')
 
@@ -369,3 +369,43 @@ def test_개방_소식은_open으로_건물에_붙는다(client, internal):
     assert [(a['kind'], a['activity_title']) for a in lib] == [('open', '열람실 24시간 개방')] and lib[0]['active'] is True
     a = _analysis([_act(title='개방', start_date=date(2026, 12, 2), alert_kind='open')]).activities[0]
     assert a.alert_kind == 'open'
+
+
+# ── 공지 ↔ 건물 연결: AI 가 뽑은 건물 ───────────────────────────────
+
+
+def _post_with_buildings(client, internal, ext, title, content, buildings, channel='notice_main', activities=()):
+    t = today_kst()
+    analysis = dict(summary='s', model='claude:test', activities=list(activities))
+    if buildings is not None:
+        analysis['buildings'] = buildings
+    body = dict(channel_key=channel, external_id=ext, title=title, url=f'https://x/{ext}', content=content, posted_at=f'{t.isoformat()}T09:00:00+09:00', analysis=analysis)
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']
+    return sorted(b['name'] for b in client.get(f'/posts/{pid}').json()['buildings'])
+
+
+def test_AI가_뽑은_건물로_공지와_건물을_연결한다(client, internal):
+    t = today_kst()
+    # 본문에 단과대학 이름이 나열돼도 AI 가 건물을 비워 보내면 연결하지 않는다
+    assert _post_with_buildings(client, internal, '521', '전공배정 안내', '인문사회융합대학, 경영공학대학, 지능형SW융합대학', []) == []
+    # AI 가 뽑은 건물만 연결(별칭·띄어쓰기 허용, 목록에 없는 이름은 버림)
+    assert _post_with_buildings(client, internal, '638', '뉴스레터', '인문사회융합대학(33.3%)', ['미래혁신관', '2 공학관', '없는건물']) == ['미래혁신관', '제2공학관']
+    # 세부 일정의 건물도 함께 연결
+    sess = dict(title='단수', alert_kind='water', sessions=[dict(start_date=t.isoformat(), buildings=['사회관'])])
+    assert _post_with_buildings(client, internal, '2', '단수 안내', '본문', ['제1공학관'], activities=[sess]) == ['사회관', '제1공학관']
+    # 채널 기본 건물은 항상 포함
+    assert _post_with_buildings(client, internal, '3', '퇴사 안내', '본문', ['중앙도서관'], channel='dorm') == ['기숙사', '중앙도서관']
+
+
+def test_AI가_아닌_분석은_이름_매칭으로_건물을_찾는다(client, internal):
+    # buildings 를 보내지 않으면(규칙 기반 분석) 제목·본문의 이름으로 찾는다
+    assert _post_with_buildings(client, internal, '9', '제2공학관 공사', '사회관 인근', None) == ['사회관', '제2공학관']
+
+
+def test_원문만_다시_저장해도_기존_건물_연결은_유지한다(client, internal):
+    first = _post_with_buildings(client, internal, '7', '행사 안내', '본문', ['미래혁신관'])
+    assert first == ['미래혁신관']
+    t = today_kst()
+    body = dict(channel_key='notice_main', external_id='7', title='행사 안내(수정)', url='https://x/7', content='수정된 본문 인문사회융합대학', posted_at=f'{t.isoformat()}T09:00:00+09:00')
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']       # 분석 없이 원문만
+    assert sorted(b['name'] for b in client.get(f'/posts/{pid}').json()['buildings']) == ['미래혁신관']
