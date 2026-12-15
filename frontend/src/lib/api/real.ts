@@ -103,10 +103,17 @@ export const realApi: Api = {
 		unread,
 		important,
 		forMe,
+		bookmarked,
+		affiliations = [],
+		grades = [],
 		page = 1,
 		size = 20
 	} = {}) {
 		const q = new URLSearchParams({ sort, page: String(page), size: String(size) });
+		if (bookmarked) q.set('bookmarked', 'true');
+		// 대상자 필터는 쿼리를 반복해서 붙인다 (?affiliation=staff&affiliation=grad&grade=1)
+		for (const a of affiliations) q.append('affiliation', a);
+		for (const g of grades) q.append('grade', String(g));
 		if (important) q.set('important', 'true');
 		if (forMe) q.set('for_me', 'true');
 		if (search?.trim()) q.set('q', search.trim().slice(0, 100));
@@ -118,6 +125,10 @@ export const realApi: Api = {
 
 	async getNotice(id) {
 		return toNotice(await request<RawPost>(`/posts/${id}`));
+	},
+
+	async setBookmark(id, on) {
+		await request<void>(`/posts/${id}/bookmark`, { method: on ? 'PUT' : 'DELETE' });
 	},
 
 	async markRead(id) {

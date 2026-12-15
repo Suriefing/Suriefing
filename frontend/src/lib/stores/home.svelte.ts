@@ -3,7 +3,7 @@
  * 정렬·채널·검색어·세부 필터와 불러온 목록(더 보기 포함)이 그대로 남는다.
  * 목록이 바로 그려지므로 브라우저가 스크롤 위치도 되살린다.
  */
-import type { Notice, NoticeSort } from '#lib/types.ts';
+import type { Affiliation, Notice, NoticeSort } from '#lib/types.ts';
 
 /** 이보다 오래된 목록은 돌아왔을 때 새로 받는다 */
 const FRESH_MS = 5 * 60_000;
@@ -28,6 +28,21 @@ class HomeState {
 	forMe = $state(false);
 	important = $state(false);
 	unread = $state(false);
+	/** 별표 저장한 공지만 */
+	bookmarked = $state(false);
+	/** 대상자 필터: 고른 대상 중 하나라도 해당하는 공지 (교직원·대학원생·재학생) */
+	audience = $state<Affiliation[]>([]);
+	/** 재학생을 골랐을 때 학년 (1~4, 5 = 초과학기). 비우면 모든 학년 */
+	grades = $state<number[]>([]);
+
+	/** 세부 필터·대상자 필터를 모두 끈다 */
+	clearFilters() {
+		this.forMe = this.important = this.unread = this.bookmarked = false;
+		this.audience = [];
+		this.grades = [];
+		this.channel = null;
+		this.query = this.search = '';
+	}
 
 	list = $state<CachedList | null>(null);
 

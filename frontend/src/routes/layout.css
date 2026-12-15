@@ -32,6 +32,21 @@
 	--danger-hover: #b42318;
 
 	--focus: #12b8d6;
+
+	/* 캠퍼스맵 건물 소식 종류별 색 (로고 색 규칙의 예외 — 종류를 한눈에 구분해야 해서).
+	   글자(정전·단수 등)를 항상 함께 보여 색만으로 구분하지 않는다 */
+	--alert-power-bg: #fef3c7;
+	--alert-power-fg: #92400e;
+	--alert-water-bg: #dbeafe;
+	--alert-water-fg: #1e40af;
+	--alert-network-bg: #ede9fe;
+	--alert-network-fg: #5b21b6;
+	--alert-construction-bg: #ffedd5;
+	--alert-construction-fg: #9a3412;
+	--alert-event-bg: #dcfce7;
+	--alert-event-fg: #166534;
+	--alert-open-bg: #e4f6fa;
+	--alert-open-fg: #0a7f96;
 	color-scheme: light;
 }
 
@@ -58,6 +73,18 @@
 
 		--danger: #e5484d;
 		--danger-hover: #ec5d61;
+		--alert-power-bg: #3a2c08;
+		--alert-power-fg: #fcd34d;
+		--alert-water-bg: #13244a;
+		--alert-water-fg: #93c5fd;
+		--alert-network-bg: #2a1a52;
+		--alert-network-fg: #c4b5fd;
+		--alert-construction-bg: #3d1a0a;
+		--alert-construction-fg: #fdba74;
+		--alert-event-bg: #0b2e1a;
+		--alert-event-fg: #86efac;
+		--alert-open-bg: #0e3545;
+		--alert-open-fg: #5ad6ec;
 		color-scheme: dark;
 	}
 }
@@ -84,6 +111,18 @@
 
 	--danger: #e5484d;
 	--danger-hover: #ec5d61;
+	--alert-power-bg: #3a2c08;
+	--alert-power-fg: #fcd34d;
+	--alert-water-bg: #13244a;
+	--alert-water-fg: #93c5fd;
+	--alert-network-bg: #2a1a52;
+	--alert-network-fg: #c4b5fd;
+	--alert-construction-bg: #3d1a0a;
+	--alert-construction-fg: #fdba74;
+	--alert-event-bg: #0b2e1a;
+	--alert-event-fg: #86efac;
+	--alert-open-bg: #0e3545;
+	--alert-open-fg: #5ad6ec;
 	color-scheme: dark;
 }
 
@@ -109,6 +148,18 @@
 	--color-accent-soft: var(--accent-soft);
 	--color-danger: var(--danger);
 	--color-danger-hover: var(--danger-hover);
+	--color-alert-power-bg: var(--alert-power-bg);
+	--color-alert-power-fg: var(--alert-power-fg);
+	--color-alert-water-bg: var(--alert-water-bg);
+	--color-alert-water-fg: var(--alert-water-fg);
+	--color-alert-network-bg: var(--alert-network-bg);
+	--color-alert-network-fg: var(--alert-network-fg);
+	--color-alert-construction-bg: var(--alert-construction-bg);
+	--color-alert-construction-fg: var(--alert-construction-fg);
+	--color-alert-event-bg: var(--alert-event-bg);
+	--color-alert-event-fg: var(--alert-event-fg);
+	--color-alert-open-bg: var(--alert-open-bg);
+	--color-alert-open-fg: var(--alert-open-fg);
 
 	/* 로고 고정색 (테마와 무관) */
 	--color-navy: #1a2b4c;

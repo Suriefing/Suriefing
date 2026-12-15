@@ -4,6 +4,7 @@
 	import { api } from '#lib/api/index.ts';
 	import { CAMPUS_CENTER, buildingName } from '#lib/campus.ts';
 	import {
+		alertTone,
 		alertWhen,
 		currentKinds,
 		type AlertKind,
@@ -57,10 +58,12 @@
 		`${a.postId}:${a.startDate}:${a.startTime ?? ''}:${i}`;
 	/** 지도 마커에 붙일 소식 글자 (건물 id → '정전·단수') — 지금 진행 중인 것만 */
 	const markerAlerts = $derived.by(() => {
-		const out: Record<string, string> = {};
+		const out: Record<string, { label: string; kind: AlertKind }> = {};
 		for (const b of buildings ?? []) {
 			const kinds = currentKinds(alertsOf(b));
-			if (kinds.length) out[b.id] = kinds.map((k) => t(`map.alert.${k}`)).join('·');
+			// 마커 색은 가장 급한 종류, 글자는 진행 중인 종류 모두
+			if (kinds.length)
+				out[b.id] = { label: kinds.map((k) => t(`map.alert.${k}`)).join('·'), kind: kinds[0] };
 		}
 		return out;
 	});
@@ -157,8 +160,7 @@
 {/snippet}
 
 {#snippet alertChip(kind: AlertKind)}
-	<span
-		class="shrink-0 rounded bg-accent-soft px-1.5 py-px text-[11.5px] font-semibold text-accent-ink"
+	<span class="shrink-0 rounded px-1.5 py-px text-[11.5px] font-semibold {alertTone(kind)}"
 		>{t(`map.alert.${kind}`)}</span
 	>
 {/snippet}

@@ -57,6 +57,8 @@ export interface Notice {
 	savedEventId?: string;
 	/** 읽음 여부(로그인 시). 읽은 공지는 목록에서 제목을 흐리게 표시한다 */
 	read?: boolean;
+	/** 별표 저장 여부(로그인 시) */
+	bookmarked?: boolean;
 	/* 상세에서만 */
 	/** 활동별 일정 — 있으면 공지 단위가 아니라 활동마다 일정에 담는다 */
 	activities?: NoticeActivity[];
@@ -120,8 +122,8 @@ export const eventKey = (e: ScheduleEvent) =>
 		(e.buildings ?? []).map((b) => b.id).join(',')
 	].join(':');
 
-/** 시설·행사 소식 종류: 정전·단수·인터넷·공사·축제/행사 */
-export type AlertKind = 'power' | 'water' | 'network' | 'construction' | 'event';
+/** 소식 종류: 정전·단수·인터넷·공사·축제/행사·개방(시험기간 열람실 24시간 개방, 기숙사 통금 해제 등) */
+export type AlertKind = 'power' | 'water' | 'network' | 'construction' | 'event' | 'open';
 
 /** 건물(또는 캠퍼스 전체)의 소식 하나 — 백엔드가 공지 분석의 세부 일정에서 만든다 */
 export interface CampusAlert {

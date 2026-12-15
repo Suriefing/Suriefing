@@ -61,6 +61,7 @@ export interface RawPost {
 	saved?: boolean | null;
 	saved_event_id?: number | null;
 	is_read?: boolean | null;
+	bookmarked?: boolean | null;
 	content?: string;
 	author?: string | null;
 	target?: RawTarget;
@@ -209,6 +210,7 @@ export function toNotice(p: RawPost): Notice {
 		saved: !!p.saved,
 		savedEventId: p.saved_event_id != null ? String(p.saved_event_id) : undefined,
 		read: p.is_read ?? undefined,
+		bookmarked: p.bookmarked ?? undefined,
 		content: p.content,
 		author: p.author,
 		target: toTarget(p.target),
@@ -242,7 +244,7 @@ export function toEvent(e: RawEvent): ScheduleEvent {
 	};
 }
 
-const ALERT_KINDS: AlertKind[] = ['power', 'water', 'network', 'construction', 'event'];
+const ALERT_KINDS: AlertKind[] = ['power', 'water', 'network', 'construction', 'event', 'open'];
 const toAlertKind = (k: string | null | undefined): AlertKind | undefined =>
 	ALERT_KINDS.includes(k as AlertKind) ? (k as AlertKind) : undefined;
 

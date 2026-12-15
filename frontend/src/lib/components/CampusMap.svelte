@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import type { Map as LeafletMap, Marker } from 'leaflet';
 	import { buildingName } from '#lib/campus.ts';
-	import type { Building, Language } from '#lib/types.ts';
+	import type { AlertKind, Building, Language } from '#lib/types.ts';
 
 	interface Props {
 		buildings: Building[];
@@ -11,8 +11,11 @@
 		lang: Language;
 		selectedId: string | null;
 		followed: string[];
-		/** 건물 id → 소식 표시 글자 (예: '정전·단수'). 있는 건물은 이름 옆에 표시하고 멀리서도 이름을 보여준다 */
-		alerts?: Record<string, string>;
+		/**
+		 * 건물 id → 소식 표시 (글자 예: '정전·단수', 색은 가장 급한 종류).
+		 * 있는 건물은 이름 옆에 표시하고 멀리서도 이름을 보여준다
+		 */
+		alerts?: Record<string, { label: string; kind: AlertKind }>;
 		onselect: (id: string) => void;
 	}
 
@@ -34,7 +37,8 @@
 			followed.includes(b.id) ? 'is-followed' : '',
 			alerts[b.id] ? 'has-alert' : ''
 		].join(' ');
-		const alert = alerts[b.id] ? `<span class="sf-alert">${alerts[b.id]}</span>` : '';
+		const a = alerts[b.id];
+		const alert = a ? `<span class="sf-alert k-${a.kind}">${a.label}</span>` : '';
 		return L!.divIcon({
 			className: '',
 			html: `<span class="${cls}"><span class="sf-dot"></span><span class="sf-label">${buildingName(b, lang)}${alert}</span></span>`,
@@ -196,6 +200,31 @@
 		color: #062a33;
 		font-size: 10.5px;
 		font-weight: 700;
+	}
+	/* 종류별 마커 색 (칩 색과 같은 계열을 진하게 — 지도 위에서 잘 보이게) */
+	.sf-map :global(.sf-alert.k-power) {
+		background: #f59e0b;
+		color: #3b2300;
+	}
+	.sf-map :global(.sf-alert.k-water) {
+		background: #3b82f6;
+		color: #fff;
+	}
+	.sf-map :global(.sf-alert.k-network) {
+		background: #8b5cf6;
+		color: #fff;
+	}
+	.sf-map :global(.sf-alert.k-construction) {
+		background: #f97316;
+		color: #fff;
+	}
+	.sf-map :global(.sf-alert.k-event) {
+		background: #22c55e;
+		color: #052e16;
+	}
+	.sf-map :global(.sf-alert.k-open) {
+		background: #12b8d6;
+		color: #062a33;
 	}
 	.sf-map.is-far :global(.sf-marker:not(.is-selected, .is-followed, .has-alert) .sf-label) {
 		display: none;

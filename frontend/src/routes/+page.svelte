@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Seo from '#lib/components/Seo.svelte';
 	import { asset, resolve } from '$app/paths';
 	import { api } from '#lib/api/index.ts';
@@ -14,7 +16,8 @@
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { homeState } from '#lib/stores/home.svelte.ts';
-	import type { Channel, HomeData } from '#lib/types.ts';
+	import { bookmarks } from '#lib/stores/bookmarks.svelte.ts';
+	import type { Affiliation, Channel, HomeData } from '#lib/types.ts';
 	import { formatDayLong, startOfDay, toISODate } from '#lib/utils/date.ts';
 
 	const PAGE_SIZE = 20;
@@ -50,14 +53,28 @@
 		q: hs.search,
 		important: hs.important,
 		forMe: hs.forMe && session.authed,
-		unread: hs.unread && session.authed
+		unread: hs.unread && session.authed,
+		bookmarked: hs.bookmarked && session.authed,
+		affiliations: hs.audience,
+		// 학년은 재학생을 골랐을 때만
+		grades: hs.audience.includes('undergrad') ? hs.grades : []
 	});
 	/** 조건이 같고 같은 사용자일 때만 받아 둔 목록을 다시 쓴다 (개인화 결과가 사용자마다 다르다) */
 	const listKey = $derived(`${session.user?.id ?? ''}|${JSON.stringify(params)}`);
 	const current = $derived(hs.list?.key === listKey ? hs.list : null);
-	/** '읽지 않은 공지만'이면 보고 돌아온 공지(이제 읽음)는 목록에서 뺀다 */
+	/** '읽지 않은 공지만'이면 보고 돌아온 공지(이제 읽음)를, '저장한 공지만'이면 별표를 푼 공지를 목록에서 뺀다 */
 	const notices = $derived(
-		current ? (params.unread ? current.items.filter((n) => n.read !== true) : current.items) : null
+		current
+			? current.items.filter(
+					(n) =>
+						!(params.unread && n.read === true) &&
+						!(params.bookmarked && !bookmarks.isBookmarked(n))
+				)
+			: null
+	);
+	/** 세부 필터·대상자 필터가 하나라도 켜져 있으면 (빈 목록 문구용) */
+	const anyFilter = $derived(
+		hs.forMe || hs.important || hs.unread || hs.bookmarked || hs.audience.length > 0
 	);
 	const total = $derived(current?.total ?? 0);
 
@@ -100,6 +117,28 @@
 		hs.forMe = !hs.forMe;
 	}
 
+	function toggleBookmarked() {
+		if (!session.authed) {
+			toast.show(t('home.bookmarkedNeedLogin'), {
+				label: t('common.login'),
+				href: resolve('/login')
+			});
+			return;
+		}
+		hs.bookmarked = !hs.bookmarked;
+	}
+
+	/** 대상자 칩 (여러 개 선택). 재학생을 끄면 학년 선택도 지운다 */
+	function toggleAudience(a: Affiliation) {
+		hs.audience = hs.audience.includes(a)
+			? hs.audience.filter((x) => x !== a)
+			: [...hs.audience, a];
+		if (!hs.audience.includes('undergrad')) hs.grades = [];
+	}
+	function toggleGrade(g: number) {
+		hs.grades = hs.grades.includes(g) ? hs.grades.filter((x) => x !== g) : [...hs.grades, g];
+	}
+
 	function toggleUnread() {
 		if (!session.authed) {
 			toast.show(t('home.unreadNeedLogin'), { label: t('common.login'), href: resolve('/login') });
@@ -136,14 +175,56 @@
 
 	/** 아래 공지 목록을 읽지 않은 공지만 보이게 하고 그 위치로 스크롤 */
 	function showUnread() {
+		hs.clearFilters();
 		hs.unread = true;
-		hs.forMe = false;
-		hs.important = false;
-		hs.channel = null;
-		hs.query = hs.search = '';
+		scrollToNotices();
+	}
+
+	function scrollToNotices() {
 		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		noticeSection?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
 	}
+
+	/*
+	 * 새 공지 묶음 알림을 누르면 홈이 /?unread=1 로 열린다 (서비스워커가 payload 의 url 로 이동).
+	 * 로그인 확인과 목록 영역이 준비된 뒤 한 번만 '읽지 않은 공지 보기'와 같은 상태로 만들고, 주소에서 쿼리를 지운다
+	 * (새로고침·뒤로가기로 다시 실행되지 않게). 비로그인이면 일반 홈 + 로그인 안내
+	 */
+	let unreadLinkHandled = false;
+	let scrollWhenReady = $state(false);
+	$effect(() => {
+		if (!scrollWhenReady || home === null || notices === null) return;
+		scrollWhenReady = false;
+		tick().then(() => requestAnimationFrame(() => scrollToNotices()));
+	});
+	$effect(() => {
+		if (page.url.searchParams.get('unread') !== '1') {
+			unreadLinkHandled = false;
+			return;
+		}
+		if (session.status === 'loading' || !noticeSection || unreadLinkHandled) return;
+		unreadLinkHandled = true;
+		const authed = session.authed;
+		untrack(() => {
+			// 같은 홈 안에서 주소만 바꾼다 (기록 대체, 스크롤·포커스 유지)
+			goto(resolve('/'), { replace: true, reset: false });
+			if (!authed) {
+				toast.show(t('home.unreadNeedLogin'), {
+					label: t('common.login'),
+					href: resolve('/login')
+				});
+				return;
+			}
+			// 목록이 그려진 뒤에 스크롤해야 위치가 맞는다. 새로 열린 홈은 위쪽(브리핑 카드 등)이 늦게 채워지므로
+			// 홈 데이터와 새 목록이 들어온 뒤 한 번 더 맞춘다
+			tick().then(() =>
+				requestAnimationFrame(() => {
+					showUnread();
+					scrollWhenReady = true;
+				})
+			);
+		});
+	});
 
 	/** 지금 시간대(점심 전이면 점심, 이후엔 저녁)에 맞는 식단 하나 */
 	const todayMeal = $derived.by(() => {
@@ -164,6 +245,20 @@
 </script>
 
 <Seo title="Suriefing" />
+
+<!-- 세부 필터·대상자 칩 -->
+{#snippet toggle(on: boolean, label: string, onclick: () => void)}
+	<button
+		type="button"
+		{onclick}
+		aria-pressed={on}
+		class="flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors
+			{on ? 'bg-accent-soft text-accent-ink' : 'text-fg-3 hover:bg-subtle hover:text-fg-2'}"
+	>
+		<Icon name={on ? 'check' : 'plus'} size={13} stroke={2.2} />
+		{label}
+	</button>
+{/snippet}
 
 {#snippet upcomingSection(cls: string)}
 	{#if schedule.upcoming.length}
@@ -339,18 +434,6 @@
 
 				<!-- 세부 필터: 채널과 함께 걸린다 -->
 				<div class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t('home.detailFilter')}>
-					{#snippet toggle(on: boolean, label: string, onclick: () => void)}
-						<button
-							type="button"
-							{onclick}
-							aria-pressed={on}
-							class="flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors
-								{on ? 'bg-accent-soft text-accent-ink' : 'text-fg-3 hover:bg-subtle hover:text-fg-2'}"
-						>
-							<Icon name={on ? 'check' : 'plus'} size={13} stroke={2.2} />
-							{label}
-						</button>
-					{/snippet}
 					{@render toggle(hs.forMe && session.authed, t('home.onlyForMe'), toggleForMe)}
 					{@render toggle(
 						hs.important,
@@ -358,7 +441,41 @@
 						() => (hs.important = !hs.important)
 					)}
 					{@render toggle(hs.unread && session.authed, t('home.onlyUnread'), toggleUnread)}
+					{@render toggle(
+						hs.bookmarked && session.authed,
+						t('home.onlyBookmarked'),
+						toggleBookmarked
+					)}
 				</div>
+
+				<!-- 대상자 필터: 여러 개 선택(합집합). 재학생을 켜면 학년을 고를 수 있다 -->
+				<div
+					class="mt-1.5 flex flex-wrap items-center gap-1.5"
+					role="group"
+					aria-label={t('home.audience')}
+				>
+					<span class="px-1 text-[12.5px] font-medium text-fg-3">{t('home.audience')}</span>
+					{#each ['staff', 'grad', 'undergrad'] as const as a (a)}
+						{@render toggle(hs.audience.includes(a), t(`home.audience.${a}`), () =>
+							toggleAudience(a)
+						)}
+					{/each}
+				</div>
+				{#if hs.audience.includes('undergrad')}
+					<div
+						class="mt-1.5 flex flex-wrap gap-1.5 pl-[2.6rem]"
+						role="group"
+						aria-label={t('my.gradeLabel')}
+					>
+						{#each [1, 2, 3, 4, 5] as g (g)}
+							{@render toggle(
+								hs.grades.includes(g),
+								g === 5 ? t('my.extraSemester') : t('my.grade', { n: g }),
+								() => toggleGrade(g)
+							)}
+						{/each}
+					</div>
+				{/if}
 
 				<div
 					class="-mx-4 mt-4 divide-y divide-line border-y border-line bg-surface md:mx-0 md:overflow-hidden md:rounded-2xl md:border"
@@ -377,7 +494,7 @@
 						<p class="px-5 py-12 text-center text-[14px] text-fg-3">
 							{hs.search
 								? t('home.searchEmpty', { q: hs.search })
-								: hs.forMe || hs.important || hs.unread
+								: anyFilter
 									? t('home.filterEmpty')
 									: t('home.empty')}
 						</p>

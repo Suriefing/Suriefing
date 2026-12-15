@@ -6,7 +6,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { swipe } from '#lib/actions/swipe.ts';
-	import { rise, stagger } from '#lib/motion.ts';
+	import { rise } from '#lib/motion.ts';
 	import type { MealDay } from '#lib/types.ts';
 	import {
 		addDays,
@@ -153,11 +153,9 @@
 					</div>
 				{/each}
 			{:else}
-				{#each cafeterias as c, i (selected + c.id)}
-					<section
-						in:rise={{ delay: stagger(i, 60) }}
-						class="rounded-2xl border border-line bg-surface"
-					>
+				<!-- 날을 바꾸면 카드를 새로 그려(key 에 날짜) 두 식당이 같은 시점에 함께 올라온다 -->
+				{#each cafeterias as c (selected + c.id)}
+					<section in:rise class="rounded-2xl border border-line bg-surface">
 						<header class="border-b border-line px-5 py-4">
 							<h2 class="text-[16px] font-bold">{c.name}</h2>
 							<p class="mt-0.5 text-[13px] text-fg-3">{c.location}</p>

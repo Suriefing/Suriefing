@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { channelName, t } from '#lib/i18n/index.svelte.ts';
+	import { bookmarks } from '#lib/stores/bookmarks.svelte.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { toggleNoticeSchedule } from '#lib/schedule-actions.ts';
 	import type { Notice } from '#lib/types.ts';
@@ -12,6 +13,7 @@
 	let { notice, index = 0 }: { notice: Notice; index?: number } = $props();
 
 	const added = $derived(schedule.isSaved(notice));
+	const starred = $derived(bookmarks.isBookmarked(notice));
 	const left = $derived(notice.deadline ? daysUntil(notice.deadline) : null);
 	const urgent = $derived(left !== null && left >= 0 && left <= 3);
 	/** 긴급·필수 공지에만 '중요' 배지 */
@@ -89,9 +91,20 @@
 		</div>
 	</div>
 
-	<!-- 일정에 담을 날짜(마감일)가 없는 공지는 버튼을 숨긴다. 이미 담았다면 뺄 수 있게 남긴다 -->
-	{#if notice.deadline || added}
-		<div class="relative z-10 flex shrink-0 items-start pt-5">
+	<div class="relative z-10 flex shrink-0 items-start gap-1 pt-5">
+		<!-- 별표 저장 (채우면 저장됨) -->
+		<button
+			type="button"
+			onclick={() => bookmarks.toggle(notice)}
+			aria-pressed={starred}
+			aria-label={starred ? t('bookmark.remove') : t('bookmark.add')}
+			class="flex size-8 items-center justify-center rounded-full transition-colors hover:bg-subtle
+				{starred ? 'text-accent' : 'text-fg-3 hover:text-fg-2'}"
+		>
+			<Icon name="star" size={18} class={starred ? 'fill-current' : ''} />
+		</button>
+		<!-- 일정에 담을 날짜(마감일)가 없는 공지는 버튼을 숨긴다. 이미 담았다면 뺄 수 있게 남긴다 -->
+		{#if notice.deadline || added}
 			<button
 				type="button"
 				onclick={() => toggleNoticeSchedule(notice)}
@@ -105,6 +118,6 @@
 				<Icon name={added ? 'check' : 'plus'} size={14} stroke={2.2} />
 				<span class="hidden sm:inline">{added ? t('notice.chipAdded') : t('notice.chipAdd')}</span>
 			</button>
-		</div>
-	{/if}
+		{/if}
+	</div>
 </article>

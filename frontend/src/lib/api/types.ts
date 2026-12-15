@@ -8,6 +8,7 @@ import type {
 	NoticeSort,
 	ScheduleEvent,
 	CampusAlert,
+	Affiliation,
 	User,
 	UserProfile,
 	UserSettings
@@ -27,6 +28,12 @@ export interface NoticeQuery {
 	forMe?: boolean;
 	/** 읽지 않은 공지만 (최근 7일, 로그인 필요) */
 	unread?: boolean;
+	/** 별표 저장한 공지만 (로그인 필요) */
+	bookmarked?: boolean;
+	/** 대상자: 고른 대상 중 하나라도 해당하는 공지 + 대상 제한 없는 공지 (여러 개 가능) */
+	affiliations?: Affiliation[];
+	/** 재학생의 학년 1~4, 5 = 초과학기 (여러 개 가능) */
+	grades?: number[];
 	page?: number;
 	size?: number;
 }
@@ -53,6 +60,8 @@ export interface Api {
 	getChannels(): Promise<Channel[]>;
 	getNotices(query?: NoticeQuery): Promise<NoticePage>;
 	getNotice(id: string): Promise<Notice>;
+	/** 별표 저장·해제 (로그인 필요, 여러 번 불러도 안전) */
+	setBookmark(id: string, on: boolean): Promise<void>;
 	/** 읽음 처리 (로그인 사용자, 공지 상세를 열 때) */
 	markRead(id: string): Promise<void>;
 

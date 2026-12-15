@@ -13,6 +13,7 @@
 	import { app } from '#lib/stores/app.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
+	import { bookmarks } from '#lib/stores/bookmarks.svelte.ts';
 	import { i18n } from '#lib/i18n/index.svelte.ts';
 
 	let { children }: LayoutProps = $props();
@@ -46,6 +47,7 @@
 			if (session.status === 'loading') return;
 			i18n.adoptServer(session.user?.settings.language);
 			schedule.reset();
+			bookmarks.reset();
 			schedule.loadUpcoming();
 		});
 	});

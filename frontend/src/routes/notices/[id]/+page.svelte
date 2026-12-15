@@ -9,6 +9,7 @@
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { rise } from '#lib/motion.ts';
 	import { toggleActivitySchedule, toggleNoticeSchedule } from '#lib/schedule-actions.ts';
+	import { bookmarks } from '#lib/stores/bookmarks.svelte.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import type { ActivitySession, Notice } from '#lib/types.ts';
@@ -116,7 +117,24 @@
 	<PageHeader
 		title={notice ? channelName(notice.channel) : t('notice.fallbackTitle')}
 		back={resolve('/')}
-	/>
+	>
+		{#snippet actions()}
+			{#if notice}
+				{@const starred = bookmarks.isBookmarked(notice)}
+				<!-- 별표 저장 -->
+				<button
+					type="button"
+					onclick={() => notice && bookmarks.toggle(notice)}
+					aria-pressed={starred}
+					aria-label={starred ? t('bookmark.remove') : t('bookmark.add')}
+					class="flex size-10 items-center justify-center rounded-full transition-colors hover:bg-subtle
+						{starred ? 'text-accent' : 'text-fg-2 hover:text-fg'}"
+				>
+					<Icon name="star" size={21} class={starred ? 'fill-current' : ''} />
+				</button>
+			{/if}
+		{/snippet}
+	</PageHeader>
 
 	<article class="px-4 pb-12 md:px-0">
 		{#if failed}
@@ -150,7 +168,7 @@
 					{notice.title}
 				</h2>
 				<p class="mt-2 text-[13.5px] text-fg-3 tabular">
-					{t('notice.posted', { date: formatDateYmd(new Date(notice.postedAt)) })}
+					{formatDateYmd(new Date(notice.postedAt))}
 				</p>
 			</div>
 

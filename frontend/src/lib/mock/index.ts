@@ -23,6 +23,7 @@ const delay = <T>(value: T, ms = 220) => new Promise<T>((r) => setTimeout(() => 
 const USER_KEY = 'mock:user:v2';
 const EVENTS_KEY = 'mock:events:v2';
 const READ_KEY = 'mock:read';
+const BOOKMARK_KEY = 'mock:bookmarks';
 const FOLLOW_KEY = 'mock:follows';
 
 const CHANNELS: Channel[] = [
@@ -110,6 +111,7 @@ function toNotice(f: NoticeFixture, detail = false): Notice {
 		saved: userEvents().some((e) => e.postId === f.id),
 		savedEventId: userEvents().find((e) => e.postId === f.id)?.id,
 		read: user ? load<string[]>(READ_KEY, []).includes(f.id) : undefined,
+		bookmarked: user ? load<string[]>(BOOKMARK_KEY, []).includes(f.id) : undefined,
 		...(detail ? { content: f.points.map((x) => `• ${x}`).join('\n'), author: null, target } : {})
 	};
 }
@@ -176,7 +178,7 @@ export const mockApi: Api = {
 	},
 
 	async startWithdraw() {
-		[USER_KEY, EVENTS_KEY, READ_KEY, FOLLOW_KEY].forEach(remove);
+		[USER_KEY, EVENTS_KEY, READ_KEY, FOLLOW_KEY, BOOKMARK_KEY].forEach(remove);
 		return delay(null, 100);
 	},
 
@@ -216,6 +218,9 @@ export const mockApi: Api = {
 		unread,
 		important,
 		forMe,
+		bookmarked,
+		affiliations = [],
+		grades = [],
 		page = 1,
 		size = 20
 	}: NoticeQuery = {}) {
@@ -223,6 +228,15 @@ export const mockApi: Api = {
 		if (important)
 			list = list.filter((n) => n.importance === 'urgent' || n.importance === 'required');
 		if (forMe) list = list.filter((n) => n.matchesMe);
+		if (bookmarked) list = list.filter((n) => n.bookmarked);
+		// 대상자: 대상 제한이 없거나, 고른 학년에 해당하는 공지 (목업 대상은 학년만 있다)
+		if (affiliations.length || grades.length)
+			list = list.filter(
+				(n) =>
+					!n.target?.grades.length ||
+					!grades.length ||
+					n.target.grades.some((g) => grades.includes(g))
+			);
 		const word = q?.trim().toLowerCase();
 		if (word)
 			list = list.filter((n) =>
@@ -251,6 +265,15 @@ export const mockApi: Api = {
 		const f = buildNotices().find((n) => n.id === id);
 		if (!f) throw new Error('공지를 찾을 수 없습니다');
 		return delay(toNotice(f, true), 120);
+	},
+
+	async setBookmark(id, on) {
+		requireUser();
+		const ids = new Set(load<string[]>(BOOKMARK_KEY, []));
+		if (on) ids.add(id);
+		else ids.delete(id);
+		save(BOOKMARK_KEY, [...ids]);
+		await delay(undefined, 60);
 	},
 
 	async markRead(id) {
