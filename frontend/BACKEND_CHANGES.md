@@ -95,6 +95,12 @@ filterOpen = $state(false);
   - 주의: '저장한 공지만' 버튼이 다른 세부 필터와 같은 줄(`flex flex-wrap`)에 있으므로, 펼침 때 줄바꿈이 어색하면 '저장한 공지만'을 대상 줄 앞에 두어도 됩니다.
 - 접힘/펼침 시 목록 높이가 바뀌어도 스크롤 위치가 튀지 않게, 필요하면 간단한 높이 전환(`transition:slide`)을 쓰세요(`prefers-reduced-motion` 이면 끄기).
 
+## 4. 설정 페이지: 프로필 안내 문구가 모바일에서 `...` 으로 잘림
+- **증상**: 설정(마이) 페이지 프로필 카드에서 프로필을 아직 설정하지 않았을 때 나오는 안내 `프로필을 설정하면 나에게 맞는 공지를 먼저 보여드려요` 가 모바일에서 중간에 `...` 으로 잘려 뒷부분이 보이지 않는다.
+- **원인**: `src/routes/my/+page.svelte` 의 프로필 카드(259행 부근) `<p class="mt-0.5 truncate text-[13.5px] text-white/65">{profileLine}</p>` 에 `truncate`(한 줄 고정 + 말줄임)가 걸려 있다. 프로필이 있을 때의 짧은 줄(전공 · 학년 · 학적)에는 맞지만, 프로필이 없을 때의 긴 안내 문구(`my.profileEmpty`)도 같은 한 줄에 넣어서 잘린다.
+- **수정**: 안내 문구는 잘리지 않고 **줄바꿈으로 전부 보이게** 한다. 예: 프로필이 없을 때(`!session.user?.profile`)만 `truncate` 를 빼고 `break-keep`(한글 단어 단위 줄바꿈) + `leading-snug` 를 쓰거나, `truncate` 를 `line-clamp-2` 이상으로 바꾼다. 프로필이 있을 때의 한 줄 요약은 지금처럼 `truncate` 를 유지해도 된다.
+- 영어 문구(`Set up your profile to see the notices that matter to you first`)가 더 길어서 같은 문제가 있으니 함께 확인한다(360px 폭에서 두 언어 모두 끝까지 보이는지).
+
 ## 5. 백엔드
 - 변경 없음. 이미 `GET /posts?bookmarked=true`, `affiliation`, `grade` 쿼리를 지원합니다(프론트 `real.ts` 에 반영되어 있음).
 
