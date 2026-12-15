@@ -30,13 +30,9 @@ class ActivityOut(BaseModel):
     """공지 안의 활동 하나. '일정에 추가하기'는 활동 단위로 POST /me/events {activity_id}."""
     id: int
     title: str                       # 캘린더용 짧은 일정명
-    apply_start: date | None
-    apply_end: date | None           # 신청 마감
-    apply_start_time: str | None     # 신청 시작 시각 'HH:MM' (신청 시작일)
-    apply_end_time: str | None       # 신청 마감 시각 'HH:MM' (마감일)
-    start_date: date | None          # 활동 시작일 (세부 일정이 있으면 가장 이른 날)
-    end_date: date | None
-    start_time: str | None           # 'HH:MM' (세부 일정이 있으면 null)
+    start_date: date | None          # 시작일 (세부 일정이 있으면 가장 이른 날). 활동 하나는 일정 하나라서 신청 기간·발표·행사가 각각 활동이다
+    end_date: date | None            # 종료일(하루면 null)
+    start_time: str | None           # 'HH:MM' 시작일의 시각. 세부 일정이 있으면 null
     end_time: str | None
     location: str | None
     alert_kind: str | None           # power|water|network|construction|event (시설·행사 소식)

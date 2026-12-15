@@ -25,7 +25,7 @@ def run_reminders(background: BackgroundTasks):
     return {'queued': True}
 
 
-@router.post('/notify/new-posts', summary='새 공지 푸시 알림 실행(크롤링이 끝난 뒤 1회 호출. 2건 이상이면 한 통으로 묶음)')
+@router.post('/notify/new-posts', summary='새 공지 + 팔로우한 건물 소식(정전·단수·공사) 푸시 알림 실행(크롤링이 끝난 뒤 1회 호출. 여러 건이면 한 통으로 묶음)')
 def notify_new_posts(background: BackgroundTasks):
-    background.add_task(notifier.notify_new_posts)
+    background.add_task(notifier.run_crawl_notifications)
     return {'queued': True}
