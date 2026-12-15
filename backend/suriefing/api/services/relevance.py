@@ -28,6 +28,41 @@ def target_matches(profile: UserProfile | None, target: dict | None) -> bool:
     return True
 
 
+def audience_matches(target: dict | None, affiliation: str, grade: int | None = None) -> bool:
+    """공지 목록의 '대상자' 필터: 이 공지가 해당 대상(교직원 staff / 대학원생 grad / 재학생 undergrad + 학년)에게 해당하는가.
+    대상 제한이 없는 항목은 모두에게 해당한다. 학년이나 학적(재학)을 제한한 공지는 소속이 비어 있어도 학부 재학생 대상으로 본다.
+    기숙사·유학생·셔틀 같은 부가 조건은 보지 않는다."""
+    if not target:
+        return True
+    affiliations = target.get('affiliations') or []
+    undergrad_only = bool(target.get('grades') or target.get('statuses'))
+    if affiliations and affiliation not in affiliations:
+        return False
+    if not affiliations and undergrad_only and affiliation != 'undergrad':
+        return False
+    if affiliation == 'undergrad':
+        if target.get('statuses') and 'enrolled' not in target['statuses']:        # 재학생 필터: 휴학생·졸업생 전용 공지는 제외
+            return False
+        if grade is not None and target.get('grades') and grade not in target['grades']:
+            return False
+    return True
+
+
+def audiences_match(target: dict | None, affiliations: list[str], grades: list[int] | None = None) -> bool:
+    """대상자를 여러 개 고른 필터: 고른 대상 중 하나라도 해당하면 통과(합집합).
+    재학생(undergrad)은 grades 를 주면 그 학년들 중 하나, 없으면 모든 학년이다. grades 만 주면 재학생을 고른 것으로 본다."""
+    wanted = list(dict.fromkeys(affiliations))
+    if grades and 'undergrad' not in wanted:
+        wanted.append('undergrad')
+    for a in wanted:
+        if a == 'undergrad' and grades:
+            if any(audience_matches(target, a, g) for g in grades):
+                return True
+        elif audience_matches(target, a):
+            return True
+    return False
+
+
 def _explicit_hits(profile: UserProfile, target: dict) -> int:
     """대상이 명시되어 있고 내가 정확히 해당하는 조건 수(가산점용)."""
     hits = 0

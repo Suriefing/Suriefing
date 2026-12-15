@@ -1,4 +1,7 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -8,7 +11,7 @@ from suriefing.api.services import post_presenter, post_query
 from suriefing.api.services.post_presenter import UserPostState
 from suriefing.shared.config import settings
 from suriefing.shared.database import get_db
-from suriefing.shared.enums import PostSort
+from suriefing.shared.enums import MAX_GRADE, Affiliation, PostSort
 from suriefing.shared.models import Post, PostActivity, PostActivitySession, PostBookmark, PostRead, User, UserEvent
 
 router = APIRouter(prefix='/posts', tags=['posts'])
@@ -37,6 +40,8 @@ def list_posts(
     important: bool = Query(False, description='true 면 긴급·필수(중요) 공지만'),
     for_me: bool = Query(False, description='true 면 내 정보와 맞는(matches_me) 공지만(로그인 필요)'),
     bookmarked: bool = Query(False, description='true 면 별표로 저장한 공지만(로그인 필요)'),
+    affiliation: list[Affiliation] = Query([], description='대상자 필터(여러 개 가능, 하나라도 해당하면 통과): staff(교직원) | grad(대학원생) | undergrad(재학생). 대상 제한이 없는 공지도 포함'),
+    grade: list[Annotated[int, Field(ge=1, le=MAX_GRADE)]] = Query([], description='재학생의 학년(여러 개 가능, 1~4, 5=초과학기). 없으면 모든 학년. grade 만 주면 재학생을 고른 것으로 본다'),
     page: int = Query(1, ge=1),
     size: int = Query(settings.default_page_size, ge=1, le=100),
     user: User | None = Depends(get_optional_user),
@@ -47,7 +52,8 @@ def list_posts(
     profile = user.profile if user else None
     posts, total = post_query.list_posts(db, profile, channel=channel, q=q, sort=sort, page=page, size=size, building_id=building_id,
                                          unread_for=user.id if unread and user else None, important=important,
-                                         for_me=for_me, bookmarked_by=user.id if bookmarked and user else None)
+                                         for_me=for_me, bookmarked_by=user.id if bookmarked and user else None,
+                                         affiliations=[a.value for a in affiliation], grades=sorted(set(grade)))
     state = _user_state(db, user)
     return PostListOut(items=[post_presenter.to_post_out(p, profile, state) for p in posts], total=total, page=page, size=size)
 

@@ -344,3 +344,43 @@ def test_공지_별표_저장과_저장한_공지만_보기(client, internal, au
     assert client.delete(f'/posts/{a}/bookmark', headers=auth).status_code == 204
     assert client.delete(f'/posts/{a}/bookmark', headers=auth).status_code == 204                # 저장 안 한 글도 204
     assert client.get('/posts', params={'bookmarked': True}, headers=auth).json()['total'] == 0
+
+
+def test_대상자_필터_교직원_대학원생_재학생_학년(client, internal):
+    def post(n, **target):
+        client.post('/internal/posts', json=_post(n, title=f'p{n}', analysis=dict(importance='normal', target=target)), headers=internal)
+    post(1)                                                                   # 제한 없음: 모두에게
+    post(2, affiliations=['staff'])                                           # 교직원
+    post(3, affiliations=['grad'])                                            # 대학원생
+    post(4, affiliations=['undergrad'])                                       # 학부생 전체
+    post(5, affiliations=['undergrad'], grades=[4, 5], statuses=['enrolled']) # 졸업예정 재학생
+    post(6, affiliations=['undergrad'], grades=[1])                           # 1학년
+    post(7, grades=[2])                                                       # 학년만 적힌 옛 데이터(소속 비어 있음)
+    post(8, affiliations=['undergrad'], statuses=['leave'])                   # 휴학생 전용
+    titles = lambda **q: sorted(p['title'] for p in client.get('/posts', params=q).json()['items'])
+    assert titles(affiliation='staff') == ['p1', 'p2']
+    assert titles(affiliation='grad') == ['p1', 'p3']
+    assert titles(affiliation='undergrad') == ['p1', 'p4', 'p5', 'p6', 'p7']                 # 재학생: 휴학생 전용(p8)은 제외
+    assert titles(affiliation='undergrad', grade=1) == ['p1', 'p4', 'p6']
+    assert titles(grade=2) == ['p1', 'p4', 'p7']                                             # grade 만 주면 재학생으로 본다
+    assert titles(grade=5) == ['p1', 'p4', 'p5']                                             # 초과학기
+    # 여러 대상을 동시에: 하나라도 해당하면 통과
+    assert titles(affiliation=['staff', 'grad']) == ['p1', 'p2', 'p3']
+    assert titles(affiliation='undergrad', grade=[1, 4]) == ['p1', 'p4', 'p5', 'p6']
+    assert titles(affiliation=['staff'], grade=[1]) == ['p1', 'p2', 'p4', 'p6']              # 교직원 + 1학년 재학생
+    assert titles(affiliation=['staff', 'grad', 'undergrad']) == ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']
+    assert client.get('/posts', params={'grade': 6}).status_code == 422
+    assert client.get('/posts', params={'affiliation': 'bogus'}).status_code == 422
+    assert client.get('/posts', params={'affiliation': 'grad', 'channel': 'dorm'}).json()['total'] >= 0   # 다른 필터와 함께
+
+
+def test_대상자_필터는_최근_500건이_아니라_전체에서_거른다(client, internal, monkeypatch):
+    from suriefing.api.services import post_query
+    monkeypatch.setattr(post_query, 'MAX_CANDIDATES', 3)
+    old = (today_kst() - timedelta(days=40)).isoformat()
+    client.post('/internal/posts', json=_post(1, title='오래된 교직원 공지', posted_at=f'{old}T09:00:00+09:00',
+                                              analysis=dict(importance='normal', target=dict(affiliations=['staff']))), headers=internal)
+    for n in range(2, 8):                                                     # 더 최근 공지 6건(후보 한도 3보다 많다)
+        client.post('/internal/posts', json=_post(n, title=f'학부 {n}', analysis=dict(importance='normal', target=dict(affiliations=['undergrad']))), headers=internal)
+    res = client.get('/posts', params={'affiliation': 'staff'}).json()
+    assert [p['title'] for p in res['items']] == ['오래된 교직원 공지'] and res['total'] == 1
