@@ -95,13 +95,59 @@ filterOpen = $state(false);
   - 주의: '저장한 공지만' 버튼이 다른 세부 필터와 같은 줄(`flex flex-wrap`)에 있으므로, 펼침 때 줄바꿈이 어색하면 '저장한 공지만'을 대상 줄 앞에 두어도 됩니다.
 - 접힘/펼침 시 목록 높이가 바뀌어도 스크롤 위치가 튀지 않게, 필요하면 간단한 높이 전환(`transition:slide`)을 쓰세요(`prefers-reduced-motion` 이면 끄기).
 
-## 4. 설정 페이지: 프로필 안내 문구가 모바일에서 `...` 으로 잘림
+## 5. 설정 페이지: 프로필 안내 문구가 모바일에서 `...` 으로 잘림
 - **증상**: 설정(마이) 페이지 프로필 카드에서 프로필을 아직 설정하지 않았을 때 나오는 안내 `프로필을 설정하면 나에게 맞는 공지를 먼저 보여드려요` 가 모바일에서 중간에 `...` 으로 잘려 뒷부분이 보이지 않는다.
 - **원인**: `src/routes/my/+page.svelte` 의 프로필 카드(259행 부근) `<p class="mt-0.5 truncate text-[13.5px] text-white/65">{profileLine}</p>` 에 `truncate`(한 줄 고정 + 말줄임)가 걸려 있다. 프로필이 있을 때의 짧은 줄(전공 · 학년 · 학적)에는 맞지만, 프로필이 없을 때의 긴 안내 문구(`my.profileEmpty`)도 같은 한 줄에 넣어서 잘린다.
 - **수정**: 안내 문구는 잘리지 않고 **줄바꿈으로 전부 보이게** 한다. 예: 프로필이 없을 때(`!session.user?.profile`)만 `truncate` 를 빼고 `break-keep`(한글 단어 단위 줄바꿈) + `leading-snug` 를 쓰거나, `truncate` 를 `line-clamp-2` 이상으로 바꾼다. 프로필이 있을 때의 한 줄 요약은 지금처럼 `truncate` 를 유지해도 된다.
 - 영어 문구(`Set up your profile to see the notices that matter to you first`)가 더 길어서 같은 문제가 있으니 함께 확인한다(360px 폭에서 두 언어 모두 끝까지 보이는지).
 
-## 5. 백엔드
+## 6. 캠퍼스맵: 공지를 보고 뒤로 가기 해도 보던 상태 유지 (홈과 같은 방식)
+- **증상**: 캠퍼스맵에서 건물을 골라 '관련 공지'나 소식의 공지를 눌러 이동했다가 뒤로 가기를 하면, 선택한 건물과 지도 위치가 사라지고 처음 상태로 열린다. (모바일 PWA 는 새 창이 없어서 "새 창에서 열기" 대신 이동 후 복원으로 해결한다.)
+- **원인**: `src/routes/map/+page.svelte` 의 상태(`selectedId`, `filter`, `query` 등)가 페이지 안 지역 변수(`let … = $state(…)`)라서 페이지를 떠나면 사라진다. 지도 위치·확대도 `CampusMap.svelte` 안에서만 관리해서(`setView(center, 17)` 로 항상 같은 위치에서 시작) 밖으로 나오지 않는다.
+- **해결 원리(홈과 같음)**: 홈은 `homeState`(`stores/home.svelte.ts`)라는 **페이지 밖 저장소**에 상태를 두어서, 공지를 보고 돌아와도 정렬·채널·검색어·필터·불러온 목록이 그대로다. 지도도 같은 방식으로 한다.
+
+### 6-1. 저장소 만들기 (`src/lib/stores/map.svelte.ts`)
+```ts
+class MapState {
+  /** 선택한 건물 id */
+  selectedId = $state<string | null>(null);
+  /** 건물 목록 필터(전체 / 팔로우) */
+  filter = $state<'all' | 'followed'>('all');
+  /** 건물 검색어 */
+  query = $state('');
+  /** 사용자가 옮기거나 확대한 지도 위치(없으면 처음 위치) */
+  view = $state<{ center: [number, number]; zoom: number } | null>(null);
+  /** 건물 목록·소식 목록을 마지막으로 받은 시각과 사용자(홈의 isFresh 와 같은 방식) */
+  at = 0;
+  userId: string | null = null;
+
+  reset() { this.selectedId = null; this.filter = 'all'; this.query = ''; this.view = null; this.at = 0; }
+}
+export const mapState = new MapState();
+```
+
+### 6-2. 지도 페이지에서 지역 변수를 저장소로 바꾸기 (`routes/map/+page.svelte`)
+- `let selectedId = $state(null)`, `let filter = …`, `let query = …` 를 지우고 `const ms = mapState;` 로 두어 `ms.selectedId`, `ms.filter`, `ms.query` 를 읽고 쓴다(홈의 `const hs = homeState;` 와 같은 방식).
+- 선택한 건물이 복원되면 지금 코드의 `$effect`(`getNotices({ buildingId … })`, 층 정보)가 관련 공지와 층 요약을 다시 받아 오므로 이 값들은 저장하지 않아도 된다. 받아 둔 건물 목록·소식을 5분 안에는 다시 쓰고 싶으면 홈의 `FRESH_MS` 처럼 `at` 으로 신선도를 본다.
+- **로그인 상태나 계정이 바뀌면** 팔로우 여부가 달라지므로 `ms.reset()` 으로 초기화한다(홈이 로그아웃 때 목록을 비우는 것과 같음).
+
+### 6-2-1. 지도 위치·확대 복원 (`CampusMap.svelte`)
+- 지금은 위치가 컴포넌트 밖으로 안 나오므로 **위치가 바뀔 때 알려 주는 콜백**을 추가한다: `onviewchange?: (v: { center: [number, number]; zoom: number }) => void`. 지도 생성 뒤 `m.on('moveend', …)` 에서(`zoomend` 도 `moveend` 가 함께 불린다) `m.getCenter()`·`m.getZoom()` 으로 호출하고, 페이지는 `ms.view` 에 저장한다.
+- 시작할 때 `ms.view` 가 있으면 `setView(center, 17)` 대신 **저장된 `center`·`zoom` 으로 `setView`** 한다(애니메이션 없이).
+- 복원할 때는 처음 한 번 하는 전체 맞춤(`fitBounds`, `fitted` 플래그)과 선택한 건물로 날아가기(`flyTo`)를 **하지 말아야** 한다. 복원 직후 지도가 다시 움직이면 보던 위치가 흐트러진다.
+
+### 6-3. 스크롤
+- 건물 목록이나 아래 시트를 스크롤하고 있었다면 홈처럼 브라우저의 스크롤 복원에 맡기고, 선택한 건물 항목이 화면 밖이면 복원 후 한 번 `scrollIntoView({ block: 'nearest' })` 한다.
+
+### 6-4. 확인
+1. 건물을 고르고 관련 공지(또는 소식의 공지)를 눌러 상세로 이동한 뒤 뒤로 가기 → 같은 건물이 선택되어 있고 지도 위치·확대가 그대로다.
+2. 지도를 옮기고 확대한 뒤 공지를 보고 돌아와도 위치가 유지된다(처음 위치로 돌아가지 않음).
+3. 검색어와 '팔로우만' 필터가 유지된다.
+4. 로그아웃하거나 다른 계정으로 로그인하면 선택·필터가 초기화된다.
+5. 앱을 새로 열면(또는 새로고침) 처음 상태로 시작한다(메모리 저장소이므로 정상). 새로고침 후에도 유지하려면 `sessionStorage` 에 `ms` 값을 저장·복원하는 방식을 더할 수 있다(선택).
+6. 모바일 PWA(설치한 앱)에서도 같은 순서로 확인한다.
+
+## 7. 백엔드
 - 변경 없음. 이미 `GET /posts?bookmarked=true`, `affiliation`, `grade` 쿼리를 지원합니다(프론트 `real.ts` 에 반영되어 있음).
 
 ## 끝나면
