@@ -1,6 +1,7 @@
 """공지 안의 활동별 일정: AI 결과 정리 → 저장 → 활동별로 일정 담기 → 달력(신청/활동 두 줄) → 알림."""
 from datetime import date, timedelta
 
+import pytest
 from suriefing.api.services import push_sender
 from suriefing.crawler.ai.base import AnalysisInput
 from suriefing.crawler.ai.parsing import AiActivity, AiResult, AiSession, AiTarget, to_analysis
@@ -171,7 +172,13 @@ def test_건물_소식과_캠퍼스_소식을_보여준다(client, internal):
     assert len(lib) == 1 and lib[0]['active'] is False                       # 아직 시작 전: 다가오는 소식
     assert buildings['학생회관']['alerts'] == []
     campus = client.get('/campus/alerts').json()
-    assert len(campus) == 1 and campus[0]['kind'] == 'water' and campus[0]['location'] == '본교 전체'
+    # 캠퍼스 소식 = 본교 전체 소식 + 모든 건물 소식(수동 소식 포함). 같은 소식은 한 번만, 어느 건물인지는 buildings
+    water = [a for a in campus if a['kind'] == 'water']
+    wide = [a for a in water if a['campus_wide']]
+    assert len(wide) == 1 and wide[0]['location'] == '본교 전체' and wide[0]['buildings'] == []
+    by_building = {a['start_date']: sorted(b['name'] for b in a['buildings']) for a in water if not a['campus_wide']}
+    assert sorted(sum(by_building.values(), [])) == sorted(['디자인앤아트대학', '제2공학관', '중앙도서관'])       # 건물 소식도 포함
+    assert [(a['start_date'], a['kind']) for a in campus] == sorted((a['start_date'], a['kind']) for a in campus)   # 날짜순
 
 
 def test_소식은_활동의_장소에_있는_건물에만_붙는다(client, internal):
@@ -183,12 +190,12 @@ def test_소식은_활동의_장소에_있는_건물에만_붙는다(client, int
                          location='미래혁신관 2층 로비', alert_kind='event'),
                     dict(title='지도교수 세미나', start_date=(t + timedelta(days=1)).isoformat(), start_time='16:00', location='인문사회융합대학 103호'),
                     dict(title='온라인 강의', start_date=t.isoformat(), location='수원대학교 캔버스 이러닝')]))
-    client.post('/internal/posts', json=body, headers=internal)
+    pid_main = client.post('/internal/posts', json=body, headers=internal).json()['id']
     b = {x['name']: x['alerts'] for x in client.get('/buildings').json()}
     assert [a['activity_title'] for a in b['미래혁신관']] == ['아카이브 갤러리'] and b['미래혁신관'][0]['kind'] == 'event'
     assert b['인문사회융합대학'] == []                      # 소식(alert_kind)이 아닌 일반 활동은 장소가 건물이어도 맵에 올리지 않는다
     assert b['지능형SW융합대학'] == []                      # 본문에 이름만 나온 건물에는 붙지 않는다
-    assert client.get('/campus/alerts').json() == []        # 장소를 못 찾은 일반 활동은 맵에 올리지 않는다
+    assert [a['activity_title'] for a in client.get('/campus/alerts').json() if a['post_id'] == pid_main] == ['아카이브 갤러리']   # 건물 소식도 캠퍼스 소식에 포함, 장소를 못 찾은 일반 활동은 올리지 않는다
 
 
 def _mine_lines(client, auth):
@@ -268,7 +275,9 @@ def test_수동_소식이_건물에_붙고_종료일이_없으면_계속_보인�
     b = {x['name']: x for x in client.get('/buildings').json()}
     assert [a['activity_title'] for a in b['사회관']['alerts']] == ['환경개선공사'] and b['사회관']['alerts'][0]['active'] is True
     assert b['사회관']['alerts'][0]['post_id'] is None and b['제1공학관']['alerts'][0]['end_date'] is None
-    assert [a['activity_title'] for a in client.get('/campus/alerts').json()] == ['축제']
+    campus = client.get('/campus/alerts').json()
+    assert [a['activity_title'] for a in campus] == ['환경개선공사', '축제']                  # 건물 소식(공사)도 포함, 날짜순
+    assert [a['campus_wide'] for a in campus] == [False, True] and [b['name'] for b in campus[0]['buildings']] == ['사회관', '제1공학관']
 
 
 def test_학식_운영_변경은_기간_안에서만_적용된다(client, internal, monkeypatch):
@@ -453,7 +462,10 @@ def test_활동_건물과_장소를_못_찾으면_공지의_건물이_하나일_
     alerts = {b['name']: [a['activity_title'] for a in b['alerts']] for b in client.get('/buildings').json()}
     assert alerts['제2공학관'] == ['한 곳 개방']
     assert alerts['기숙사'] == [] and alerts['중앙도서관'] == []
-    assert [a['activity_title'] for a in client.get('/campus/alerts').json()] == ['없음 개방']
+    campus = client.get('/campus/alerts').json()
+    assert sorted(a['activity_title'] for a in campus if a['post_id']) == ['없음 개방', '한 곳 개방']       # 건물 소식도 캠퍼스 소식에 포함
+    assert [a['campus_wide'] for a in campus if a['activity_title'] == '없음 개방'] == [True]          # 건물이 없는 것만 본교 전체
+    assert [b['name'] for a in campus if a['activity_title'] == '한 곳 개방' for b in a['buildings']] == ['제2공학관']
 
 
 def test_개방은_도서관과_기숙사에만_쓴다():
@@ -466,3 +478,61 @@ def test_개방은_도서관과_기숙사에만_쓴다():
     ])
     kinds = {x.title: x.alert_kind for x in a.activities}
     assert kinds == {'열람실 24시간 개방': 'open', '기숙사 통금 해제': 'open', '통금 연장': None, '집중개발실 사용': None, '정전': 'power'}
+
+
+# ── 같은 소식 중복 제거(재공지) ───────────────────────────────────
+
+
+@pytest.fixture(autouse=False)
+def no_manual_alerts(monkeypatch):
+    from suriefing.api.services import building_service
+    monkeypatch.setattr(building_service, 'MANUAL_ALERTS', [])      # 수동 소식(환경개선공사)이 끼지 않게 한다
+
+
+def _outage_post(client, internal, ext, days_ago, title, *, activity='정전', day_offset=3, sessions=None):
+    t = today_kst()
+    d = (t + timedelta(days=day_offset)).isoformat()
+    sess = sessions if sessions is not None else [dict(start_date=d, campus_wide=True)]
+    body = dict(channel_key='notice_main', external_id=ext, title=title, url=f'https://x/{ext}', content='본문',
+                posted_at=f'{(t - timedelta(days=days_ago)).isoformat()}T09:00:00+09:00',
+                analysis=dict(summary='s', model='t', activities=[dict(title=activity, alert_kind='power', sessions=sess)]))
+    return client.post('/internal/posts', json=body, headers=internal).json()['id']
+
+
+def test_재공지로_같은_소식이_여러_공지에_있으면_가장_최근_공지의_것만_남긴다(client, internal, no_manual_alerts):
+    old = _outage_post(client, internal, '586', 20, '본교 전체 정전 공지')
+    new = _outage_post(client, internal, '610', 5, '본교 전체 정전 재공지')
+    alerts = client.get('/campus/alerts').json()
+    assert [(a['activity_title'], a['post_id']) for a in alerts] == [('정전', new)]                  # 최신 공지(재공지)만
+    assert old != new
+    # 저장 순서가 반대여도(옛 공지를 나중에 저장) 게시 시각이 최근인 공지가 남는다
+    client2_new = _outage_post(client, internal, '700', 2, '다른 정전 재재공지', day_offset=8)
+    client2_old = _outage_post(client, internal, '701', 9, '다른 정전 공지', day_offset=8)
+    later = [a for a in client.get('/campus/alerts').json() if a['start_date'] == (today_kst() + timedelta(days=8)).isoformat()]
+    assert [a['post_id'] for a in later] == [client2_new] and client2_old != client2_new
+
+
+def test_제목이_표기만_다르면_같은_소식이고_다른_소식은_합치지_않는다(client, internal, no_manual_alerts):
+    _outage_post(client, internal, '1', 10, '정전 안내', activity='전체 정전')
+    keep = _outage_post(client, internal, '2', 3, '정전 재안내', activity='전체  정전!')                 # 공백·기호만 다름
+    _outage_post(client, internal, '3', 4, '다른 안내', activity='전기 점검')                           # 제목이 다름 → 별개
+    _outage_post(client, internal, '4', 4, '날짜 다른 안내', activity='전체 정전', day_offset=6)          # 날짜가 다름 → 별개
+    alerts = client.get('/campus/alerts').json()
+    assert sorted((a['activity_title'], a['start_date']) for a in alerts) == sorted([
+        ('전체  정전!', (today_kst() + timedelta(days=3)).isoformat()), ('전기 점검', (today_kst() + timedelta(days=3)).isoformat()),
+        ('전체 정전', (today_kst() + timedelta(days=6)).isoformat())])
+    assert [a['post_id'] for a in alerts if a['activity_title'] == '전체  정전!'] == [keep]
+
+
+def test_범위가_다른_같은_날_소식은_합치지_않는다(client, internal, no_manual_alerts):
+    d = (today_kst() + timedelta(days=3)).isoformat()
+    full = [dict(start_date=d, campus_wide=True), dict(start_date=d, buildings=['사회관'])]      # 본교 전체 줄 + 사회관 줄
+    _outage_post(client, internal, '586', 20, '정전 공지', sessions=full)
+    new = _outage_post(client, internal, '610', 5, '정전 재공지')                                  # 재공지에는 본교 전체 줄만 있다
+    alerts = client.get('/campus/alerts').json()
+    wide = [a for a in alerts if a['campus_wide']]
+    assert [a['post_id'] for a in wide] == [new]                                                    # 본교 전체 줄은 중복 → 최신 것 하나
+    only = [a for a in alerts if not a['campus_wide']]
+    assert len(only) == 1 and [b['name'] for b in only[0]['buildings']] == ['사회관']                # 사회관 줄은 별개의 정보라 그대로
+    b = {x['name']: x['alerts'] for x in client.get('/buildings').json()}
+    assert len(b['사회관']) == 1

@@ -28,7 +28,7 @@
 | cafeteria | `GET` | `/cafeteria` | 공개 | 하루 식단(식당별) |
 | cafeteria | `GET` | `/cafeteria/week` | 공개 | 주간 식단(월~일, 학식 화면의 날짜 탭용) |
 | buildings | `GET` | `/buildings` | 🔓 선택(로그인 시 개인화) | 캠퍼스맵 건물 목록(공지 수·팔로우 여부·건물 소식 `alerts` 포함) |
-| campus | `GET` | `/campus/alerts` | 🔓 공개 | 캠퍼스 전체 소식(본교 전체 정전·단수, 축제 등) — 진행 중이거나 곧 시작하는 것 |
+| campus | `GET` | `/campus/alerts` | 🔓 공개 | 캠퍼스 소식 — 본교 전체 소식과 모든 건물의 소식을 합친 것(오늘 진행 중이거나 앞으로 시작하는 것) |
 | buildings | `PUT` | `/buildings/{building_id}/follow` | 🔒 로그인 | 건물 팔로우(관련 공지 우선 알림) |
 | buildings | `DELETE` | `/buildings/{building_id}/follow` | 🔒 로그인 | 건물 팔로우 해제 |
 | users | `GET` | `/users/me` | 🔒 로그인 | 내 정보(프로필·설정·팔로우 건물) |
@@ -102,7 +102,7 @@
 각 건물에 `alerts` 배열이 추가된다: `{kind, post_id, title, activity_title, start_date, end_date, start_time, end_time, location, active}`. `kind` 는 `power|water|network|construction|event`, `title` 은 공지 제목, `active` 는 오늘이 기간 안인지(false면 곧 시작할 소식). **지금 진행 중이거나 30일 안에 시작하는 것만** 날짜순으로 나온다. 건물별 세부 일정(단수 등)의 `buildings` 로 건물에 붙는다.
 
 ### GET /campus/alerts
-특정 건물이 없는 캠퍼스 전체 소식(본교 전체 정전·단수 등)을 같은 형식의 배열로 돌려준다. 비로그인도 가능.
+캠퍼스 소식 전체를 날짜순 배열로 돌려준다: **본교 전체 소식(정전·단수 등) + 모든 건물의 소식**(오늘 진행 중이거나 30일 안에 시작하는 것). 같은 소식이 여러 건물에 붙어 있어도 한 번만 나오고, **같은 소식이 재공지로 여러 공지에 있으면(종류·활동 제목(공백·기호 무시)·시작·종료일·시각·대상 범위가 같음) 가장 최근에 게시된 공지의 것만** 나온다. 대상 범위가 다른 줄(본교 전체 줄과 특정 건물 줄)은 별개의 정보라 합치지 않는다. 각 항목에 `campus_wide`(본교 전체 대상이면 true)와 `buildings`(`[{id,name}]` 이 소식이 붙은 건물, 본교 전체면 빈 배열)가 있어 어느 건물 소식인지 알 수 있다. `GET /buildings` 의 `alerts` 도 같은 항목 형식이며 `buildings` 가 함께 들어 있다. 비로그인도 가능.
 
 ### PUT /users/me/profile
 `{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false,"shuttle_user":false}`

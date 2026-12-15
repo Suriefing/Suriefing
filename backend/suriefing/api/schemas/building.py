@@ -2,6 +2,8 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
+from suriefing.api.schemas.post import BuildingRef
+
 
 class AlertOut(BaseModel):
     """건물(또는 캠퍼스 전체)의 소식 하나: 정전·단수·인터넷·공사·행사. 공지 분석(AI)의 활동 세부 일정에서 만든다."""
@@ -15,6 +17,8 @@ class AlertOut(BaseModel):
     end_time: str | None             # 종료일 시각
     location: str | None             # 공지에 적힌 건물·장소 원문
     active: bool                     # 오늘이 기간 안이면 true, 아직 시작 전이면 false
+    campus_wide: bool = False        # 본교 전체 대상(건물이 정해지지 않은 소식)
+    buildings: list[BuildingRef] = Field(default_factory=list)   # 이 소식이 붙은 건물(캠퍼스 소식 목록에서 어느 건물 소식인지 보여 주는 용도)
 
 
 class BuildingOut(BaseModel):
