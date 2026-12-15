@@ -43,6 +43,21 @@ def test_personalized_ranking(client, internal, auth):
     assert client.get('/posts', headers=auth).json()['items'][0]['title'] == '3학년 대상'
 
 
+def test_학년과_학적_대상_판단(client, internal, auth):
+    client.post('/internal/posts', json=_post(1, title='졸업예정자 재학생', analysis=dict(importance='required', target=dict(
+        affiliations=['undergrad'], statuses=['enrolled'], grades=[4, 5]))), headers=internal)
+    titles = lambda: [p['title'] for p in client.get('/posts', headers=auth).json()['items'] if p['matches_me']]
+    client.put('/users/me/profile', json={'grade': 5, 'major': '컴퓨터학부'}, headers=auth)           # 초과학기
+    assert titles() == ['졸업예정자 재학생']
+    client.put('/users/me/profile', json={'grade': 3, 'major': '컴퓨터학부'}, headers=auth)
+    assert titles() == []
+    client.put('/users/me/profile', json={'grade': 4, 'major': '컴퓨터학부', 'enrollment_status': 'leave'}, headers=auth)
+    assert titles() == []                                                                          # 휴학생 제외
+    client.put('/users/me/profile', json={'major': '컴퓨터학부', 'enrollment_status': 'graduated'}, headers=auth)
+    assert titles() == []                                                                          # 졸업생 제외(학년이 null 이어도)
+    assert client.put('/users/me/profile', json={'grade': 6}, headers=auth).status_code == 422
+
+
 def test_my_events_and_schedule(client, internal, auth):
     pid = client.post('/internal/posts', json=_post(1), headers=internal).json()['id']
     assert client.post('/me/events', json={'post_id': pid}, headers=auth).status_code == 201

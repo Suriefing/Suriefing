@@ -2,6 +2,9 @@
 from enum import StrEnum
 
 
+MAX_GRADE = 5   # 학년 1~4 + 5(초과학기)
+
+
 class Importance(StrEnum):
     URGENT = 'urgent'            # 긴급
     REQUIRED = 'required'        # 필수

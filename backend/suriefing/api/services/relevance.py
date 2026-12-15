@@ -12,6 +12,8 @@ def target_matches(profile: UserProfile | None, target: dict | None) -> bool:
         return True
     if target.get('affiliations') and profile.affiliation not in target['affiliations']:
         return False
+    if target.get('statuses') and profile.enrollment_status not in target['statuses']:
+        return False
     if target.get('grades') and profile.grade is not None and profile.grade not in target['grades']:
         return False
     majors = target.get('majors')

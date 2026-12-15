@@ -5,13 +5,14 @@ from datetime import date, timedelta
 from pydantic import BaseModel
 
 from suriefing.crawler.ai.base import AnalysisInput
-from suriefing.shared.enums import Affiliation, AlertKind, Category, Importance
+from suriefing.shared.enums import MAX_GRADE, Affiliation, AlertKind, Category, EnrollmentStatus, Importance
 from suriefing.shared.schemas.ingest import ActivityIn, Analysis, SessionIn, Target
 
 
 class AiTarget(BaseModel):
     """Claude 에게 요구하는 출력 스키마(structured output). 기본값 없이 모든 항목을 채우게 한다."""
     affiliations: list[Affiliation]
+    statuses: list[EnrollmentStatus]
     grades: list[int]
     majors: list[str]
     dorm_only: bool
@@ -150,7 +151,8 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
 
 def to_analysis(result: AiResult, item: AnalysisInput, model: str) -> Analysis:
     t = result.target
-    target = Target(affiliations=[a.value for a in t.affiliations], grades=[g for g in t.grades if 1 <= g <= 6],
+    target = Target(affiliations=[a.value for a in t.affiliations], statuses=[s.value for s in t.statuses],
+                    grades=sorted({g for g in t.grades if 1 <= g <= MAX_GRADE}),
                     majors=[m[:50] for m in t.majors][:10], dorm_only=t.dorm_only, international_only=t.international_only,
                     shuttle_only=t.shuttle_only)
     summary = re.sub(r'\s+', ' ', result.summary).strip()[:200] or item.title

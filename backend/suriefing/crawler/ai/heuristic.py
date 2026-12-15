@@ -3,7 +3,7 @@ import re
 from datetime import date
 
 from suriefing.crawler.ai.base import Analyzer, AnalysisInput
-from suriefing.shared.enums import Category, Importance
+from suriefing.shared.enums import MAX_GRADE, Category, Importance
 from suriefing.shared.schemas.ingest import Analysis, Target
 
 URGENT = ('긴급', '정전', '단수', '화재', '소방', '휴강', '폐쇄', '임시 휴관', '당일', '오늘까지', '내일까지')
@@ -80,7 +80,7 @@ class HeuristicAnalyzer(Analyzer):
         if item.channel_key == 'notice_grad':
             target.affiliations = ['grad']
         grades = sorted({int(g) for g in re.findall(r'(\d)\s*학년', item.title)})
-        target.grades = [g for g in grades if 1 <= g <= 4]
+        target.grades = [g for g in grades if 1 <= g <= MAX_GRADE]
         target.international_only = '외국인 유학생' in item.title or '유학생' in item.title
         target.shuttle_only = '셔틀' in item.title
         return Analysis(category=category, importance=importance, summary=_summary(item), deadline=deadline, target=target, model=self.name)
