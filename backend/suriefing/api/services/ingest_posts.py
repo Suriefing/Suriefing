@@ -3,9 +3,10 @@
 같은 글이 여러 게시판에 올라오면(제목·게시일·작성자가 같음) 하나만 둔다. 통합공지(notice_main)와 구체적인 게시판(취업·장학·대학원·기숙사·도서관·DS&ML)에
 같이 올라오면 구체적인 게시판 글을 남기고, 구체적인 게시판끼리 겹치면 먼저 들어온 글을 남긴다.
 """
+import re
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from suriefing.api.services.building_linker import link_buildings, resolve_buildings
@@ -21,16 +22,24 @@ logger = getLogger(__name__)
 GENERAL_CHANNELS = {'notice_main'}   # 여러 게시판의 글이 함께 올라오는 통합 게시판. 같은 글이 구체적인 게시판에도 있으면 그쪽을 남긴다
 
 
+def _norm(text: str | None) -> str:
+    """표기 차이를 무시하고 비교하려고 글자·숫자만 남긴다('DS&ML센터'='DSML센터', 공백·기호·대소문자 무시)."""
+    return re.sub(r'[\W_]+', '', text or '').casefold()
+
+
+def _same_post(a_title: str | None, a_author: str | None, b_title: str | None, b_author: str | None) -> bool:
+    return _norm(a_title) == _norm(b_title) and _norm(a_title) != '' and _norm(a_author) == _norm(b_author)
+
+
 def _duplicates(db: Session, channel_key: str, title: str | None, posted_at: datetime | None, author: str | None) -> list[Post]:
-    """다른 게시판에 이미 있는 같은 글(제목·게시일(KST)·작성자가 모두 같음). 제목이나 게시 시각을 모르면 찾지 않는다."""
+    """다른 게시판에 이미 있는 같은 글(제목·작성자가 표기 차이를 무시하고 같고 게시일(KST)이 같음). 제목이나 게시 시각을 모르면 찾지 않는다."""
     if not title or posted_at is None:
         return []
     utc = to_utc_naive(posted_at)
     start = to_utc_naive(datetime.combine(utc_to_kst_date(utc), time.min, tzinfo=KST))
-    stmt = (select(Post).join(Channel, Post.channel_id == Channel.id)
-            .where(Channel.key != channel_key, Post.title == title.strip(), Post.posted_at >= start, Post.posted_at < start + timedelta(days=1),
-                   func.coalesce(Post.author, '') == (author or '')))
-    return list(db.scalars(stmt))
+    day = db.scalars(select(Post).join(Channel, Post.channel_id == Channel.id)
+                     .where(Channel.key != channel_key, Post.posted_at >= start, Post.posted_at < start + timedelta(days=1)))
+    return [p for p in day if _same_post(p.title, p.author, title, author)]
 
 
 def _keeps_existing(channel_key: str, dups: list[Post]) -> bool:
@@ -116,7 +125,7 @@ def dedupe_existing(db: Session, apply: bool = False) -> list[dict]:
     남기는 글: 구체적인 게시판 글(여럿이면 가장 먼저 들어온 것). 지우는 글의 읽음·별표·담은 일정 연결·알림 이력은 남기는 글이 이어받는다."""
     groups: dict[tuple, list[Post]] = {}
     for p in db.scalars(select(Post).join(Channel, Post.channel_id == Channel.id).order_by(Post.id)):
-        groups.setdefault((p.title.strip(), utc_to_kst_date(p.posted_at), p.author or ''), []).append(p)
+        groups.setdefault((_norm(p.title), utc_to_kst_date(p.posted_at), _norm(p.author)), []).append(p)
     out = []
     for posts in groups.values():
         if len({p.channel_id for p in posts}) < 2:
