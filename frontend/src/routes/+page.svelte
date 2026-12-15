@@ -17,6 +17,7 @@
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { homeState } from '#lib/stores/home.svelte.ts';
 	import { bookmarks } from '#lib/stores/bookmarks.svelte.ts';
+	import { reveal } from '#lib/motion.ts';
 	import type { Affiliation, Channel, HomeData } from '#lib/types.ts';
 	import { formatDayLong, startOfDay, toISODate } from '#lib/utils/date.ts';
 
@@ -73,6 +74,11 @@
 			: null
 	);
 	/** 세부 필터·대상자 필터가 하나라도 켜져 있으면 (빈 목록 문구용) */
+	/** 접힌 영역의 필터 중 켜진 개수 — 접혀 있어도 모르고 지나치지 않게 아이콘에 표시 */
+	const hiddenFilterCount = $derived(
+		(hs.bookmarked && session.authed ? 1 : 0) + hs.audience.length
+	);
+
 	const anyFilter = $derived(
 		hs.forMe || hs.important || hs.unread || hs.bookmarked || hs.audience.length > 0
 	);
@@ -372,33 +378,57 @@
 				</div>
 
 				<!-- 공지 검색 (제목·요약·본문) -->
-				<div class="relative mt-3" role="search">
-					<Icon
-						name="search"
-						size={18}
-						class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-fg-3"
-					/>
-					<input
-						type="search"
-						bind:value={hs.query}
-						maxlength={100}
-						placeholder={t('home.searchPlaceholder')}
-						aria-label={t('home.search')}
-						enterkeyhint="search"
-						autocomplete="off"
-						onkeydown={(e) => e.key === 'Enter' && (hs.search = hs.query.trim())}
-						class="h-11 w-full rounded-xl border border-line bg-surface pr-11 pl-10 text-[15px] transition-colors placeholder:text-fg-3 focus:border-fg-3 focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
-					/>
-					{#if hs.query}
-						<button
-							type="button"
-							onclick={() => (hs.query = hs.search = '')}
-							class="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-fg-3 hover:bg-subtle hover:text-fg-2"
-							aria-label={t('home.searchClear')}
-						>
-							<Icon name="x" size={16} />
-						</button>
-					{/if}
+				<div class="mt-3 flex gap-2" role="search">
+					<div class="relative min-w-0 flex-1">
+						<Icon
+							name="search"
+							size={18}
+							class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-fg-3"
+						/>
+						<input
+							type="search"
+							bind:value={hs.query}
+							maxlength={100}
+							placeholder={t('home.searchPlaceholder')}
+							aria-label={t('home.search')}
+							enterkeyhint="search"
+							autocomplete="off"
+							onkeydown={(e) => e.key === 'Enter' && (hs.search = hs.query.trim())}
+							class="h-11 w-full rounded-xl border border-line bg-surface pr-11 pl-10 text-[15px] transition-colors placeholder:text-fg-3 focus:border-fg-3 focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+						/>
+						{#if hs.query}
+							<button
+								type="button"
+								onclick={() => (hs.query = hs.search = '')}
+								class="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-fg-3 hover:bg-subtle hover:text-fg-2"
+								aria-label={t('home.searchClear')}
+							>
+								<Icon name="x" size={16} />
+							</button>
+						{/if}
+					</div>
+					<!-- 세부 필터(저장한 공지만·대상) 펼치기 -->
+					<button
+						type="button"
+						onclick={() => (hs.filterOpen = !hs.filterOpen)}
+						aria-expanded={hs.filterOpen}
+						aria-controls="home-extra-filters"
+						aria-label={t('home.filterToggle')}
+						title={t('home.filterToggle')}
+						class="relative flex size-11 shrink-0 items-center justify-center rounded-xl border transition-colors
+							{hs.filterOpen
+							? 'border-transparent bg-accent-soft text-accent-ink'
+							: 'border-line bg-surface text-fg-2 hover:border-line-strong'}"
+					>
+						<Icon name="filter" size={18} />
+						{#if hiddenFilterCount > 0}
+							<span
+								class="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan px-1 text-[10px] font-bold text-navy"
+								aria-label={t('home.filterActive', { n: hiddenFilterCount })}
+								>{hiddenFilterCount}</span
+							>
+						{/if}
+					</button>
 				</div>
 
 				<div
@@ -441,39 +471,45 @@
 						() => (hs.important = !hs.important)
 					)}
 					{@render toggle(hs.unread && session.authed, t('home.onlyUnread'), toggleUnread)}
-					{@render toggle(
-						hs.bookmarked && session.authed,
-						t('home.onlyBookmarked'),
-						toggleBookmarked
-					)}
 				</div>
 
-				<!-- 대상자 필터: 여러 개 선택(합집합). 재학생을 켜면 학년을 고를 수 있다 -->
-				<div
-					class="mt-1.5 flex flex-wrap items-center gap-1.5"
-					role="group"
-					aria-label={t('home.audience')}
-				>
-					<span class="px-1 text-[12.5px] font-medium text-fg-3">{t('home.audience')}</span>
-					{#each ['staff', 'grad', 'undergrad'] as const as a (a)}
-						{@render toggle(hs.audience.includes(a), t(`home.audience.${a}`), () =>
-							toggleAudience(a)
-						)}
-					{/each}
-				</div>
-				{#if hs.audience.includes('undergrad')}
-					<div
-						class="mt-1.5 flex flex-wrap gap-1.5 pl-[2.6rem]"
-						role="group"
-						aria-label={t('my.gradeLabel')}
-					>
-						{#each [1, 2, 3, 4, 5] as g (g)}
+				<!-- 아이콘으로 펼치는 세부 필터: 저장한 공지만 + 대상자(여러 개 선택, 합집합. 재학생을 켜면 학년) -->
+				{#if hs.filterOpen}
+					<div id="home-extra-filters" transition:reveal>
+						<div class="mt-1.5 flex flex-wrap gap-1.5">
 							{@render toggle(
-								hs.grades.includes(g),
-								g === 5 ? t('my.extraSemester') : t('my.grade', { n: g }),
-								() => toggleGrade(g)
+								hs.bookmarked && session.authed,
+								t('home.onlyBookmarked'),
+								toggleBookmarked
 							)}
-						{/each}
+						</div>
+						<div
+							class="mt-1.5 flex flex-wrap items-center gap-1.5"
+							role="group"
+							aria-label={t('home.audience')}
+						>
+							<span class="px-1 text-[12.5px] font-medium text-fg-3">{t('home.audience')}</span>
+							{#each ['staff', 'grad', 'undergrad'] as const as a (a)}
+								{@render toggle(hs.audience.includes(a), t(`home.audience.${a}`), () =>
+									toggleAudience(a)
+								)}
+							{/each}
+						</div>
+						{#if hs.audience.includes('undergrad')}
+							<div
+								class="mt-1.5 flex flex-wrap gap-1.5 pl-[2.6rem]"
+								role="group"
+								aria-label={t('my.gradeLabel')}
+							>
+								{#each [1, 2, 3, 4, 5] as g (g)}
+									{@render toggle(
+										hs.grades.includes(g),
+										g === 5 ? t('my.extraSemester') : t('my.grade', { n: g }),
+										() => toggleGrade(g)
+									)}
+								{/each}
+							</div>
+						{/if}
 					</div>
 				{/if}
 

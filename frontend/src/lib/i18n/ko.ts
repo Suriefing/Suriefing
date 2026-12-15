@@ -87,6 +87,8 @@ const ko = {
 	'home.onlyBookmarked': '저장한 공지만',
 	'home.bookmarkedNeedLogin': '로그인하면 저장한 공지만 모아 볼 수 있어요',
 	'home.audience': '대상',
+	'home.filterToggle': '세부 필터 열기·닫기',
+	'home.filterActive': '켜진 세부 필터 {n}개',
 	'home.audience.staff': '교직원',
 	'home.audience.grad': '대학원생',
 	'home.audience.undergrad': '재학생',

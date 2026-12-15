@@ -14,6 +14,8 @@
 		'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
 		plus: '<path d="M12 5v14M5 12h14"/>',
 		star: '<path d="m12 3.6 2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.9l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z"/>',
+		filter:
+			'<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
 		search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
 		check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 		x: '<path d="M6 6l12 12M18 6 6 18"/>',

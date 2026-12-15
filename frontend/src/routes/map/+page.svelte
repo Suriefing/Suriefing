@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/index.ts';
@@ -20,37 +21,58 @@
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { toast } from '#lib/stores/toast.svelte.ts';
+	import { mapState } from '#lib/stores/map.svelte.ts';
 	import type { Building, Notice } from '#lib/types.ts';
 
-	let buildings = $state<Building[] | null>(null);
+	// 선택·필터·검색어·지도 위치·건물 목록은 페이지 밖 저장소에 — 공지를 보고 돌아와도 그대로
+	const ms = mapState;
+	/** 이 화면에 들어올 때 되살릴 지도 위치 (있으면 처음 맞춤·선택 건물로 이동을 하지 않는다) */
+	const restoredView = ms.view;
 	let relatedNotices = $state<{ id: string; items: Notice[] } | null>(null);
-	let selectedId = $state<string | null>(null);
-	let filter = $state<'all' | 'followed'>('all');
-	let query = $state('');
 	let mapRef = $state<ReturnType<typeof CampusMap>>();
 	let floorBuilding = $state<Building | null>(null);
 	let floorSummary = $state<{ id: string; data: BuildingFloors } | null>(null);
 
-	// 건물 목록(공지 수·팔로우 여부 포함) — 로그인 상태가 바뀌면 다시 받는다
+	// 건물 목록(공지 수·팔로우 여부 포함)과 건물 소식(정전·단수·인터넷·공사·행사·개방).
+	// 소식은 백엔드가 공지 분석에서 만든다 — 건물별은 GET /buildings 의 alerts,
+	// 특정 건물이 없는 캠퍼스 전체 소식은 GET /campus/alerts.
+	// 로그인 상태·계정이 바뀌면 처음 상태로 되돌리고 다시 받는다. 받은 지 5분 안이면 그대로 쓴다
 	$effect(() => {
 		if (session.status === 'loading') return;
-		void session.user?.id;
-		let stale = false;
-		api
-			.getBuildings()
-			.then((b) => !stale && (buildings = b))
-			.catch(() => !stale && (buildings = []));
-		return () => (stale = true);
+		const owner = session.user?.id ?? null;
+		return untrack(() => {
+			if (ms.owner !== owner) {
+				if (ms.owner !== undefined) ms.reset();
+				ms.owner = owner;
+			}
+			if (ms.isFresh()) return;
+			let stale = false;
+			api
+				.getBuildings()
+				.then((b) => {
+					if (stale) return;
+					ms.buildings = b;
+					ms.at = Date.now();
+				})
+				.catch(() => !stale && ms.buildings === null && (ms.buildings = []));
+			api
+				.getCampusAlerts()
+				.then((a) => !stale && (ms.campusAlerts = a))
+				.catch(() => {});
+			return () => (stale = true);
+		});
 	});
 
-	// 건물 소식(정전·단수·인터넷·공사·축제) — 백엔드가 공지 분석에서 만든다.
-	// 건물별은 GET /buildings 의 alerts, 특정 건물이 없는 캠퍼스 전체 소식은 GET /campus/alerts
-	let campusAlerts = $state<CampusAlert[]>([]);
+	// 돌아왔을 때 선택한 건물이 목록(태블릿·PC 의 스크롤 영역) 밖이면 한 번 보이게
+	let listEl = $state<HTMLElement>();
+	let revealed = false;
 	$effect(() => {
-		api
-			.getCampusAlerts()
-			.then((a) => (campusAlerts = a))
-			.catch(() => {});
+		if (revealed || !listEl || !ms.selectedId || !restoredView || !ms.buildings) return;
+		revealed = true;
+		if (matchMedia('(max-width: 767px)').matches) return; // 모바일은 브라우저 스크롤 복원에 맡긴다
+		listEl
+			.querySelector(`[data-building="${CSS.escape(ms.selectedId)}"]`)
+			?.scrollIntoView({ block: 'nearest' });
 	});
 	const alertsOf = (b: Building) => b.alerts ?? [];
 	/** 같은 공지의 소식이 세부 일정마다 여러 개일 수 있어 날짜·시각까지 넣은 key */
@@ -59,7 +81,7 @@
 	/** 지도 마커에 붙일 소식 글자 (건물 id → '정전·단수') — 지금 진행 중인 것만 */
 	const markerAlerts = $derived.by(() => {
 		const out: Record<string, { label: string; kind: AlertKind }> = {};
-		for (const b of buildings ?? []) {
+		for (const b of ms.buildings ?? []) {
 			const kinds = currentKinds(alertsOf(b));
 			// 마커 색은 가장 급한 종류, 글자는 진행 중인 종류 모두
 			if (kinds.length)
@@ -73,15 +95,15 @@
 
 	/** 목록에서 건물을 고르면 (모바일) 지도와 건물 카드가 보이게 맨 위로 */
 	function pick(id: string) {
-		selectedId = id;
+		ms.selectedId = id;
 		if (matchMedia('(max-width: 767px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
 	}
-	const followed = $derived((buildings ?? []).filter((b) => b.followed).map((b) => b.id));
+	const followed = $derived((ms.buildings ?? []).filter((b) => b.followed).map((b) => b.id));
 	const visible = $derived.by(() => {
-		const q = query.trim().toLowerCase().replace(/\s/g, '');
-		return (buildings ?? []).filter(
+		const q = ms.query.trim().toLowerCase().replace(/\s/g, '');
+		return (ms.buildings ?? []).filter(
 			(b) =>
-				(filter === 'all' || followed.includes(b.id)) &&
+				(ms.filter === 'all' || followed.includes(b.id)) &&
 				(!q ||
 					[b.name, b.nameEn, b.subtitle, b.subtitleEn]
 						.join('')
@@ -90,7 +112,7 @@
 						.includes(q))
 		);
 	});
-	const selected = $derived(buildings?.find((b) => b.id === selectedId) ?? null);
+	const selected = $derived(ms.buildings?.find((b) => b.id === ms.selectedId) ?? null);
 
 	// 선택한 건물의 최근 공지 (백엔드에 연결된 건물만)
 	$effect(() => {
@@ -106,7 +128,7 @@
 
 	// 선택한 건물의 층·호실 수 (카드에 요약 표시)
 	$effect(() => {
-		const id = selectedId;
+		const id = ms.selectedId;
 		if (!id || !hasFloors(id)) return;
 		loadFloors(id)
 			?.then((data) => (floorSummary = { id, data }))
@@ -121,7 +143,7 @@
 		const follow = !b.followed;
 		// 같은 백엔드 건물을 가리키는 건물이 여럿이면 함께 바꾼다
 		const setFollowed = (value: boolean) =>
-			(buildings = (buildings ?? []).map((x) =>
+			(ms.buildings = (ms.buildings ?? []).map((x) =>
 				x.apiId !== undefined && x.apiId === b.apiId ? { ...x, followed: value } : x
 			));
 		setFollowed(follow);
@@ -261,18 +283,20 @@
 		>
 			<CampusMap
 				bind:this={mapRef}
-				buildings={buildings ?? []}
+				buildings={ms.buildings ?? []}
 				center={CAMPUS_CENTER}
+				initialView={restoredView}
 				lang={i18n.lang}
-				{selectedId}
+				selectedId={ms.selectedId}
 				{followed}
 				alerts={markerAlerts}
-				onselect={(id) => (selectedId = id)}
+				onselect={(id) => (ms.selectedId = id)}
+				onviewchange={(v) => (ms.view = v)}
 			/>
 			<button
 				type="button"
 				onclick={() => {
-					selectedId = null;
+					ms.selectedId = null;
 					mapRef?.recenter();
 				}}
 				class="absolute top-3 right-3 z-[500] flex size-10 items-center justify-center rounded-xl border border-line bg-surface text-fg-2 hover:text-fg"
@@ -288,7 +312,7 @@
 				>
 					<button
 						type="button"
-						onclick={() => (selectedId = null)}
+						onclick={() => (ms.selectedId = null)}
 						class="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full text-fg-3 hover:bg-subtle"
 						aria-label={t('common.close')}
 					>
@@ -304,7 +328,7 @@
 			<div class="relative border-b border-line bg-surface px-4 pt-4 pb-4 md:hidden">
 				<button
 					type="button"
-					onclick={() => (selectedId = null)}
+					onclick={() => (ms.selectedId = null)}
 					class="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full text-fg-3 hover:bg-subtle"
 					aria-label={t('common.close')}
 				>
@@ -317,14 +341,14 @@
 		<!-- 건물 목록 -->
 		<aside class="flex min-h-0 flex-col md:order-1 md:w-80 md:shrink-0 xl:w-96">
 			<!-- 캠퍼스 전체 소식 (축제 등, 특정 건물과 연결되지 않은 것) -->
-			{#if campusAlerts.length}
+			{#if ms.campusAlerts.length}
 				<section class="px-4 pt-4 md:px-0 md:pt-0 md:pb-4" aria-labelledby="campus-news">
 					<h2 id="campus-news" class="flex items-baseline gap-2 text-[15px] font-bold">
 						{t('map.campusNews')}
 						<span class="text-[12px] font-normal text-fg-3">{t('map.alertSource')}</span>
 					</h2>
 					<ul class="mt-2 space-y-1.5">
-						{#each campusAlerts.slice(0, 3) as a, i (alertKey(a, i))}
+						{#each ms.campusAlerts.slice(0, 3) as a, i (alertKey(a, i))}
 							<li>{@render alertRow(a, t('map.wholeCampus'))}</li>
 						{/each}
 					</ul>
@@ -336,7 +360,7 @@
 				</h2>
 				<Segmented
 					label={t('map.filter')}
-					bind:value={filter}
+					bind:value={ms.filter}
 					options={[
 						{ value: 'all', label: t('common.all') },
 						{ value: 'followed', label: t('map.following') }
@@ -347,7 +371,7 @@
 			<div class="px-4 pb-3 md:px-0">
 				<input
 					type="search"
-					bind:value={query}
+					bind:value={ms.query}
 					placeholder={t('map.search')}
 					aria-label={t('map.search')}
 					class="h-10 w-full rounded-xl border border-line bg-surface px-3.5 text-[14px] placeholder:text-fg-3 focus:border-fg-3 focus:outline-none"
@@ -362,15 +386,16 @@
 			{/if}
 
 			<div
+				bind:this={listEl}
 				class="min-h-0 flex-1 pb-6 md:overflow-y-auto md:rounded-2xl md:border md:border-line md:bg-surface md:pb-0"
 			>
-				{#if buildings === null}
+				{#if ms.buildings === null}
 					<div class="space-y-4 p-4">
 						{#each { length: 6 }, i (i)}<Skeleton class="h-10 w-full" />{/each}
 					</div>
 				{:else if visible.length === 0}
 					<p class="px-4 py-12 text-center text-[13.5px] text-fg-3">
-						{filter === 'followed' && !query ? t('map.noFollowed') : t('map.noBuildings')}
+						{ms.filter === 'followed' && !ms.query ? t('map.noFollowed') : t('map.noBuildings')}
 					</p>
 				{:else}
 					<ul class="divide-y divide-line border-y border-line bg-surface md:border-0">
@@ -378,12 +403,13 @@
 							{@const count = b.noticeCount ?? 0}
 							<li>
 								<div
+									data-building={b.id}
 									role="button"
 									tabindex="0"
 									onclick={() => pick(b.id)}
 									onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && pick(b.id)}
 									class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors md:px-5
-										{selectedId === b.id ? 'bg-brand-soft' : 'hover:bg-subtle/60'}"
+										{ms.selectedId === b.id ? 'bg-brand-soft' : 'hover:bg-subtle/60'}"
 								>
 									<div class="min-w-0 flex-1">
 										<p class="flex items-center gap-1.5 text-[14.5px] font-semibold">
