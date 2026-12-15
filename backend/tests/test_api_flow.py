@@ -462,3 +462,12 @@ def test_이미_저장된_중복_공지를_정리한다(client, internal):
     assert done['applied'] is True and done['count'] == 1
     assert sorted(p['channel']['key'] for p in client.get('/posts').json()['items']) == ['dorm', 'notice_job']
     assert client.post('/internal/posts/dedupe', params={'apply': True}, headers=internal).json()['count'] == 0
+
+
+def test_작성자나_제목의_표기가_조금_달라도_같은_글로_본다(client, internal):
+    client.post('/internal/posts', json=_dup(1, 'notice_job', author='DS&ML센터', title='2026 겨울방학 집중개발실  모집 안내'), headers=internal)
+    key = _key(2, 'notice_main', author='DSML센터', title='2026 겨울방학 집중개발실 모집 안내')       # 기호·공백만 다름
+    assert client.post('/internal/posts/filter-new', headers=internal, json={'items': [key]}).json()['new'] == []
+    assert client.post('/internal/posts', json=_dup(2, 'notice_main', author='DSML센터', title='2026 겨울방학 집중개발실 모집 안내'), headers=internal).json()['created'] is False
+    other = _key(3, 'notice_main', author='학생지원처', title='2026 겨울방학 집중개발실 모집 안내')       # 작성자가 완전히 다르면 다른 글
+    assert len(client.post('/internal/posts/filter-new', headers=internal, json={'items': [other]}).json()['new']) == 1
