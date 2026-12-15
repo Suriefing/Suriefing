@@ -1,13 +1,13 @@
 from pydantic import BaseModel, Field
 
-from suriefing.shared.enums import Affiliation, EnrollmentStatus, Language, Theme
+from suriefing.shared.enums import MAX_GRADE, Affiliation, EnrollmentStatus, Language, Theme
 
 
 class ProfileIn(BaseModel):
     affiliation: Affiliation = Affiliation.UNDERGRAD
     major: str | None = Field(default=None, max_length=100)
     enrollment_status: EnrollmentStatus = EnrollmentStatus.ENROLLED
-    grade: int | None = Field(default=None, ge=1, le=6)
+    grade: int | None = Field(default=None, ge=1, le=MAX_GRADE)   # 5=초과학기
     dorm_resident: bool = False
     international_student: bool = False
     shuttle_user: bool = False

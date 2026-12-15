@@ -9,7 +9,8 @@ from suriefing.shared.enums import Category, Importance, MealType
 class Target(BaseModel):
     """공지의 대상. 빈 값 = 제한 없음(전체)."""
     affiliations: list[str] = Field(default_factory=list)   # undergrad|grad|staff
-    grades: list[int] = Field(default_factory=list)
+    statuses: list[str] = Field(default_factory=list)       # enrolled|leave|graduated (학적). 빈 값 = 제한 없음
+    grades: list[int] = Field(default_factory=list)         # 1~4학년, 5=초과학기
     majors: list[str] = Field(default_factory=list)
     dorm_only: bool = False
     international_only: bool = False

@@ -32,7 +32,7 @@ class UserProfile(Base):
     affiliation: Mapped[str] = mapped_column(String(20), default='undergrad')   # undergrad|grad|staff
     major: Mapped[str | None] = mapped_column(String(100))
     enrollment_status: Mapped[str] = mapped_column(String(20), default='enrolled')  # enrolled|leave|graduated
-    grade: Mapped[int | None] = mapped_column(Integer)                         # 1~4(학부), 대학원은 null
+    grade: Mapped[int | None] = mapped_column(Integer)                         # 1~4(학부), 5=초과학기, 대학원은 null
     dorm_resident: Mapped[bool] = mapped_column(Boolean, default=False)
     international_student: Mapped[bool] = mapped_column(Boolean, default=False)
     shuttle_user: Mapped[bool] = mapped_column(Boolean, default=False)          # 셔틀버스 이용

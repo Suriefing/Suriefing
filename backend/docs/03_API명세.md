@@ -102,7 +102,7 @@
 ### PUT /users/me/profile
 `{"affiliation":"undergrad","major":"컴퓨터학부","enrollment_status":"enrolled","grade":3,"dorm_resident":false,"international_student":false,"shuttle_user":false}`
 
-학년은 재학·휴학 중인 학부생만 저장한다(대학원생·교직원·졸업생은 null). 교직원은 `major`(소속 부서)를 저장하지 않는다. `profile_completed`: 교직원은 항상 true, 학생은 전공 필수 + 재학·휴학 학부생은 학년까지.
+학년은 1~5(5=초과학기)이고 재학·휴학 중인 학부생만 저장한다(대학원생·교직원·졸업생은 null). 교직원은 `major`(소속 부서)를 저장하지 않는다. `profile_completed`: 교직원은 항상 true, 학생은 전공 필수 + 재학·휴학 학부생은 학년까지.
 
 ### 푸시 구독 (프론트)
 1. `GET /push/vapid-key` → `public_key`로 `registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey})`
