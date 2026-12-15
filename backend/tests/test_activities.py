@@ -438,3 +438,19 @@ def test_장소가_없는_소식도_활동의_관련_건물에_붙는다(client,
     client.post('/internal/posts', json=body, headers=internal)
     alerts = {b['name']: [a['activity_title'] for a in b['alerts']] for b in client.get('/buildings').json()}
     assert alerts['기숙사'] == ['기숙사 통금 해제'] and alerts['중앙도서관'] == ['열람실 24시간 개방']   # 통금 해제가 도서관에 붙지 않는다
+
+
+def test_활동_건물과_장소를_못_찾으면_공지의_건물이_하나일_때만_붙인다(client, internal):
+    t = today_kst()
+    def post(ext, title, post_buildings, channel='notice_main'):
+        body = dict(channel_key=channel, external_id=ext, title=title, url=f'https://x/{ext}', content='본문', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                    analysis=dict(summary='s', model='claude:test', buildings=post_buildings,
+                                  activities=[dict(title=f'{title} 개방', start_date=t.isoformat(), alert_kind='open')]))   # 활동 건물·장소 없음
+        client.post('/internal/posts', json=body, headers=internal)
+    post('1', '한 곳', ['제2공학관'])                       # 공지의 건물이 하나 → 그 건물에 붙음
+    post('2', '두 곳', ['기숙사', '중앙도서관'])             # 둘 이상 → 어느 쪽인지 몰라 어디에도 붙지 않음
+    post('3', '없음', [])                                   # 건물이 하나도 없음 → 캠퍼스 전체 소식
+    alerts = {b['name']: [a['activity_title'] for a in b['alerts']] for b in client.get('/buildings').json()}
+    assert alerts['제2공학관'] == ['한 곳 개방']
+    assert alerts['기숙사'] == [] and alerts['중앙도서관'] == []
+    assert [a['activity_title'] for a in client.get('/campus/alerts').json()] == ['없음 개방']
