@@ -189,3 +189,20 @@ def test_analyze_direct_배치없이_바로_분석한다(tmp_path):
     assert sorted(p['status'] for p in state.posts.values()) == ['analyzed', 'analyzed', 'failed']   # 한 건 실패가 전체를 멈추지 않는다
     assert calls[0]['system'][0]['cache_control']['ttl'] == '1h' and calls[0]['model'] == 'claude-haiku-5-5'
     assert usage['input_tokens'] == 200 and state.batches[0]['done'] and state.batches[0]['usage']['input_tokens'] == 200
+
+
+def test_reanalyze_본문은_그대로_두고_분석만_다시_하도록_되돌린다(tmp_path):
+    state = State(tmp_path / 'state.json')
+    state.posts = {
+        'a__1': dict(channel_key='a', external_id='1', title='t1', content='본문1', posted_at='2026-12-01T09:00:00+09:00', status='saved', analysis={'x': 1}, batch_id='b', error=None, overwrite=False),
+        'a__2': dict(channel_key='a', external_id='2', title='t2', content='본문2', posted_at='2026-12-02T09:00:00+09:00', status='failed', analysis=None, batch_id=None, error='e', overwrite=False),
+        'b__3': dict(channel_key='b', external_id='3', title='t3', content='본문3', posted_at='2026-12-03T09:00:00+09:00', status='saved', analysis={'x': 1}, batch_id='b', error=None, overwrite=False),
+        'b__4': dict(channel_key='b', external_id='4', title='t4', content='본문4', posted_at='2026-12-04T09:00:00+09:00', status='collected', analysis=None, batch_id=None, error=None, overwrite=False),
+    }
+    assert state.reset_for_reanalysis(['a']) == 2                                   # 채널 a 의 saved·failed 만
+    a1, a2, b3 = state.posts['a__1'], state.posts['a__2'], state.posts['b__3']
+    assert a1['status'] == a2['status'] == 'collected' and a1['analysis'] is None and a1['overwrite'] is True and a2['error'] is None
+    assert a1['content'] == '본문1' and b3['status'] == 'saved'                      # 본문 유지, 다른 채널은 그대로
+    assert state.reset_for_reanalysis(None, limit=1) == 1                           # 최신 글 1건: b__3(12-03)
+    assert state.posts['b__3']['status'] == 'collected' and state.posts['b__4']['overwrite'] is False   # 이미 collected 인 글은 대상이 아니다
+    assert batch_step.select_for_submit(state, None).__len__() == 4
