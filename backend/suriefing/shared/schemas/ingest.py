@@ -29,16 +29,12 @@ class SessionIn(BaseModel):
 
 
 class ActivityIn(BaseModel):
-    """공지 안의 활동 하나. 날짜는 모두 선택(공지에 있는 것만)."""
+    """공지 안의 활동 하나 = 일정 하나(날짜 또는 기간 하나). 신청 기간·발표·행사는 각각 따로 둔다."""
     title: str                                  # 캘린더용 짧은 일정명
-    apply_start: date | None = None
-    apply_end: date | None = None
-    apply_start_time: str | None = None         # 'HH:MM' (신청 시작일 당일 시각)
-    apply_end_time: str | None = None           # 'HH:MM' (신청 마감일 당일 시각)
-    start_date: date | None = None              # 활동 시작일
-    end_date: date | None = None                # 활동 종료일(하루짜리면 None)
-    start_time: str | None = None               # 'HH:MM'
-    end_time: str | None = None
+    start_date: date | None = None              # 시작일
+    end_date: date | None = None                # 종료일(하루짜리면 None)
+    start_time: str | None = None               # 'HH:MM' 시작일의 시각(마감일 하나만 있으면 마감 시각)
+    end_time: str | None = None                 # 종료일의 시각
     location: str | None = None
     alert_kind: str | None = None               # power|water|network|construction|event (시설·행사 소식일 때)
     sessions: list[SessionIn] = Field(default_factory=list)   # 날짜·건물이 다른 세부 일정(없으면 빈 목록)

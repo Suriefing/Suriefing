@@ -144,26 +144,21 @@ def run_crawl_notifications() -> dict:
 
 
 def _reminder_targets(ev: UserEvent, day) -> list[tuple[str, str]]:
-    """이 일정에서 `day`에 해당하는 알림 (dedup 키 조각, 종류: ''=일반 일정 / apply=신청 마감 / act=활동 시작)."""
-    if ev.activity_id is None and ev.apply_end is None and ev.activity_start is None:
-        return [('', '')] if ev.start_date == day else []
+    """이 일정에서 `day`에 해당하는 알림 (dedup 키 조각, 종류: start=시작 / end=기간이 끝나는 날(마감)). 기간 일정은 시작과 끝을 각각 알린다."""
     out = []
-    if ev.apply_end == day:
-        out.append((':apply', 'apply'))
-    if ev.activity_start == day:
-        out.append((':act', 'act'))
+    if ev.start_date == day:
+        out.append(('', 'start'))
+    if ev.end_date and ev.end_date != ev.start_date and ev.end_date == day:
+        out.append((':end', 'end'))
     return out
 
 
 def _reminder_body(kind: str, n: int, time_: str | None) -> str:
     """D-n 알림 내용. n=0 은 당일."""
     at = f' ({time_})' if time_ else ''
-    when = f'{n}일 전' if n else '오늘'
-    if kind == 'apply':
-        return f'내 일정에 담은 일정의 신청 마감{at}까지 {n}일 남았어요.' if n else f'내 일정에 담은 일정의 신청 마감일이에요{at}.'
-    if kind == 'act':
-        return f'내 일정에 담은 일정이 시작되기 {when}이에요{at}.' if n else f'내 일정에 담은 일정이 오늘 시작해요{at}.'
-    return f'내 일정에 담은 일정이 시작되기 {when}이에요{at}.' if n else f'내 일정에 담은 일정이 오늘이에요{at}.'
+    if kind == 'end':
+        return f'내 일정에 담은 일정이 끝나기 {n}일 전이에요{at}.' if n else f'내 일정에 담은 일정이 오늘 끝나요{at}.'
+    return f'내 일정에 담은 일정이 시작되기 {n}일 전이에요{at}.' if n else f'내 일정에 담은 일정이 오늘 시작해요{at}.'
 
 
 def _followed_alert_keys(db: Session, user_id: int, by_building: dict) -> set[tuple]:
@@ -181,8 +176,7 @@ def run_reminders() -> dict:
         by_building, _campus = building_service.collect_alerts(db)
         for n in settings.reminder_day_list:
             target_day = today + timedelta(days=n)
-            evs = db.scalars(select(UserEvent).where(or_(UserEvent.start_date == target_day, UserEvent.apply_end == target_day,
-                                                         UserEvent.activity_start == target_day)))
+            evs = db.scalars(select(UserEvent).where(or_(UserEvent.start_date == target_day, UserEvent.end_date == target_day)))
             for ev in evs:
                 user = db.get(User, ev.user_id)
                 for key, kind in _reminder_targets(ev, target_day):
@@ -194,7 +188,7 @@ def run_reminders() -> dict:
                             followed_keys[user.id] = _followed_alert_keys(db, user.id, by_building)
                         if (ev.post_id, ev.title) in followed_keys[user.id]:
                             continue
-                    time_ = {'apply': ev.apply_end_time, 'act': ev.start_time}.get(kind, ev.start_time)
+                    time_ = ev.end_time if kind == 'end' else ev.start_time
                     if not _claim(db, user.id, f'event:{ev.id}{key}:D-{n}', ev.title):
                         continue
                     if _send_to_user(db, user, title=f'[{f"D-{n}" if n else "D-Day"}] {ev.title}', body=_reminder_body(kind, n, time_),
