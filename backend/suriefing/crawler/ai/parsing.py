@@ -54,6 +54,8 @@ class AiResult(BaseModel):
 
 
 MAX_BUILDINGS = 10
+OPEN_BUILDINGS = {'중앙도서관', '기숙사'}                 # 개방(open) 소식은 도서관 열람실과 기숙사에만 쓴다
+OPEN_WORDS = ('도서관', '열람실', '기숙사', '생활관')
 MAX_ACTIVITY_BUILDINGS = 5
 MAX_ACTIVITIES = 15   # 신청·발표·행사가 각각 활동이 되므로 넉넉하게
 MAX_SESSIONS = 20
@@ -114,6 +116,13 @@ def to_sessions(items: list[AiSession], posted: date) -> list[SessionIn]:
     return out
 
 
+def _open_allowed(a: AiActivity, title: str | None, location: str | None) -> bool:
+    """개방(open)이 도서관·기숙사 소식인가: 활동·세부 일정의 건물이 도서관·기숙사이거나, 제목·장소에 도서관·열람실·기숙사가 나온다."""
+    names = set(a.buildings) | {b for s in a.sessions for b in s.buildings}
+    text = f'{title or ""} {location or ""}'
+    return bool(names & OPEN_BUILDINGS) or any(w in text for w in OPEN_WORDS)
+
+
 def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
     """날짜가 하나도 없는 활동(일정으로 담을 수 없음)은 버리고, 값의 범위를 정리한다.
     세부 일정이 있으면 활동의 시작·종료일은 세부 일정에서 구하고 시각은 비운다(시각은 세부 일정마다 다르므로).
@@ -125,6 +134,8 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
         sessions = to_sessions(a.sessions, posted)
         start_time, end_time, location = _time(a.start_time), _time(a.end_time), _clean(a.location, 100)
         alert_kind = a.alert_kind.value if a.alert_kind else None
+        if alert_kind == 'open' and not _open_allowed(a, title, location):
+            alert_kind = None                       # 집중개발실 사용처럼 도서관·기숙사가 아닌 곳은 개방이 아니다
         if len(sessions) == 1 and not (sessions[0].buildings or sessions[0].campus_wide or alert_kind):
             # 건물·소식 정보가 없는 한 줄짜리 세부 일정은 활동 자체의 일정으로 합친다
             s0 = sessions[0]
