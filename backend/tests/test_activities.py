@@ -369,3 +369,61 @@ def test_개방_소식은_open으로_건물에_붙는다(client, internal):
     assert [(a['kind'], a['activity_title']) for a in lib] == [('open', '열람실 24시간 개방')] and lib[0]['active'] is True
     a = _analysis([_act(title='개방', start_date=date(2026, 12, 2), alert_kind='open')]).activities[0]
     assert a.alert_kind == 'open'
+
+
+# ── 공지 ↔ 건물 연결(관련 공지) ─────────────────────────────────
+
+
+def _names(client, pid):
+    return sorted(b['name'] for b in client.get(f'/posts/{pid}').json()['buildings'])
+
+
+def test_본문에_단과대학_이름이_나열돼도_건물에_연결하지_않는다(client, internal):
+    t = today_kst()
+    def post(ext, title, content, activities=(), channel='notice_main'):
+        body = dict(channel_key=channel, external_id=ext, title=title, url=f'https://x/{ext}', content=content, posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                    analysis=dict(summary='s', model='t', activities=list(activities)))
+        return client.post('/internal/posts', json=body, headers=internal).json()['id']
+    # 521: 전공배정 안내 — 본문에 대상 단과대학이 나열됨
+    p521 = post('521', '2026-2학기 전공배정/변경 신청 안내', '자유전공 입학생: 인문사회융합대학, 경영공학대학 / 지능형SW융합대학 데이터과학부 / 음악테크놀로지대학')
+    # 508: 퇴직 교원 명단 — 소속 단과대학이 표로 나옴
+    p508 = post('508', '2027년 2월 퇴직교원 정부포상 추천대상자 공개 검증', '고영미 | 지능형SW융합대학 AI데이터과학부 | 교수 / 이성근 | 인문사회융합대학 | 교수')
+    # 638: 뉴스레터 — 통계에 단과대학 이름, 장소는 미래혁신관
+    p638 = post('638', '[EDISON] 12월호 뉴스레터', '자유전공학부 학생들은 인문사회융합대학(33.3%), 혁신공과대학(28%), 지능형SW융합대학(6.8%) 순으로 선택',
+                [dict(title='아카이브 갤러리', start_date=t.isoformat(), location='미래혁신관 2층 로비', alert_kind='event')])
+    assert _names(client, p521) == [] and _names(client, p508) == []
+    assert _names(client, p638) == ['미래혁신관']                                       # 활동 장소만 연결
+    # 제목에 건물이 나오면 연결, 세부 일정의 건물도 연결, 기숙사 채널은 기본 건물
+    assert _names(client, post('1', '제2공학관 환경개선공사 안내', '본문')) == ['제2공학관']
+    sess = dict(title='단수', alert_kind='water', sessions=[dict(start_date=t.isoformat(), buildings=['사회관', '제1공학관'])])
+    assert _names(client, post('2', '단수 안내', '표에 건물이 나열됨', [sess])) == ['사회관', '제1공학관']
+    assert _names(client, post('3', '퇴사 안내', '본문', channel='dorm')) == ['기숙사']
+
+
+def test_장소가_없는_소식은_활동_제목의_건물에_붙는다(client, internal):
+    t = today_kst()
+    acts = [dict(title='기숙사 통금 해제', start_date=t.isoformat(), end_date=(t + timedelta(days=3)).isoformat(), alert_kind='open'),
+            dict(title='도서관 자유열람실 24시간 개방', start_date=t.isoformat(), location='도서관 자유열람실', alert_kind='open')]
+    body = dict(channel_key='dorm', external_id='925', title='기말고사 기숙사 통금 관련 안내', url='https://x/925', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(summary='s', model='t', activities=acts))
+    client.post('/internal/posts', json=body, headers=internal)
+    b = {x['name']: [a['activity_title'] for a in x['alerts']] for x in client.get('/buildings').json()}
+    assert b['기숙사'] == ['기숙사 통금 해제'] and b['중앙도서관'] == ['도서관 자유열람실 24시간 개방']       # 통금 해제가 도서관에 붙지 않는다
+
+
+def test_저장된_공지의_건물_연결을_다시_계산한다(client, internal):
+    from suriefing.shared.database import SessionLocal
+    from suriefing.shared.models import Building, Post
+    body = dict(channel_key='notice_main', external_id='521', title='전공배정 안내', url='https://x/521', content='인문사회융합대학, 경영공학대학',
+                posted_at=f'{today_kst().isoformat()}T09:00:00+09:00', analysis=dict(summary='s', model='t'))
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']
+    with SessionLocal() as db:      # 예전 방식(본문 매칭)으로 연결돼 있던 상태를 만든다
+        post = db.get(Post, pid)
+        post.buildings = list(db.query(Building).filter(Building.name.in_(['인문사회융합대학', '경영공학대학'])))
+        db.commit()
+    assert _names(client, pid) == ['경영공학대학', '인문사회융합대학']
+    dry = client.post('/internal/posts/relink-buildings', headers=internal).json()
+    assert dry['applied'] is False and dry['count'] == 1 and dry['items'][0]['removed'] == ['경영공학대학', '인문사회융합대학']
+    assert _names(client, pid) == ['경영공학대학', '인문사회융합대학']                    # 대상만 보여 줄 뿐 바꾸지 않는다
+    assert client.post('/internal/posts/relink-buildings', params={'apply': True}, headers=internal).json()['count'] == 1
+    assert _names(client, pid) == [] and client.post('/internal/posts/relink-buildings', headers=internal).json()['count'] == 0

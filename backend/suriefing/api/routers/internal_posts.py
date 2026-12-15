@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from suriefing.api.deps import require_internal_key
-from suriefing.api.services import ingest_posts
+from suriefing.api.services import building_linker, ingest_posts
 from suriefing.shared.database import get_db
 from suriefing.shared.schemas.ingest import FilterNewIn, FilterNewOut, PostIn, PostUpsertOut
 
@@ -27,4 +27,10 @@ def upsert(body: PostIn, db: Session = Depends(get_db)):
 @router.post('/dedupe', summary='이미 저장된 중복 공지 정리(다른 게시판의 같은 글). apply=false 는 대상만 보여 준다')
 def dedupe(apply: bool = False, db: Session = Depends(get_db)):
     items = ingest_posts.dedupe_existing(db, apply)
+    return {'applied': apply, 'count': len(items), 'items': items}
+
+
+@router.post('/relink-buildings', summary='저장된 공지의 건물 연결을 현재 기준으로 다시 계산(AI 재분석 없음). apply=false 는 바뀔 공지만 보여 준다')
+def relink_buildings(apply: bool = False, db: Session = Depends(get_db)):
+    items = building_linker.relink_all(db, apply)
     return {'applied': apply, 'count': len(items), 'items': items}
