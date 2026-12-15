@@ -28,11 +28,11 @@ def _apply_title(title: str) -> str:
 
 
 def _apply_span(r) -> dict:
-    """신청 기간 → 일정의 (start_date, end_date, start_time, end_time). 마감일만 있으면 마감일 하나에 마감 시각을 시작 시각으로."""
+    """신청 기간 → 일정의 (start_date, end_date, start_time, end_time). 마감일만 있으면 start_date 는 비우고 end_date·end_time 만 쓴다."""
     if r['apply_start']:
         end = r['apply_end'] if r['apply_end'] and r['apply_end'] != r['apply_start'] else None
         return dict(start_date=r['apply_start'], end_date=end, start_time=r['apply_start_time'], end_time=r['apply_end_time'] if r['apply_end'] else None)
-    return dict(start_date=r['apply_end'], end_date=None, start_time=r['apply_end_time'], end_time=None)
+    return dict(start_date=None, end_date=r['apply_end'], start_time=None, end_time=r['apply_end_time'])
 
 
 def upgrade() -> None:
@@ -58,6 +58,8 @@ def upgrade() -> None:
     evs = bind.execute(sa.text('SELECT * FROM user_events WHERE apply_start IS NOT NULL OR apply_end IS NOT NULL')).mappings().all()
     for e in evs:
         span, title = _apply_span(e), _apply_title(e['title'])
+        if span['start_date'] is None:            # 담은 일정은 마감일·마감 시각을 시작일·시작 시각으로 둔다
+            span = dict(span, start_date=span['end_date'], end_date=None, start_time=span['end_time'], end_time=None)
         new_act, in_place = moved.get(e['activity_id'], (None, False))
         if e['activity_start'] is None:           # 신청 줄만 남은 일정: 제자리 변환
             bind.execute(sa.text('UPDATE user_events SET title=:t, start_date=:s, end_date=:e, start_time=:st, end_time=:et, location=NULL, sessions=NULL '

@@ -68,7 +68,7 @@
 ```
 
 ### GET /posts/{id} — 활동별 일정
-응답에 `activities` 배열이 추가된다(없으면 `[]`). 각 항목: `id`, `title`(캘린더용 짧은 일정명), `start_date`·`end_date`(일정의 날짜 또는 기간), `start_time`·`end_time`('HH:MM', 시작일·종료일의 시각. 마감일 하나뿐이면 마감 시각이 `start_time`), `location`, `alert_kind`, `sessions`, `saved`·`saved_event_id`(로그인 시). 공지 하나에 활동이 여러 개면 각각 '일정에 추가' 버튼을 둔다.
+응답에 `activities` 배열이 추가된다(없으면 `[]`). 각 항목: `id`, `title`(캘린더용 짧은 일정명), `start_date`·`end_date`(일정의 날짜 또는 기간. 마감일만 있으면 `start_date`는 null이고 `end_date`·`end_time`이 마감. 이 활동을 일정에 담으면 마감일·마감 시각이 일정의 `start_date`·`start_time`이 된다), `start_time`·`end_time`('HH:MM', 시작일·종료일의 시각. 날짜 하나에 '17:00까지'만 있으면 그 시각이 `end_time`), `location`, `alert_kind`, `sessions`, `saved`·`saved_event_id`(로그인 시). 공지 하나에 활동이 여러 개면 각각 '일정에 추가' 버튼을 둔다.
 
 - **활동 하나는 일정 하나**(날짜 또는 기간 하나)다. 신청 기간, 합격자 발표, 행사 일시, 납부 기간처럼 날짜가 다른 일은 각각 별도의 활동이고, 각각 '일정에 추가'할 수 있다(제목에 '신청'·'접수'·'제출'이 붙은 활동이 신청 기간이다). 같은 일의 여러 회차만 `sessions` 로 묶는다. 이전 버전의 `apply_start`·`apply_end`·`apply_*_time` 필드는 삭제됐다.
 - **`sessions`(세부 일정)**: 같은 활동이 날짜·시간·건물을 달리해 여러 번 있을 때(일차별 정전, 건물별 단수) 활동은 하나로 두고 회차를 여기에 담는다. 항목: `start_date`, `end_date?`, `start_time?`, `end_time?`, `location?`(공지에 적힌 건물 원문), `campus_wide`(본교 전체), `buildings`(`[{id,name}]`, 건물 목록과 연결된 건물). 세부 일정이 있으면 활동의 `start_date`·`end_date` 는 세부 일정의 가장 이른/늦은 날이고 `start_time`·`end_time` 은 null. 없으면 `[]`.

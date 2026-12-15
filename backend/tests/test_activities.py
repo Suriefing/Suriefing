@@ -343,3 +343,17 @@ def test_팔로우한_건물의_소식을_담은_일정은_디데이_알림을_�
     client.put(f"/buildings/{ids['제2공학관']}/follow", headers=auth)          # 제2공학관만 팔로우
     client.post('/internal/reminders/run', headers=internal)
     assert [s for s in sent if s.startswith('[D-1]')] == ['[D-1] 중앙도서관 단수']    # 팔로우한 건물 소식은 건너뛴다
+
+
+def test_마감일만_있으면_end_date와_end_time만_쓴다(client, internal, auth):
+    a = _analysis([_act(title='정규 퇴사', end_date=date(2026, 12, 22), end_time='17:00')])
+    x = a.activities[0]
+    assert (x.start_date, x.start_time, x.end_date, x.end_time) == (None, None, date(2026, 12, 22), '17:00')
+    t = today_kst()
+    body = dict(channel_key='dorm', external_id='21', title='퇴사', url='https://x/21', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(summary='s', model='t', activities=[dict(title='정규 퇴사', end_date=(t + timedelta(days=2)).isoformat(), end_time='17:00')]))
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']
+    act = client.get(f'/posts/{pid}').json()['activities'][0]
+    assert act['start_date'] is None and act['end_date'] == (t + timedelta(days=2)).isoformat() and act['end_time'] == '17:00'
+    ev = client.post('/me/events', json={'activity_id': act['id']}, headers=auth).json()           # 마감일·마감 시각이 일정의 시작일·시작 시각이 된다
+    assert ev['start_date'] == act['end_date'] and ev['end_date'] is None and ev['start_time'] == '17:00' and ev['end_time'] is None

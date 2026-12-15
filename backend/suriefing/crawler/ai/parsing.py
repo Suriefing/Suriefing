@@ -112,7 +112,8 @@ def to_sessions(items: list[AiSession], posted: date) -> list[SessionIn]:
 
 def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
     """날짜가 하나도 없는 활동(일정으로 담을 수 없음)은 버리고, 값의 범위를 정리한다.
-    세부 일정이 있으면 활동의 시작·종료일은 세부 일정에서 구하고 시각은 비운다(시각은 세부 일정마다 다르므로)."""
+    세부 일정이 있으면 활동의 시작·종료일은 세부 일정에서 구하고 시각은 비운다(시각은 세부 일정마다 다르므로).
+    날짜 하나가 마감일뿐이면 start_date 는 비우고 end_date·end_time 만 쓴다."""
     out: list[ActivityIn] = []
     for a in items:
         start, end = _in_range(a.start_date, posted), _in_range(a.end_date, posted)
@@ -130,11 +131,12 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
             last = max(x.end_date or x.start_date for x in sessions)
             end = last if last > start else None
             start_time = end_time = None
-        if not title or not start:
+        if not title or not (start or end):
             continue
+        # 마감일만 있는 활동은 start_date 없이 end_date·end_time 만 쓴다
         out.append(ActivityIn(
-            title=title, start_date=start, end_date=_clean_end(start, end), start_time=start_time if start else None,
-            end_time=end_time if (start and start_time) else None, location=location, alert_kind=alert_kind, sessions=sessions))
+            title=title, start_date=start, end_date=end if start is None else _clean_end(start, end), start_time=start_time if start else None,
+            end_time=end_time, location=location, alert_kind=alert_kind, sessions=sessions))
         if len(out) >= MAX_ACTIVITIES:
             break
     return out

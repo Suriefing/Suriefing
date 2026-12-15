@@ -15,7 +15,7 @@ class EventOut(BaseModel):
     post_id: int | None = None
     memo: str | None = None
     activity_id: int | None = None
-    start_time: str | None = None    # 'HH:MM' 시작일의 시각(마감일 하나뿐인 일정이면 마감 시각)
+    start_time: str | None = None    # 'HH:MM' 시작일의 시각
     end_time: str | None = None      # 종료일의 시각
     location: str | None = None
     alert_kind: str | None = None    # 시설·행사 소식이면 power|water|network|construction|event

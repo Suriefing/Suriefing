@@ -123,10 +123,10 @@ class PostActivity(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     title: Mapped[str] = mapped_column(String(100))                # 캘린더용 짧은 일정명
     # 활동은 일정 하나(날짜 또는 기간 하나)다. 신청 기간·합격자 발표·행사 일시는 각각 별도의 활동으로 저장한다.
-    start_date: Mapped[date | None] = mapped_column(Date)          # 시작일 (세부 일정이 있으면 그중 가장 이른 날)
-    end_date: Mapped[date | None] = mapped_column(Date)            # 종료일(하루면 null, 세부 일정이 있으면 가장 늦은 날)
-    start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00' 시작일의 시각 (마감일 하나만 있으면 마감 시각). 세부 일정이 있으면 null
-    end_time: Mapped[str | None] = mapped_column(String(5))        # 종료일의 시각
+    start_date: Mapped[date | None] = mapped_column(Date)          # 시작일 (세부 일정이 있으면 그중 가장 이른 날). 마감일만 있는 일정은 null
+    end_date: Mapped[date | None] = mapped_column(Date)            # 종료일(하루면 null, 세부 일정이 있으면 가장 늦은 날). 마감일만 있으면 마감일
+    start_time: Mapped[str | None] = mapped_column(String(5))      # '14:00' 시작일의 시각. 세부 일정이 있으면 null
+    end_time: Mapped[str | None] = mapped_column(String(5))        # 종료일의 시각(날짜 하나에 '17:00까지'만 있으면 그 시각)
     location: Mapped[str | None] = mapped_column(String(100))      # 예: 미래혁신관 111호
     # 시설·행사 소식의 종류: power(정전)|water(단수)|network(인터넷)|construction(공사)|event(축제·행사). 캠퍼스맵 '건물 소식'에 쓴다
     alert_kind: Mapped[str | None] = mapped_column(String(20))

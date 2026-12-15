@@ -28,8 +28,11 @@ def _add_activity(activity_id: int, response: Response, user: User, db: Session)
     sessions = [dict(start_date=x.start_date.isoformat(), end_date=x.end_date.isoformat() if x.end_date else None, start_time=x.start_time,
                      end_time=x.end_time, location=x.location, campus_wide=x.campus_wide,
                      buildings=[dict(id=b.id, name=b.name) for b in x.buildings]) for x in act.sessions]
+    start_time, end_time = act.start_time, act.end_time
+    if act.start_date is None:     # 마감일만 있는 활동은 마감일·마감 시각을 일정의 시작일·시작 시각으로 담는다
+        start_time, end_time = act.end_time, None
     ev = UserEvent(user_id=user.id, post_id=act.post_id, activity_id=act.id, title=act.title, start_date=first, end_date=last if last > first else None,
-                   start_time=act.start_time, end_time=act.end_time, location=act.location,
+                   start_time=start_time, end_time=end_time, location=act.location,
                    alert_kind=act.alert_kind, sessions=sessions or None)
     db.add(ev)
     db.commit()

@@ -34,11 +34,14 @@ def collect_alerts(db: Session) -> tuple[dict[int, list[AlertOut]], list[AlertOu
     for act in acts:
         if act.sessions:
             rows = [(x.start_date, x.end_date, x.start_time, x.end_time, x.location, x.campus_wide, [b.id for b in x.buildings]) for x in act.sessions]
-        elif act.start_date:
+        elif act.start_date or act.end_date:
             located = [b.id for b in resolve_buildings(all_buildings, [act.location])] if act.location else []
             if not located:
                 located = [b.id for b in act.post.buildings]
-            rows = [(act.start_date, act.end_date, act.start_time, act.end_time, act.location, False, located)]
+            if act.start_date:
+                rows = [(act.start_date, act.end_date, act.start_time, act.end_time, act.location, False, located)]
+            else:   # 마감일만 있으면 마감일·마감 시각을 시작으로 본다
+                rows = [(act.end_date, None, act.end_time, None, act.location, False, located)]
         else:
             continue
         kind = act.alert_kind
