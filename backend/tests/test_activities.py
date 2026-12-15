@@ -170,6 +170,23 @@ def test_건물_소식과_캠퍼스_소식을_보여준다(client, internal):
     assert len(campus) == 1 and campus[0]['kind'] == 'water' and campus[0]['location'] == '본교 전체'
 
 
+def test_행사는_활동의_장소에_있는_건물에만_붙는다(client, internal):
+    t = today_kst()
+    body = dict(channel_key='notice_main', external_id='638', title='뉴스레터', url='https://x/638', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                content='지능형SW융합대학 6.8%, 인문사회융합대학 33.3% 미래혁신관 2층 로비에서 전시',
+                analysis=dict(summary='s', model='t', activities=[
+                    dict(title='아카이브 갤러리', start_date=(t + timedelta(days=2)).isoformat(), end_date=(t + timedelta(days=9)).isoformat(),
+                         location='미래혁신관 2층 로비', alert_kind='event'),
+                    dict(title='지도교수 세미나', start_date=(t + timedelta(days=1)).isoformat(), start_time='16:00', location='인문사회융합대학 103호'),
+                    dict(title='온라인 강의', start_date=t.isoformat(), location='수원대학교 캔버스 이러닝')]))
+    client.post('/internal/posts', json=body, headers=internal)
+    b = {x['name']: x['alerts'] for x in client.get('/buildings').json()}
+    assert [a['activity_title'] for a in b['미래혁신관']] == ['아카이브 갤러리'] and b['미래혁신관'][0]['kind'] == 'event'
+    assert [a['activity_title'] for a in b['인문사회융합대학']] == ['지도교수 세미나']
+    assert b['지능형SW융합대학'] == []                      # 본문에 이름만 나온 건물에는 붙지 않는다
+    assert client.get('/campus/alerts').json() == []        # 장소를 못 찾은 일반 활동은 맵에 올리지 않는다
+
+
 def _mine_lines(client, auth):
     """달력(이번 달·다음 달)과 다가오는 일정에서 내가 담은 줄을 (일정 id, phase, 시작일) 기준으로 중복 없이 모은다."""
     t = today_kst()
