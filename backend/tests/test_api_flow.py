@@ -72,7 +72,9 @@ def test_my_events_and_schedule(client, internal, auth):
     assert client.get('/schedule/upcoming', headers=auth).json() == []
 
 
-def test_academic_and_cafeteria(client, internal):
+def test_academic_and_cafeteria(client, internal, monkeypatch):
+    from suriefing.api.services import cafeteria
+    monkeypatch.setattr(cafeteria, 'CAFETERIA_OVERRIDES', [])   # 실제 방학 운영 변경과 무관하게 검사
     d = today_kst()
     client.put('/internal/academic-events', headers=internal, json={'events': [{'title': '기말고사', 'start_date': d.isoformat()}]})
     client.put('/internal/meals', headers=internal, json={'meals': [dict(

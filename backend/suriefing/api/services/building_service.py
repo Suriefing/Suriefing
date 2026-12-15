@@ -5,6 +5,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from suriefing.api.schemas.building import AlertOut, BuildingOut
+from suriefing.api.services.building_linker import resolve_buildings
+from suriefing.shared.manual_data import MANUAL_ALERTS
 from suriefing.shared.models import Building, Post, PostActivity, PostActivitySession, PostBuilding, User, UserBuilding
 from suriefing.shared.time_utils import today_kst, utcnow
 
@@ -42,9 +44,29 @@ def collect_alerts(db: Session) -> tuple[dict[int, list[AlertOut]], list[AlertOu
                     by_building.setdefault(bid, []).append(alert)
             else:
                 campus.append(alert)
+    _add_manual_alerts(db, today, by_building, campus)
     for items in (campus, *by_building.values()):
         items.sort(key=lambda a: (a.start_date, a.kind))
     return by_building, campus
+
+
+def _add_manual_alerts(db: Session, today, by_building: dict[int, list[AlertOut]], campus: list[AlertOut]) -> None:
+    """shared/manual_data.py 의 수동 소식. 종료일이 없으면 끝날 때까지(항목을 고칠 때까지) 계속 보여 준다."""
+    limit = today + timedelta(days=ALERT_AHEAD_DAYS)
+    all_buildings = None
+    for m in MANUAL_ALERTS:
+        if (m.end_date and m.end_date < today) or m.start_date > limit:
+            continue
+        post = db.get(Post, m.post_id) if m.post_id else None
+        alert = AlertOut(kind=m.kind, post_id=m.post_id if post else None, title=post.title if post else m.title, activity_title=m.title,
+                         start_date=m.start_date, end_date=m.end_date, start_time=None, end_time=None, location=m.location,
+                         active=m.start_date <= today)
+        if not m.buildings:
+            campus.append(alert)
+            continue
+        all_buildings = all_buildings if all_buildings is not None else list(db.scalars(select(Building)))
+        for b in resolve_buildings(all_buildings, list(m.buildings)):
+            by_building.setdefault(b.id, []).append(alert)
 
 
 def campus_alerts(db: Session) -> list[AlertOut]:

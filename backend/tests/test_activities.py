@@ -267,3 +267,37 @@ def test_정기_크롤링은_오래된_글을_저장하지_않는다():
     api = Api()
     run_post_source(Src.__new__(Src), api, HeuristicAnalyzer())
     assert api.saved == ['new']
+
+
+# ── 수동 데이터(shared/manual_data.py) ─────────────────────────────
+
+
+def test_수동_소식이_건물에_붙고_종료일이_없으면_계속_보인다(client, monkeypatch):
+    from suriefing.api.services import building_service
+    from suriefing.shared.manual_data import ManualAlert
+    t = today_kst()
+    monkeypatch.setattr(building_service, 'MANUAL_ALERTS', [
+        ManualAlert('construction', '환경개선공사', ('사회관', '제1공학관'), t - timedelta(days=30)),
+        ManualAlert('water', '끝난 단수', ('사회관',), t - timedelta(days=10), t - timedelta(days=5)),
+        ManualAlert('event', '축제', (), t, t + timedelta(days=1))])
+    b = {x['name']: x for x in client.get('/buildings').json()}
+    assert [a['activity_title'] for a in b['사회관']['alerts']] == ['환경개선공사'] and b['사회관']['alerts'][0]['active'] is True
+    assert b['사회관']['alerts'][0]['post_id'] is None and b['제1공학관']['alerts'][0]['end_date'] is None
+    assert [a['activity_title'] for a in client.get('/campus/alerts').json()] == ['축제']
+
+
+def test_학식_운영_변경은_기간_안에서만_적용된다(client, internal, monkeypatch):
+    from suriefing.api.services import cafeteria
+    from suriefing.shared.manual_data import CafeteriaOverride
+    t = today_kst()
+    for key, name in (('student', '학생식당'), ('staff', '교직원식당')):
+        client.put('/internal/meals', headers=internal, json={'meals': [dict(
+            cafeteria_key=key, cafeteria_name=name, date=t.isoformat(), meal_type='lunch', menu=['밥'], start_time='11:00', end_time='14:00')]})
+    monkeypatch.setattr(cafeteria, 'CAFETERIA_OVERRIDES', [
+        CafeteriaOverride('student', t, t, closed=True, note='운영 안 해요'),
+        CafeteriaOverride('staff', t, t, meal_type='lunch', start_time='11:00', end_time='13:30', note='뷔페만')])
+    cafes = {c['key']: c for c in client.get('/cafeteria').json()['cafeterias']}
+    assert cafes['student']['meals'] == [] and cafes['student']['message'] == '운영 안 해요'
+    assert cafes['staff']['meals'][0]['end_time'] == '13:30' and cafes['staff']['notice'] == '뷔페만'
+    tomorrow = {c['key']: c for c in client.get('/cafeteria', params={'date': (t + timedelta(days=1)).isoformat()}).json()['cafeterias']}
+    assert tomorrow['student']['notice'] is None and tomorrow['staff']['notice'] is None
