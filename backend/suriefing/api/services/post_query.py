@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from suriefing.shared.config import settings
 from suriefing.shared.enums import PostSort
 from suriefing.api.services import relevance
-from suriefing.shared.models import Channel, Post, PostRead, UserProfile
+from suriefing.shared.models import Channel, Post, PostBookmark, PostRead, UserProfile
 from suriefing.shared.time_utils import today_kst, utcnow
 
 MAX_CANDIDATES = 500  # 중요도순은 파이썬에서 점수를 매기므로, 최신 N건 안에서만 정렬한다
@@ -23,12 +23,14 @@ IMPORTANT_LEVELS = ('urgent', 'required')  # 홈의 '중요' 배지가 붙는 �
 
 
 def _filtered(channel: str | None, q: str | None, building_id: int | None, unread_for: int | None = None,
-              important: bool = False):
+              important: bool = False, bookmarked_by: int | None = None):
     stmt = select(Post).join(Channel).where(Channel.is_active.is_(True))
     if important:
         stmt = stmt.where(Post.importance.in_(IMPORTANT_LEVELS))
     if unread_for is not None:
         stmt = stmt.where(*unread_condition(unread_for))
+    if bookmarked_by is not None:
+        stmt = stmt.where(Post.id.in_(select(PostBookmark.post_id).where(PostBookmark.user_id == bookmarked_by)))
     if channel:
         stmt = stmt.where(Channel.key == channel)
     if q:
@@ -42,10 +44,10 @@ def _filtered(channel: str | None, q: str | None, building_id: int | None, unrea
 def list_posts(
     db: Session, profile: UserProfile | None, *, channel: str | None, q: str | None, sort: PostSort,
     page: int, size: int, building_id: int | None = None, unread_for: int | None = None,
-    important: bool = False, for_me: bool = False,
+    important: bool = False, for_me: bool = False, bookmarked_by: int | None = None,
 ) -> tuple[list[Post], int]:
-    """important: 긴급·필수만. for_me: 내 정보와 맞는 공지(matches_me)만 — 대상 판정이 파이썬이라 최근 N건 안에서 거른다"""
-    stmt = _filtered(channel, q, building_id, unread_for, important)
+    """bookmarked_by: 이 사용자가 별표로 저장한 공지만. important: 긴급·필수만. for_me: 내 정보와 맞는 공지(matches_me)만 — 대상 판정이 파이썬이라 최근 N건 안에서 거른다"""
+    stmt = _filtered(channel, q, building_id, unread_for, important, bookmarked_by)
     if for_me:
         return _list_for_me(db, stmt, profile, sort, page, size)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0

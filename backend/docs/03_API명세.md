@@ -18,6 +18,8 @@
 | posts | `GET` | `/posts` | 🔓 선택(로그인 시 개인화) | 공지 목록(홈) |
 | posts | `GET` | `/posts/{post_id}` | 🔓 선택(로그인 시 개인화) | 공지 상세(AI 요약 + 본문) |
 | posts | `PUT` | `/posts/{post_id}/read` | 🔒 로그인 | 공지 읽음 처리(상세를 열 때 호출, 여러 번 불러도 안전) |
+| posts | `PUT` | `/posts/{post_id}/bookmark` | 🔒 로그인 | 공지 별표 저장(여러 번 불러도 안전) |
+| posts | `DELETE` | `/posts/{post_id}/bookmark` | 🔒 로그인 | 공지 별표 해제(저장하지 않은 공지여도 204) |
 | channels | `GET` | `/channels` | 공개 | 공지 채널 목록(홈 필터 칩 순서) |
 | schedule | `GET` | `/schedule/month` | 🔓 선택(로그인 시 개인화) | 월간 달력(내가 담은 일정 + 학사일정) |
 | schedule | `GET` | `/schedule/upcoming` | 🔓 선택(로그인 시 개인화) | 다가오는 일정 |
@@ -55,7 +57,7 @@
   "is_pinned":false,"has_attachment":false,"buildings":[{"id":14,"name":"기숙사"}],"matches_me":true,"saved":false,"saved_event_id":null,"is_read":false}],
  "total":120,"page":1,"size":20}
 ```
-로그인하지 않으면 `matches_me`·`saved`·`saved_event_id`·`is_read` 는 null. `saved_event_id` 는 일정에 담았을 때 그 일정 id(`DELETE /me/events/{id}` 에 사용), `is_read` 는 상세를 열어 `PUT /posts/{id}/read` 로 기록한 공지.
+로그인하지 않으면 `matches_me`·`saved`·`saved_event_id`·`is_read`·`bookmarked` 는 null. `saved_event_id` 는 일정에 담았을 때 그 일정 id(`DELETE /me/events/{id}` 에 사용), `is_read` 는 상세를 열어 `PUT /posts/{id}/read` 로 기록한 공지, `bookmarked` 는 별표로 저장한 공지(`PUT|DELETE /posts/{id}/bookmark`). 저장한 공지만 보려면 `GET /posts?bookmarked=true`(로그인 필요, 채널·검색·정렬과 함께 쓸 수 있다).
 
 `importance`: `urgent`(긴급) `required`(필수) `recommended`(권장) `normal`(일반). 홈의 `중요` 배지는 urgent/required에 붙이는 것을 권장.
 

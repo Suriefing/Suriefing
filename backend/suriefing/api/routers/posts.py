@@ -9,7 +9,7 @@ from suriefing.api.services.post_presenter import UserPostState
 from suriefing.shared.config import settings
 from suriefing.shared.database import get_db
 from suriefing.shared.enums import PostSort
-from suriefing.shared.models import Post, PostActivity, PostActivitySession, PostRead, User, UserEvent
+from suriefing.shared.models import Post, PostActivity, PostActivitySession, PostBookmark, PostRead, User, UserEvent
 
 router = APIRouter(prefix='/posts', tags=['posts'])
 
@@ -21,8 +21,10 @@ def _user_state(db: Session, user: User | None) -> UserPostState | None:
     events = db.execute(select(UserEvent.post_id, UserEvent.id, UserEvent.activity_id)
                         .where(UserEvent.user_id == user.id, UserEvent.post_id.is_not(None)).order_by(UserEvent.id.desc())).all()
     read = db.scalars(select(PostRead.post_id).where(PostRead.user_id == user.id))
+    bookmarked = db.scalars(select(PostBookmark.post_id).where(PostBookmark.user_id == user.id))
     return UserPostState(saved={post_id: event_id for post_id, event_id, _ in events},   # 공지당 가장 먼저 담은 일정 id
-                         saved_activities={activity_id: event_id for _, event_id, activity_id in events if activity_id is not None}, read=set(read))
+                         saved_activities={activity_id: event_id for _, event_id, activity_id in events if activity_id is not None}, read=set(read),
+                         bookmarked=set(bookmarked))
 
 
 @router.get('', response_model=PostListOut, summary='공지 목록(홈)')
@@ -34,17 +36,18 @@ def list_posts(
     unread: bool = Query(False, description='true 면 읽지 않은 공지만(최근 UNREAD_DAYS 안, 로그인 필요)'),
     important: bool = Query(False, description='true 면 긴급·필수(중요) 공지만'),
     for_me: bool = Query(False, description='true 면 내 정보와 맞는(matches_me) 공지만(로그인 필요)'),
+    bookmarked: bool = Query(False, description='true 면 별표로 저장한 공지만(로그인 필요)'),
     page: int = Query(1, ge=1),
     size: int = Query(settings.default_page_size, ge=1, le=100),
     user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    if (unread or for_me) and not user:
+    if (unread or for_me or bookmarked) and not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, '로그인이 필요합니다.', headers={'WWW-Authenticate': 'Bearer'})
     profile = user.profile if user else None
     posts, total = post_query.list_posts(db, profile, channel=channel, q=q, sort=sort, page=page, size=size, building_id=building_id,
                                          unread_for=user.id if unread and user else None, important=important,
-                                         for_me=for_me)
+                                         for_me=for_me, bookmarked_by=user.id if bookmarked and user else None)
     state = _user_state(db, user)
     return PostListOut(items=[post_presenter.to_post_out(p, profile, state) for p in posts], total=total, page=page, size=size)
 
@@ -63,5 +66,24 @@ def mark_read(post_id: int, user: User = Depends(get_current_user), db: Session 
         raise HTTPException(404, '공지를 찾을 수 없습니다.')
     if db.get(PostRead, (user.id, post_id)) is None:
         db.add(PostRead(user_id=user.id, post_id=post_id))
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put('/{post_id}/bookmark', status_code=status.HTTP_204_NO_CONTENT, summary='공지 별표 저장(여러 번 불러도 안전)')
+def add_bookmark(post_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if db.get(Post, post_id) is None:
+        raise HTTPException(404, '공지를 찾을 수 없습니다.')
+    if db.get(PostBookmark, (user.id, post_id)) is None:
+        db.add(PostBookmark(user_id=user.id, post_id=post_id))
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete('/{post_id}/bookmark', status_code=status.HTTP_204_NO_CONTENT, summary='공지 별표 해제(저장하지 않은 공지여도 204)')
+def remove_bookmark(post_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    row = db.get(PostBookmark, (user.id, post_id))
+    if row is not None:
+        db.delete(row)
         db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

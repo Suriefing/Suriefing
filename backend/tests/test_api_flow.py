@@ -322,3 +322,25 @@ def test_shuttle_user_target(client, internal, auth):
     assert me['profile']['shuttle_user'] is True
     assert all(p['matches_me'] for p in client.get('/posts', headers=auth).json()['items'])
     assert [p['title'] for p in client.get('/posts', params={'for_me': True}, headers=auth).json()['items']][0] == '셔틀 시간표 변경'
+
+
+def test_공지_별표_저장과_저장한_공지만_보기(client, internal, auth):
+    a = client.post('/internal/posts', json=_post(1, title='첫째'), headers=internal).json()['id']
+    b = client.post('/internal/posts', json=_post(2, title='둘째'), headers=internal).json()['id']
+    assert client.put(f'/posts/{a}/bookmark').status_code == 401
+    assert client.get('/posts', params={'bookmarked': True}).status_code == 401
+    assert client.get('/posts').json()['items'][0]['bookmarked'] is None                          # 비로그인은 null
+    assert client.get('/posts', params={'bookmarked': True}, headers=auth).json()['total'] == 0
+
+    assert client.put(f'/posts/{a}/bookmark', headers=auth).status_code == 204
+    assert client.put(f'/posts/{a}/bookmark', headers=auth).status_code == 204                   # 멱등
+    assert client.put('/posts/9999/bookmark', headers=auth).status_code == 404
+    mine = client.get('/posts', params={'bookmarked': True}, headers=auth).json()
+    assert [p['title'] for p in mine['items']] == ['첫째'] and mine['total'] == 1 and mine['items'][0]['bookmarked'] is True
+    flags = {p['title']: p['bookmarked'] for p in client.get('/posts', headers=auth).json()['items']}
+    assert flags == {'첫째': True, '둘째': False}
+    assert client.get(f'/posts/{a}', headers=auth).json()['bookmarked'] is True
+
+    assert client.delete(f'/posts/{a}/bookmark', headers=auth).status_code == 204
+    assert client.delete(f'/posts/{a}/bookmark', headers=auth).status_code == 204                # 저장 안 한 글도 204
+    assert client.get('/posts', params={'bookmarked': True}, headers=auth).json()['total'] == 0
