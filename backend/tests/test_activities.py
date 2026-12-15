@@ -14,12 +14,12 @@ ITEM = AnalysisInput(channel_key='notice_main', channel_name='통합공지', tit
 
 def _act(**kw) -> AiActivity:
     base = dict(title='진로 특강', start_date=None, end_date=None,
-                start_time=None, end_time=None, location=None, alert_kind=None, sessions=[])
+                start_time=None, end_time=None, location=None, alert_kind=None, buildings=[], sessions=[])
     return AiActivity(**{**base, **kw})
 
 
 def _analysis(acts, deadline=None):
-    r = AiResult(category=Category.EVENT, importance=Importance.RECOMMENDED, summary='요약', deadline=deadline, activities=acts,
+    r = AiResult(category=Category.EVENT, importance=Importance.RECOMMENDED, summary='요약', deadline=deadline, buildings=[], activities=acts,
                  target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False))
     return to_analysis(r, ITEM, 'test')
 
@@ -369,3 +369,88 @@ def test_개방_소식은_open으로_건물에_붙는다(client, internal):
     assert [(a['kind'], a['activity_title']) for a in lib] == [('open', '열람실 24시간 개방')] and lib[0]['active'] is True
     a = _analysis([_act(title='개방', start_date=date(2026, 12, 2), alert_kind='open')]).activities[0]
     assert a.alert_kind == 'open'
+
+
+# ── 공지 ↔ 건물 연결: AI 가 뽑은 건물 ───────────────────────────────
+
+
+def _post_with_buildings(client, internal, ext, title, content, buildings, channel='notice_main', activities=()):
+    t = today_kst()
+    analysis = dict(summary='s', model='claude:test', activities=list(activities))
+    if buildings is not None:
+        analysis['buildings'] = buildings
+    body = dict(channel_key=channel, external_id=ext, title=title, url=f'https://x/{ext}', content=content, posted_at=f'{t.isoformat()}T09:00:00+09:00', analysis=analysis)
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']
+    return sorted(b['name'] for b in client.get(f'/posts/{pid}').json()['buildings'])
+
+
+def test_AI가_뽑은_건물로_공지와_건물을_연결한다(client, internal):
+    t = today_kst()
+    # 본문에 단과대학 이름이 나열돼도 AI 가 건물을 비워 보내면 연결하지 않는다
+    assert _post_with_buildings(client, internal, '521', '전공배정 안내', '인문사회융합대학, 경영공학대학, 지능형SW융합대학', []) == []
+    # AI 가 뽑은 건물만 연결(별칭·띄어쓰기 허용, 목록에 없는 이름은 버림)
+    assert _post_with_buildings(client, internal, '638', '뉴스레터', '인문사회융합대학(33.3%)', ['미래혁신관', '2 공학관', '없는건물']) == ['미래혁신관', '제2공학관']
+    # 세부 일정·활동의 건물은 공지의 관련 건물에 합치지 않는다(공지와 활동은 각각 판단한 값 그대로)
+    sess = dict(title='단수', alert_kind='water', sessions=[dict(start_date=t.isoformat(), buildings=['사회관'])])
+    assert _post_with_buildings(client, internal, '2', '단수 안내', '본문', ['제1공학관'], activities=[sess]) == ['제1공학관']
+    # 채널 기본 건물은 항상 포함
+    assert _post_with_buildings(client, internal, '3', '퇴사 안내', '본문', ['중앙도서관'], channel='dorm') == ['기숙사', '중앙도서관']
+
+
+def test_AI가_아닌_분석은_이름_매칭으로_건물을_찾는다(client, internal):
+    # buildings 를 보내지 않으면(규칙 기반 분석) 제목·본문의 이름으로 찾는다
+    assert _post_with_buildings(client, internal, '9', '제2공학관 공사', '사회관 인근', None) == ['사회관', '제2공학관']
+
+
+def test_원문만_다시_저장해도_기존_건물_연결은_유지한다(client, internal):
+    first = _post_with_buildings(client, internal, '7', '행사 안내', '본문', ['미래혁신관'])
+    assert first == ['미래혁신관']
+    t = today_kst()
+    body = dict(channel_key='notice_main', external_id='7', title='행사 안내(수정)', url='https://x/7', content='수정된 본문 인문사회융합대학', posted_at=f'{t.isoformat()}T09:00:00+09:00')
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']       # 분석 없이 원문만
+    assert sorted(b['name'] for b in client.get(f'/posts/{pid}').json()['buildings']) == ['미래혁신관']
+
+
+def test_공지의_관련_건물과_활동의_관련_건물은_따로_저장된다(client, internal):
+    t = today_kst()
+    acts = [dict(title='세미나', start_date=t.isoformat(), location='인문사회융합대학 103호', buildings=['인문사회융합대학'], alert_kind='event'),
+            dict(title='갤러리', start_date=t.isoformat(), location='미래혁신관 2층 로비', buildings=['미래혁신관', '없는건물'], alert_kind='event'),
+            dict(title='신청', start_date=t.isoformat())]                       # 건물과 무관한 활동
+    body = dict(channel_key='notice_main', external_id='638', title='뉴스레터', url='https://x/638', posted_at=f'{t.isoformat()}T09:00:00+09:00', content='본문',
+                analysis=dict(summary='s', model='claude:test', buildings=['미래혁신관'], activities=acts))
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']
+    detail = client.get(f'/posts/{pid}').json()
+    assert [b['name'] for b in detail['buildings']] == ['미래혁신관']                 # 공지의 관련 건물: AI 가 공지 단위로 뽑은 것만
+    by = {a['title']: a for a in detail['activities']}
+    assert [b['name'] for b in by['세미나']['buildings']] == ['인문사회융합대학']        # 활동의 관련 건물: 활동마다 따로
+    assert by['세미나']['location'] == '인문사회융합대학 103호'                          # 장소 문구(location)와 건물(buildings)은 다른 필드
+    assert [b['name'] for b in by['갤러리']['buildings']] == ['미래혁신관'] and by['신청']['buildings'] == []
+    alerts = {b['name']: [a['activity_title'] for a in b['alerts']] for b in client.get('/buildings').json()}
+    assert alerts['인문사회융합대학'] == ['세미나'] and alerts['미래혁신관'] == ['갤러리']   # 맵의 활동 소식은 활동의 건물 기준
+
+
+def test_장소가_없는_소식도_활동의_관련_건물에_붙는다(client, internal):
+    t = today_kst()
+    acts = [dict(title='기숙사 통금 해제', start_date=t.isoformat(), alert_kind='open', buildings=['기숙사']),
+            dict(title='열람실 24시간 개방', start_date=t.isoformat(), alert_kind='open', buildings=['중앙도서관'], location='도서관 자유열람실')]
+    body = dict(channel_key='dorm', external_id='925', title='통금 안내', url='https://x/925', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(summary='s', model='claude:test', buildings=['기숙사', '중앙도서관'], activities=acts))
+    client.post('/internal/posts', json=body, headers=internal)
+    alerts = {b['name']: [a['activity_title'] for a in b['alerts']] for b in client.get('/buildings').json()}
+    assert alerts['기숙사'] == ['기숙사 통금 해제'] and alerts['중앙도서관'] == ['열람실 24시간 개방']   # 통금 해제가 도서관에 붙지 않는다
+
+
+def test_활동_건물과_장소를_못_찾으면_공지의_건물이_하나일_때만_붙인다(client, internal):
+    t = today_kst()
+    def post(ext, title, post_buildings, channel='notice_main'):
+        body = dict(channel_key=channel, external_id=ext, title=title, url=f'https://x/{ext}', content='본문', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                    analysis=dict(summary='s', model='claude:test', buildings=post_buildings,
+                                  activities=[dict(title=f'{title} 개방', start_date=t.isoformat(), alert_kind='open')]))   # 활동 건물·장소 없음
+        client.post('/internal/posts', json=body, headers=internal)
+    post('1', '한 곳', ['제2공학관'])                       # 공지의 건물이 하나 → 그 건물에 붙음
+    post('2', '두 곳', ['기숙사', '중앙도서관'])             # 둘 이상 → 어느 쪽인지 몰라 어디에도 붙지 않음
+    post('3', '없음', [])                                   # 건물이 하나도 없음 → 캠퍼스 전체 소식
+    alerts = {b['name']: [a['activity_title'] for a in b['alerts']] for b in client.get('/buildings').json()}
+    assert alerts['제2공학관'] == ['한 곳 개방']
+    assert alerts['기숙사'] == [] and alerts['중앙도서관'] == []
+    assert [a['activity_title'] for a in client.get('/campus/alerts').json()] == ['없음 개방']

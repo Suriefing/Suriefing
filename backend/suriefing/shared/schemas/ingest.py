@@ -37,6 +37,7 @@ class ActivityIn(BaseModel):
     end_time: str | None = None                 # 종료일의 시각(날짜 하나에 '17:00까지'만 있으면 그 시각)
     location: str | None = None
     alert_kind: str | None = None               # power|water|network|construction|event|open (시설·행사·개방 소식일 때)
+    buildings: list[str] = Field(default_factory=list)   # 이 활동의 관련 건물 이름(세부 일정이 있으면 빈 목록 — 건물은 세부 일정마다)
     sessions: list[SessionIn] = Field(default_factory=list)   # 날짜·건물이 다른 세부 일정(없으면 빈 목록)
 
 
@@ -47,6 +48,7 @@ class Analysis(BaseModel):
     summary: str = ''
     deadline: date | None = None
     target: Target = Field(default_factory=Target)
+    buildings: list[str] | None = None   # AI 가 뽑은 관련 건물 이름. None 이면 AI 분석이 아니므로 서버가 제목·본문의 이름으로 찾는다
     activities: list[ActivityIn] = Field(default_factory=list)   # 활동별 일정(없으면 빈 목록)
     model: str = 'unknown'
 

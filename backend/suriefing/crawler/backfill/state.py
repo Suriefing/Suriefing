@@ -38,5 +38,15 @@ class State:
     def with_status(self, *statuses: str) -> list[dict]:
         return [p for p in self.posts.values() if p['status'] in statuses]
 
+    def reset_for_reanalysis(self, channels: list[str] | None = None, statuses: tuple[str, ...] = ('saved', 'analyzed', 'failed', 'skipped', 'submitted'),
+                             limit: int | None = None) -> int:
+        """이미 수집한 본문은 그대로 두고 분석만 다시 하도록 글 상태를 collected 로 되돌린다(운영 DB 에는 덮어쓰기로 저장).
+        channels 를 주면 그 채널만, limit 이 있으면 최신 글부터 N건만. 되돌린 글 수를 돌려준다."""
+        targets = [p for p in self.posts.values() if p['status'] in statuses and (not channels or p['channel_key'] in channels)]
+        targets.sort(key=lambda p: p['posted_at'], reverse=True)
+        for p in targets[:limit]:
+            p.update(status='collected', batch_id=None, analysis=None, error=None, overwrite=True)
+        return len(targets[:limit])
+
     def counts(self) -> Counter:
         return Counter(p['status'] for p in self.posts.values())

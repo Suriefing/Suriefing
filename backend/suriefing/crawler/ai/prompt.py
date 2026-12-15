@@ -2,6 +2,9 @@
 from suriefing.crawler.ai.base import AnalysisInput
 from suriefing.shared.config import settings
 from suriefing.shared.enums import Category
+from suriefing.shared.seed.buildings import BUILDINGS
+
+BUILDING_NAMES = ' / '.join(name for name, *_ in BUILDINGS)   # 캠퍼스 건물 목록(시드 데이터). 건물을 추가하면 프롬프트도 따라간다
 
 SYSTEM_PROMPT = f"""너는 수원대학교 공지를 분석하는 도우미다. 공지 한 건을 읽고 아래 항목을 채운다. 출력 형식은 스키마가 정하므로 항목 값만 정확히 고른다.
 
@@ -21,7 +24,16 @@ SYSTEM_PROMPT = f"""너는 수원대학교 공지를 분석하는 도우미다. 
   - dorm_only: 기숙사 거주자만 해당이면 true
   - international_only: 외국인 유학생만 해당이면 true
   - shuttle_only: 셔틀버스 이용자만 해당이면 true (셔틀버스 운행 시간·노선·정류장 변경 등)
+- buildings: 이 공지와 관련된 캠퍼스 건물. 아래 '건물 목록'의 이름으로만 적고 없으면 빈 목록. 아래 'buildings 작성 규칙'을 따른다
 - activities: 공지 안에서 학생이 챙길 일정(신청 기간·발표·행사 일시·납부 기간 등) 목록. 아래 'activities 작성 규칙'을 따른다
+
+buildings 작성 규칙:
+- 학생이 그 건물에 가거나 이용해야 하거나, 공사·정전·단수·개방처럼 그 건물이 직접 영향을 받는 공지일 때만 적는다. 행사·교육·면담·제출 장소, 공사·정전·단수 대상, 개방·이용 장소가 해당한다.
+- 건물 목록의 이름 중 다수는 단과대학 이름과 같다. 단과대학·학과가 대상이나 소속, 통계, 명단, 소속 표시로만 나오면(전공배정 대상 단과대, 교원 명단의 소속, 선택 비율 통계) 그 건물을 적지 않는다. 그 단과대학 건물에서 열리는 일일 때만 적는다.
+- 이 항목은 공지 한 건 전체의 관련 건물이다. 활동 각각의 buildings 와 따로 판단해서 적는다(활동의 건물을 그대로 합치지 않는다). 공지 한 건에 건물이 여럿 관련되면 모두 적되, 중심이 되는 건물부터 적는다. 장소가 건물 안의 호실·층(예: '미래혁신관 109호')이면 건물 이름만 적는다.
+- 이름은 건물 목록에 있는 표기 그대로 쓴다. 목록에 없는 장소(외부 기관, 온라인)는 적지 않는다.
+
+건물 목록: {BUILDING_NAMES}
 
 summary 작성 규칙 (토스증권 AI 요약처럼 쉽고 친근하게):
 - 말투는 '~요' 체로 쓴다. 학생이 해야 할 일이 있으면 '~하세요', 안내나 일정이면 '~해요', '~예요', '~받아요', '~예정이에요'로 끝낸다.
@@ -53,6 +65,9 @@ activities 작성 규칙:
 - start_time / end_time: 24시간제 'HH:MM'. 시작일의 시각과 종료일(끝나는 날)의 시각이다 (예: '1/4 09:00 ~ 1/8 17:00' → start_time 09:00, end_time 17:00).
   '12/22 17:00까지'처럼 마감일 하나와 그 시각까지만 적혀 있으면 start_date는 null, end_date 12/22, end_time 17:00으로 적는다. 공지에 시각이 있으면 반드시 채우고, 없으면 null.
 - location: 장소 (예: '미래혁신관 111호'). 없으면 null.
+- buildings: 이 활동의 관련 건물. 'location'과는 다른 항목이다 — location 은 공지에 적힌 장소 문구 그대로(호실·층 포함, 예: '미래혁신관 114호'), buildings 는 위 '건물 목록'에 있는 건물 이름만(예: '미래혁신관').
+  이 활동이 열리거나 영향받는 건물을 활동마다 적는다. location 에 건물이 있으면 그 건물, 장소가 없어도 활동 제목·내용으로 건물이 정해지면(예: '기숙사 통금 해제' → 기숙사, '열람실 24시간 개방' → 중앙도서관) 그 건물을 적는다.
+  온라인이거나 건물과 무관한 활동(신청 기간, 발표, 납부)은 빈 목록. 세부 일정(sessions)이 있으면 건물은 session 마다 적으므로 활동의 buildings 는 빈 목록.
 - sessions: 같은 활동이 날짜·시간·건물을 달리해 여러 줄로 나올 때만 적고, 아니면 빈 목록으로 둔다.
   이때 활동의 start_date·end_date·start_time·end_time·location은 null로 두고 날짜·시간은 sessions에만 적는다.
   - 일정표의 한 줄(또는 날짜·시간이 같은 건물 묶음)이 session 하나다. 정전 1일차·2일차는 '정전' 활동 하나에 session 두 개로 적는다.

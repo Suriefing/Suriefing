@@ -39,6 +39,7 @@ class AiActivity(BaseModel):
     end_time: str | None
     location: str | None
     alert_kind: AlertKind | None
+    buildings: list[str]            # 이 활동과 관련된 건물(활동이 열리거나 영향받는 건물). 세부 일정(sessions)이 있으면 빈 목록
     sessions: list[AiSession]
 
 
@@ -48,9 +49,12 @@ class AiResult(BaseModel):
     summary: str
     deadline: date | None
     target: AiTarget
+    buildings: list[str]            # 이 공지와 관련된 캠퍼스 건물(목록의 이름으로). 없으면 빈 목록
     activities: list[AiActivity]
 
 
+MAX_BUILDINGS = 10
+MAX_ACTIVITY_BUILDINGS = 5
 MAX_ACTIVITIES = 15   # 신청·발표·행사가 각각 활동이 되므로 넉넉하게
 MAX_SESSIONS = 20
 _TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -136,7 +140,8 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
         # 마감일만 있는 활동은 start_date 없이 end_date·end_time 만 쓴다
         out.append(ActivityIn(
             title=title, start_date=start, end_date=end if start is None else _clean_end(start, end), start_time=start_time if start else None,
-            end_time=end_time, location=location, alert_kind=alert_kind, sessions=sessions))
+            end_time=end_time, location=location, alert_kind=alert_kind,
+            buildings=[] if sessions else _names(a.buildings)[:MAX_ACTIVITY_BUILDINGS], sessions=sessions))
         if len(out) >= MAX_ACTIVITIES:
             break
     return out
@@ -152,4 +157,4 @@ def to_analysis(result: AiResult, item: AnalysisInput, model: str) -> Analysis:
     activities = to_activities(result.activities, item.posted_date)
     deadline = _deadline(result.deadline, item.posted_date)
     return Analysis(category=result.category, importance=result.importance, summary=summary, deadline=deadline, target=target,
-                    activities=activities, model=model)
+                    buildings=_names(result.buildings)[:MAX_BUILDINGS], activities=activities, model=model)

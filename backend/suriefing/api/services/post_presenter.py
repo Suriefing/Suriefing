@@ -53,6 +53,7 @@ def _activity(a: PostActivity, state: UserPostState | None) -> ActivityOut:
                            campus_wide=x.campus_wide, buildings=[BuildingRef(id=b.id, name=b.name) for b in x.buildings]) for x in a.sessions]
     return ActivityOut(id=a.id, title=a.title, start_date=a.start_date, end_date=a.end_date,
                        start_time=a.start_time, end_time=a.end_time, location=a.location, alert_kind=a.alert_kind, sessions=sessions,
+                       buildings=[BuildingRef(id=b.id, name=b.name) for b in a.buildings],
                        saved=(a.id in state.saved_activities) if state else None, saved_event_id=state.saved_activities.get(a.id) if state else None)
 
 

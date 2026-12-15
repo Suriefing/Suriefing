@@ -119,6 +119,7 @@ uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때�
 ```
 - `scan` 옵션: `--only notice_main,dorm` 채널 선택, `--since 2026-01-01`(기본) / `--until`, `--max-pages`(채널당 안전장치, 기본 300, 부족하면 표에 "아니오"가 뜨고 종료 코드 1), `--limit N` 채널당 N건만.
 - `submit --no-batch [--workers 4]`: 배치를 쓰지 않고 **바로 분석**한다(요금은 배치의 2배, 1,000건 기준 약 $0.4~0.6 vs $0.2~0.3). 24시간 대기 없이 끝나며, 끝나면 `apply` 만 실행하면 된다(`--wait` 불필요). 요청 내용·1시간 캐시는 배치와 같고, 한 건이 실패해도 계속하며 실패한 글은 `submit --no-batch` 를 다시 하면 재시도된다.
+- `apply --workers N`: 저장이 느릴 때(운영 API 왕복이 글당 1초 안팎이라 900건이면 15~20분) **이미 있는 글을 덮어쓰는 글**을 N개씩 동시에 보낸다(기본 1=차례로, 권장 4). 새로 만드는 글은 id 를 시간순으로 맞추고 중복 정리 규칙이 경합하지 않도록 항상 차례로 저장한다. 재분석(`reanalyze`) 후 저장에 쓴다: `uv run python -m suriefing.crawler.backfill apply --workers 4`
 - `status`: 배치 진행 상황과 토큰·캐시 적중률 확인. `--state 경로` 로 상태 파일을 바꿀 수 있다(시험용 분리).
 - **이미 있는 글까지 전부 다시 분석해 덮어쓰기** (새 분석 항목을 과거 글에도 채울 때):
   ```bash
@@ -127,6 +128,12 @@ uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때�
   uv run python -m suriefing.crawler.backfill apply --wait
   ```
 - `scan --include-existing`: 운영 DB 에 **이미 있는 글도** 다시 분석해 덮어쓴다(제목·본문·AI 분석·활동 갱신, `id`·게시일·읽음/담은 일정은 유지, 푸시 알림 없음). 프롬프트를 개선했거나 새 분석 항목이 생겼을 때 과거 글에도 반영하려고 쓴다. 이미 `saved` 인 글을 다시 분석하려면 `state.json` 의 글 상태를 `collected` 로, `overwrite` 를 `true` 로 되돌려도 된다. 이 옵션으로 수집한 글은 `apply` 에서 "이미 있음" 확인 없이 저장된다. 전체를 돌리면 이 옵션을 쓴 `scan` 한 번 → `submit` → `apply --wait`. 비용은 전체 글 수(약 900건)에 비례한다.
+- **수집은 건너뛰고 분석만 다시** (프롬프트를 고친 뒤 등): `reanalyze` 가 `state.json` 에 저장된 본문은 그대로 두고 글 상태만 분석 대기로 되돌린다. 이어서 `submit` → `apply`.
+  ```bash
+  uv run python -m suriefing.crawler.backfill reanalyze                 # 전체 (--only dorm,library 채널 선택, --limit 5 최신 5건만)
+  uv run python -m suriefing.crawler.backfill submit --no-batch --workers 4
+  uv run python -m suriefing.crawler.backfill apply --workers 4        # 덮어쓰기 저장은 4건씩 동시에
+  ```
 - 처음부터 다시 하려면 `data/backfill/state.json` 을 지운다(운영 DB 에 저장된 글은 `scan` 이 "이미 있음"으로 건너뛴다).
 - AI 응답이 길어 잘리면(출력 한도 `max_tokens`) 그 글은 `failed` 로 남는다. 한도는 8192 로 올려 두었고, `submit` 을 다시 하면 실패한 글만 재제출된다.
 - 학교 서버 부하를 줄이려고 요청마다 `CRAWLER_REQUEST_DELAY`(0.5초)를 둔다. 2026년 전체 목록 훑기만 약 4분, 본문 수집은 글당 약 1초.
@@ -199,7 +206,9 @@ sudo ./svc.sh install && sudo ./svc.sh start
 - 프론트(Vercel, HTTPS)에서 호출하려면 API 도 HTTPS 여야 하고(푸시도 HTTPS 필요) `CORS_ORIGINS` 에 프론트 주소를 넣는다.
 
 ## 알려진 한계
-- 정기 크롤러는 소스당 최근 1페이지(10~30건)만 수집한다(수원대 게시판이 2페이지 이후를 지원하지 않음). 지난 글은 backfill 로 채운다.
-- 카카오 실로그인과 실제 브라우저 푸시 수신은 키·기기가 없어 자동 테스트와 mock 으로만 검증했다. Claude 분석은 실제 호출로 문제 공지를 확인하지만 자동 테스트에서는 mock 이다.
-- AI 분석은 같은 공지도 호출마다 조금씩 달라질 수 있다(예: 같은 날의 세부 안내가 별도 활동이 되기도 함). 프롬프트를 고칠 때는 문제 공지로 여러 번 확인한다.
-- 건물 33개(지도에 없는 3곳 포함)는 OpenStreetMap·수원대 공식 캠퍼스맵 기준 좌표다(`shared/seed/buildings.py`). 공지의 건물 연결은 본문에 건물 이름·별칭이 나오면 붙이는 방식이라, 이름이 지나가듯 나온 공지에도 연결될 수 있다.
+- **정기 크롤러는 소스당 목록 1쪽(10~30건)만 본다.** 게시판은 여러 쪽을 지원하지만(백필은 쪽을 넘기며 지난 글을 모은다), 정기 실행은 학교 서버 부하와 속도를 위해 최근 1쪽만 읽는다. 하루 한 번 돌릴 때 한 게시판에 하루 새 글이 한 쪽보다 많이 올라오면 일부를 놓칠 수 있다. 그럴 땐 실행 횟수를 늘리거나 백필 `scan` 으로 채운다.
+- **AI 분석은 같은 공지도 호출마다 조금씩 달라질 수 있다**(예: 같은 날의 세부 안내가 별도 활동이 되기도 함). 프롬프트를 고칠 때는 문제 공지로 여러 번 확인한다. 이미 저장된 글은 `backfill reanalyze` 로 다시 분석해야 새 기준이 적용된다.
+- **공지↔건물 연결은 AI가 뽑은 `buildings` 기준이다**(프롬프트에 캠퍼스 건물 목록을 준다). 캠퍼스맵의 '관련 공지'(공지의 건물)와 '활동'(활동마다의 건물)을 AI가 각각 따로 판단해 저장한다. AI 판단이 틀리면 엉뚱한 건물에 붙거나 빠질 수 있고, 활동의 건물도 장소도 없는 건물 소식은 공지의 관련 건물이 하나뿐일 때만 그 건물에 붙고, 둘 이상이면 어느 건물에도 붙지 않는다(건물이 하나도 없으면 캠퍼스 전체 소식). 이미 저장된 공지는 `backfill reanalyze` 후 `apply`로 다시 분석해야 새 연결이 적용된다. 건물 33개(지도에 없는 3곳 포함)의 좌표는 OpenStreetMap·수원대 공식 캠퍼스맵 기준이다(`shared/seed/buildings.py`).
+- **전공은 자유 입력이다.** 공지 대상 학과와 이름이 달라 맞지 않을 수 있다(단과대·학부 선택 방식으로 바꾸는 작업은 아직 하지 않았다).
+- 알림은 크롤링이 끝난 시점에 한 번 나간다. 크롤링을 하루 한 번만 하면 새 공지 알림도 하루 한 번이다.
+- 자동 테스트는 카카오, Anthropic, 푸시 서버 호출을 mock 으로 대체한다(실제 호출 확인은 문제 공지로 직접 돌려 본다).

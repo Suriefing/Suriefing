@@ -72,11 +72,12 @@ def _sync_activities(db: Session, post: Post, items: list) -> None:
     """활동 목록을 순서대로 맞춘다. 기존 행은 제자리에서 갱신해(id 유지) 사용자가 담은 일정과의 연결이 끊기지 않게 한다.
     세부 일정은 통째로 다시 만든다(건물 이름은 건물 목록과 연결)."""
     current = list(post.activities)
-    buildings = list(db.scalars(select(Building))) if any(i.sessions for i in items) else []
+    buildings = list(db.scalars(select(Building))) if any(i.sessions or i.buildings for i in items) else []
     for i, item in enumerate(items):
         row = current[i] if i < len(current) else PostActivity()
-        for k, v in item.model_dump(exclude={'sessions'}).items():
+        for k, v in item.model_dump(exclude={'sessions', 'buildings'}).items():
             setattr(row, k, v)
+        row.buildings = resolve_buildings(buildings, item.buildings)
         row.sort_order = i
         row.sessions = [PostActivitySession(
             sort_order=n, start_date=x.start_date, end_date=x.end_date, start_time=x.start_time, end_time=x.end_time,
@@ -113,7 +114,8 @@ def upsert_post(db: Session, data: PostIn) -> tuple[Post, bool]:
     db.flush()
     for old in dups:                                             # 구체적인 게시판 글이 들어오면 통합공지의 같은 글을 대신한다
         _replace(db, old, post)
-    link_buildings(db, post)
+    if data.analysis or created:    # 분석 없이 원문만 고쳐 저장할 때는 기존 건물 연결을 유지한다
+        link_buildings(db, post, data.analysis.buildings if data.analysis else None)
     db.commit()
     if created:
         logger.info('새 공지 저장: [%s] %s (중요도=%s, 마감=%s)', data.channel_key, data.title, post.importance, post.deadline)

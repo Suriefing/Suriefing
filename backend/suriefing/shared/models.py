@@ -134,6 +134,15 @@ class PostActivity(Base):
     post: Mapped[Post] = relationship(back_populates='activities')
     sessions: Mapped[list['PostActivitySession']] = relationship(back_populates='activity', cascade='all, delete-orphan',
                                                                  order_by='PostActivitySession.sort_order')
+    buildings: Mapped[list['Building']] = relationship(secondary='activity_buildings')   # 활동의 관련 건물(세부 일정이 없을 때)
+
+
+class ActivityBuilding(Base):
+    """활동 ↔ 건물 (AI 가 활동마다 뽑은 관련 건물. 공지의 관련 건물(post_buildings)과는 따로 기록한다)."""
+    __tablename__ = 'activity_buildings'
+
+    activity_id: Mapped[int] = mapped_column(ForeignKey('post_activities.id', ondelete='CASCADE'), primary_key=True)
+    building_id: Mapped[int] = mapped_column(ForeignKey('buildings.id', ondelete='CASCADE'), primary_key=True)
 
 
 class SessionBuilding(Base):

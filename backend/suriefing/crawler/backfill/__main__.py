@@ -5,7 +5,8 @@
   uv run python -m suriefing.crawler.backfill submit --limit 5      # 5건만 배치 제출(시험)
   uv run python -m suriefing.crawler.backfill apply --wait          # 배치가 끝나길 기다렸다가 운영 DB 에 저장
   uv run python -m suriefing.crawler.backfill scan && ... submit && ... apply --wait   # 전체
-  uv run python -m suriefing.crawler.backfill scan --include-existing   # 이미 있는 글까지 전부 다시 분석·덮어쓰기
+  uv run python -m suriefing.crawler.backfill scan --include-existing   # 이미 있는 글까지 전부 다시 분석·덮어쓰기(본문도 다시 수집)
+  uv run python -m suriefing.crawler.backfill reanalyze                # 이미 수집한 본문으로 분석만 다시(그다음 submit → apply)
 
 API_BASE_URL / INTERNAL_API_KEY(운영 서버)와 ANTHROPIC_API_KEY 는 .env 에서 읽는다. 진행 상태는 data/backfill/state.json 에 저장되어 중간에 끊겨도 이어진다.
 """
@@ -91,6 +92,18 @@ def cmd_submit(args, state: State) -> int:
     return 0
 
 
+def cmd_reanalyze(args, state: State) -> int:
+    channels = [k.strip() for k in args.only.split(',')] if args.only else None
+    bad = [k for k in channels or [] if k not in POST_SOURCES]
+    if bad:
+        sys.exit(f'알 수 없는 채널: {bad} (사용 가능: {POST_SOURCES})')
+    n = state.reset_for_reanalysis(channels, limit=args.limit)
+    state.save()
+    print(f'{n}건을 분석 대기(collected, 덮어쓰기)로 되돌렸습니다. 본문은 다시 수집하지 않습니다.')
+    print('다음: submit [--no-batch --workers 4] → apply   (운영 DB 에는 덮어쓰기로 저장됩니다)')
+    return 0
+
+
 def _print_status(state: State) -> None:
     print('글 상태:', dict(state.counts()) or '(비어 있음)')
     for b in state.batches:
@@ -121,7 +134,7 @@ def cmd_apply(args, state: State) -> int:
         time.sleep(60)
     api = ApiClient()
     try:
-        saved, skipped, failed = apply_step.save_analyzed(state, api)
+        saved, skipped, failed = apply_step.save_analyzed(state, api, workers=args.workers)
     finally:
         api.close()
     _print_status(state)
@@ -149,6 +162,11 @@ def main() -> int:
                    help='운영 DB 에 이미 있는 글도 다시 분석해 덮어쓴다(제목·본문·AI 분석·활동 갱신. 푸시 알림은 가지 않음)')
     p.set_defaults(fn=cmd_scan)
 
+    p = sub.add_parser('reanalyze', help='이미 수집한 글을 본문 재수집 없이 분석만 다시 하도록 되돌림(이후 submit → apply)')
+    p.add_argument('--only', help=f'채널 key(쉼표 구분). 기본 전체: {",".join(POST_SOURCES)}')
+    p.add_argument('--limit', type=int, help='최신 글부터 N건만(시험용)')
+    p.set_defaults(fn=cmd_reanalyze)
+
     p = sub.add_parser('submit', help='수집한 글을 배치로 제출')
     p.add_argument('--limit', type=int, help='전체 N건만 제출(시험용, 채널을 골고루 섞음)')
     p.add_argument('--dry-run', action='store_true', help='대상만 보여 주고 제출하지 않음')
@@ -161,6 +179,7 @@ def main() -> int:
 
     p = sub.add_parser('apply', help='끝난 배치의 분석 결과를 운영 DB 에 저장')
     p.add_argument('--wait', action='store_true', help='배치가 끝날 때까지 기다림')
+    p.add_argument('--workers', type=int, default=1, help='이미 있는 글을 덮어쓰는 글을 동시에 보낼 개수(기본 1=차례로). 새로 만드는 글은 항상 차례로. 재분석 저장이 느릴 때 4 정도')
     p.set_defaults(fn=cmd_apply)
 
     args = parser.parse_args()
