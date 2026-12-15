@@ -367,7 +367,7 @@ def test_개방_소식은_open으로_건물에_붙는다(client, internal):
     client.post('/internal/posts', json=body, headers=internal)
     lib = {b['name']: b for b in client.get('/buildings').json()}['중앙도서관']['alerts']
     assert [(a['kind'], a['activity_title']) for a in lib] == [('open', '열람실 24시간 개방')] and lib[0]['active'] is True
-    a = _analysis([_act(title='개방', start_date=date(2026, 12, 2), alert_kind='open')]).activities[0]
+    a = _analysis([_act(title='열람실 개방', start_date=date(2026, 12, 2), alert_kind='open')]).activities[0]
     assert a.alert_kind == 'open'
 
 
@@ -454,3 +454,15 @@ def test_활동_건물과_장소를_못_찾으면_공지의_건물이_하나일_
     assert alerts['제2공학관'] == ['한 곳 개방']
     assert alerts['기숙사'] == [] and alerts['중앙도서관'] == []
     assert [a['activity_title'] for a in client.get('/campus/alerts').json()] == ['없음 개방']
+
+
+def test_개방은_도서관과_기숙사에만_쓴다():
+    a = _analysis([
+        _act(title='열람실 24시간 개방', start_date=date(2026, 12, 2), alert_kind='open', buildings=['중앙도서관'], location='도서관 자유열람실'),
+        _act(title='기숙사 통금 해제', start_date=date(2026, 12, 3), alert_kind='open', buildings=['기숙사']),
+        _act(title='통금 연장', start_date=date(2026, 12, 4), alert_kind='open'),                                  # 건물 없음 + 제목에도 단서 없음 → 소식 아님
+        _act(title='집중개발실 사용', start_date=date(2026, 12, 28), alert_kind='open', buildings=['미래혁신관'], location='미래혁신관 523호'),
+        _act(title='정전', start_date=date(2026, 12, 5), alert_kind='power', buildings=['미래혁신관']),             # 다른 종류는 건드리지 않는다
+    ])
+    kinds = {x.title: x.alert_kind for x in a.activities}
+    assert kinds == {'열람실 24시간 개방': 'open', '기숙사 통금 해제': 'open', '통금 연장': None, '집중개발실 사용': None, '정전': 'power'}
