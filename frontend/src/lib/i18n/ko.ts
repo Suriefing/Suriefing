@@ -47,6 +47,7 @@ const ko = {
 	'notice.targetGrade': '{g}학년',
 	'notice.targetDorm': '기숙사생',
 	'notice.targetInternational': '외국인 유학생',
+	'notice.targetShuttle': '셔틀버스 이용자',
 	'notice.attachment': '첨부파일이 있어요. 원문에서 확인해 주세요.',
 	'notice.noSummary': '요약이 아직 없어요.',
 	'auth.signingIn': '로그인하는 중…',
@@ -79,12 +80,12 @@ const ko = {
 	'my.withdrawn': '탈퇴했어요. 이용해 주셔서 고마워요',
 	'my.withdrawFailed': '탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요',
 	'notice.activities': '활동별 일정',
-	'notice.activityApply': '신청',
+	'notice.moreActivities': '일정 {n}개 더 보기',
+	'notice.activityDue': '마감',
 	'notice.activityWhen': '일시',
 	'notice.activityWhere': '장소',
 	'notice.campusWide': '본교 전체',
-	'schedule.applyPhase': '신청 기간',
-	'schedule.applyDue': '마감 {dday}',
+	'schedule.untilEnd': '종료 {dday}',
 	'schedule.deleteTitle': '이 일정을 지울까요?',
 	'schedule.deleteOnlyTitle': '이 일정만 지울까요?',
 	'schedule.deleteRelatedBody': '이 일정과 연관된 일정이 {n}개 더 있어요.',
@@ -158,7 +159,8 @@ const ko = {
 	'guide.3.body':
 		'공지의 일정 버튼을 누르면 마감일이 일정 탭에 담겨요. 마감임박순 정렬도 쓸 수 있어요.',
 	'guide.4.title': '자주 가는 건물은 팔로우',
-	'guide.4.body': '캠퍼스맵에서 건물을 팔로우하면 그 건물 관련 공지를 먼저 챙겨드려요.',
+	'guide.4.body':
+		'캠퍼스맵에서 건물을 팔로우하면 그 건물의 새 공지와 정전·단수·공사 소식을 알림으로 챙겨드려요.',
 	'home.channelFilter': '채널 필터',
 	'home.loadFailed': '공지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
 	'home.empty': '해당 채널의 공지가 없어요.',
@@ -225,7 +227,8 @@ const ko = {
 
 	// 캠퍼스맵
 	'map.title': '캠퍼스맵',
-	'map.description': '건물을 팔로우하면 관련 공지를 먼저 알려드려요.',
+	'map.description':
+		'건물을 팔로우하면 새 공지와 정전·단수·인터넷·공사 소식을 알림으로 보내드려요.',
 	'map.follow': '팔로우',
 	'map.following': '팔로잉',
 	'map.buildings': '건물',
@@ -245,7 +248,7 @@ const ko = {
 	'map.noBuildings': '건물 정보가 없어요.',
 	'map.noticeCount': '공지 {n}건',
 	'map.loginToFollow': '로그인하면 건물을 팔로우할 수 있어요',
-	'map.followed': '{name} 소식을 받아볼게요',
+	'map.followed': '{name}의 새 공지와 정전·단수·공사 소식을 알려드릴게요',
 	'map.unfollowed': '{name} 팔로우를 취소했어요',
 	'map.search': '건물 이름으로 찾기',
 	'map.source': '건물 위치: © OpenStreetMap 기여자',

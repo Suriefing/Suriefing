@@ -15,10 +15,15 @@ export type Importance = 'urgent' | 'required' | 'recommended' | 'normal';
 /** 공지 대상 — 모두 비어 있으면(그리고 두 플래그가 false 면) 전체 대상 */
 export interface NoticeTarget {
 	affiliations: string[];
+	/** 1~4, 5 = 초과학기 */
 	grades: number[];
+	/** 학적 enrolled·leave·graduated (빈 배열 = 제한 없음) */
+	statuses: string[];
 	majors: string[];
 	dormOnly: boolean;
 	internationalOnly: boolean;
+	/** 셔틀버스 이용자 대상 */
+	shuttleOnly: boolean;
 }
 
 export interface BuildingRef {
@@ -73,12 +78,9 @@ export type NoticeSort = 'importance' | 'latest' | 'deadline';
 /** mine 내가 담은 일정 / academic 학사일정 */
 export type EventKind = 'mine' | 'academic';
 
-/** 활동 일정의 두 줄: apply 신청 기간 / activity 활동 기간 */
-export type EventPhase = 'apply' | 'activity';
-
 /**
  * 일정 한 줄.
- * 공지 안의 '활동'을 담은 일정은 서버가 **같은 id 로 최대 두 줄**(신청 기간·활동 기간)을 준다.
+ * 활동에 세부 일정(일차별 정전, 건물별 단수 등)이 있으면 서버가 **같은 id 로 세부 일정마다 한 줄**을 준다.
  * 화면 목록의 key 는 id 가 아니라 eventKey() 로 만든다 (학사일정과 내 일정의 id 도 겹칠 수 있다)
  */
 export interface ScheduleEvent {
@@ -91,8 +93,7 @@ export interface ScheduleEvent {
 	postId?: string;
 	memo?: string;
 	activityId?: string;
-	phase?: EventPhase;
-	/** 'HH:MM' — 신청 줄은 신청 시작·마감 시각, 활동 줄은 활동(세부 일정) 시각 */
+	/** 'HH:MM' — 시작일의 시각 / 종료일(없으면 시작일)의 시각 */
 	startTime?: string;
 	endTime?: string;
 	location?: string;
@@ -106,14 +107,13 @@ export interface ScheduleEvent {
 
 /**
  * 화면 목록에서 일정 한 줄을 구분하는 key.
- * 같은 일정(id)이 신청·활동 줄로, 또 세부 일정(일차·건물별)마다 활동 줄이 여러 개로 오므로
+ * 같은 일정(id)이 세부 일정(일차·건물별)마다 여러 줄로 오므로
  * 날짜·시각·장소·건물까지 넣어 구분한다
  */
 export const eventKey = (e: ScheduleEvent) =>
 	[
 		e.kind,
 		e.id,
-		e.phase ?? '',
 		e.date,
 		e.startTime ?? '',
 		e.location ?? '',
@@ -126,12 +126,14 @@ export type AlertKind = 'power' | 'water' | 'network' | 'construction' | 'event'
 /** 건물(또는 캠퍼스 전체)의 소식 하나 — 백엔드가 공지 분석의 세부 일정에서 만든다 */
 export interface CampusAlert {
 	kind: AlertKind;
-	postId: string;
+	/** 원래 공지 id — 공지 없이 수동으로 등록한 소식(공사 등)은 없다 */
+	postId?: string;
 	/** 공지 제목 */
 	title: string;
 	/** 활동 이름 (예: '물탱크 청소 단수') */
 	activityTitle: string;
 	startDate: string;
+	/** 없으면 종료일 미정 (진행 중) */
 	endDate?: string;
 	startTime?: string;
 	endTime?: string;
@@ -155,13 +157,9 @@ export interface ActivitySession {
 /** 공지 안의 활동 하나 (공지 상세에서만). 일정에는 활동 단위로 담는다 */
 export interface NoticeActivity {
 	id: string;
-	/** 캘린더용 짧은 일정명 */
+	/** 캘린더용 짧은 일정명 (신청 기간이면 '… 신청'·'접수'·'제출'이 붙어 있다) */
 	title: string;
-	applyStart?: string;
-	applyEnd?: string;
-	/** 신청 시작·마감 시각 'HH:MM' (신청 시작일·마감일 당일) */
-	applyStartTime?: string;
-	applyEndTime?: string;
+	/** 없고 endDate 만 있으면 '마감만 있는 일정' (endDate·endTime 이 마감) */
 	startDate?: string;
 	endDate?: string;
 	startTime?: string;
@@ -190,6 +188,10 @@ export interface Cafeteria {
 	name: string;
 	location: string | null;
 	meals: Meal[];
+	/** 그날 식단이 없을 때 보여 줄 안내 (예: '방학 중에는 학생식당을 운영하지 않아요') */
+	message?: string;
+	/** 식단은 있지만 운영 시간 변경 등 안내 — 식당 이름 아래에 작게 */
+	notice?: string;
 }
 
 export interface MealDay {

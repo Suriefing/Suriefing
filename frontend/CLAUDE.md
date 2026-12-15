@@ -212,7 +212,7 @@ static/manifest.webmanifest
 - 좌우 스와이프는 [actions/swipe.ts](src/lib/actions/swipe.ts) (`use:swipe={{ onleft, onright }}`, 터치만) — 이용 가이드(단계)·학식(날)·달력(달)
 - 홈 공지 목록의 정렬·채널·검색어·세부 필터·불러온 목록은 [home.svelte.ts](src/lib/stores/home.svelte.ts) (페이지 밖)에 둔다 → 공지를 보고 돌아와도 그대로이고 스크롤도 되살아난다 (5분 지나면 새로 받음). 상세를 열면 `homeState.markRead` 로 목록의 읽음 점도 지운다
 - 날짜 표기: 공지 게시일은 연도까지 `2026-11-26 (목)` (`formatDateYmd`)
-- 일정 삭제는 확인창([DeleteEventDialog](src/lib/components/DeleteEventDialog.svelte)) — 연관된 일정(같은 일정의 신청·활동 줄, 같은 공지에서 담은 일정)이 있으면 '이 일정만 / 연관된 일정 모두'. '이 일정만'은 `DELETE /me/events/{id}?phase=`. 같은 활동의 세부 일정 줄끼리는 연관 일정으로 세지 않는다
+- 일정 삭제는 확인창([DeleteEventDialog](src/lib/components/DeleteEventDialog.svelte)) — 같은 공지에서 담은 다른 일정(신청·발표·행사 등)이 있으면 '이 일정만 / 연관된 일정 모두'. 같은 일정의 세부 일정 줄은 그 일정과 함께 지워지고 연관 일정으로 세지 않는다
 - 대화상자는 [Modal.svelte](src/lib/components/Modal.svelte) 로 (모바일 하단 시트·PC 가운데 창, 바깥 클릭·Esc 로 닫힘). 이용 가이드·탈퇴·저장 안 함 확인이 쓴다
 - 스위치는 [Switch.svelte](src/lib/components/Switch.svelte) — 제목·설명을 포함한 **줄 전체**가 눌리는 영역
 - 세그먼트(라디오 그룹)는 [Segmented.svelte](src/lib/components/Segmented.svelte) — 선택 표시가 미끄러져 옮겨 간다
@@ -244,11 +244,17 @@ static/manifest.webmanifest
 주의할 점:
 
 - 공지 정렬 `importance` 는 서버 기준. 중요도는 `urgent`(긴급)·`required`(필수)·`recommended`·`normal` — '중요' 배지는 앞의 둘에만
-- **활동별 일정** (백엔드 2026-12-11 추가): 공지 상세의 `activities`(일정명·신청 기간·활동 일시·장소)가 있으면 공지 단위가 아니라 활동마다 `POST /me/events {activity_id}` 로 담는다 (상세 하단의 공지 단위 '일정에 추가' 버튼은 숨김)
-  - 담은 활동 일정은 일정 API 에서 **같은 `id` 로 두 줄**(`phase: apply` 신청 기간 "{일정명} 신청" / `activity` 활동 기간 + 시간·장소)로 온다. 삭제하면 두 줄 다 사라진다
-  - 활동에 **세부 일정**(`sessions`: 일차별 정전, 건물별 단수 등)이 있으면 활동 줄이 **세부 일정마다 한 줄씩**(같은 id·같은 `phase`) 온다. 각 줄에 `buildings`·`campus_wide`·`alert_kind`
-  - 그래서 일정 목록·달력의 `{#each}` key 와 중복 제거는 `id` 가 아니라 **`eventKey(e)`**(`#lib/types.ts`, 종류:id:phase:날짜:시각:장소:건물)로 한다 — id 로 쓰면 key 중복 에러로 화면이 깨진다
-  - `DELETE /me/events/{id}?phase=apply|activity` 로 한 줄(세부 일정이면 활동 줄 전체)만 지운다 (백엔드 2026-12-14 지원)
+- **활동별 일정**: 공지 상세의 `activities` 가 있으면 공지 단위가 아니라 활동마다 `POST /me/events {activity_id}` 로 담는다 (상세 하단의 공지 단위 '일정에 추가' 버튼은 숨김)
+  - **활동 = 일정 하나** (2026-12-16~): 신청 기간·합격자 발표·행사 일시·납부 기간이 각각 별도 활동이다 (신청 기간은 제목에 '신청·접수·제출'). 신청 칸(`apply_*`)·일정의 `phase` 는 없어졌다
+  - **마감일만 있는 활동**은 `start_date` 가 null 이고 `end_date`·`end_time` 이 마감 → 상세에 '마감 12.22 17:00'. 담으면 서버가 마감일을 일정의 시작일로 저장한다
+  - 활동이 최대 15개까지 늘 수 있어 상세는 5개만 먼저 보여주고 '일정 N개 더 보기'
+  - 활동에 **세부 일정**(`sessions`: 일차별 정전, 건물별 단수 등)이 있으면 일정 API 에서 활동이 **세부 일정마다 한 줄씩**(같은 id) 온다. 각 줄에 `buildings`·`campus_wide`·`alert_kind`
+  - 그래서 일정 목록·달력의 `{#each}` key 와 중복 제거는 `id` 가 아니라 **`eventKey(e)`**(`#lib/types.ts`, 종류:id:날짜:시각:장소:건물)로 한다 — id 로 쓰면 key 중복 에러로 화면이 깨진다
+  - `DELETE /me/events/{id}` 는 일정 전체(세부 일정 줄 포함)를 지운다
+- 공지 대상(`target`): `affiliations`·`grades`(1~4, **5 = 초과학기**)·`statuses`(재학·휴학·졸업)·`majors`·`dorm_only`·`international_only`·`shuttle_only`
+- 학식 식당 항목의 `message`(식단 없을 때 안내 — 방학 중 미운영 등)·`notice`(운영 시간 변경 등) — 학식 페이지와 홈 오늘 학식 카드에 표시
+- 건물 소식(`alerts`)의 `post_id` 는 null 일 수 있다(공지 없이 등록한 공사 소식 → 링크 없이 표시), `end_date` null = 종료일 미정
+- 푸시 알림이 여는 주소: `/notices/{id}`(공지 1건), `/notices`(새 공지 묶음), `/schedule`(내 일정 D-day), `/map`(팔로우 건물 소식). 팔로우하면 그 건물의 새 공지와 정전·단수·인터넷·공사 소식이 알림으로 온다
 - 공지에 일정을 담았는지는 목록의 `saved`(boolean)만 있어서, 담은 일정을 **취소할 때** 일정 id 를 모르면 `POST /me/events` 를 한 번 더 불러(이미 담았으면 기존 일정을 돌려준다) id 를 얻어 삭제한다 ([schedule.svelte.ts](src/lib/stores/schedule.svelte.ts))
 - 시각은 UTC(`Z`), 날짜(`deadline` 등)는 KST 기준 `YYYY-MM-DD`
 - 공지 AI 요약은 크롤러의 `AI_PROVIDER` 에 따라 달라진다 (`heuristic` 이면 본문 첫 줄 수준, `claude` 면 Haiku 요약)

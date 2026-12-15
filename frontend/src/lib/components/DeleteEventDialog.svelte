@@ -1,12 +1,12 @@
 <script lang="ts">
 	/*
 	 * 일정 삭제 확인 (일정 탭)
-	 * - 연관된 일정(같은 일정의 신청·활동 줄, 같은 공지에서 담은 일정)이 있으면
+	 * - 연관된 일정(같은 공지에서 담은 다른 일정 — 신청·발표·행사 등)이 있으면
 	 *   '이 일정만 지우기' / '연관된 일정 모두 지우기' 중에서 고른다
 	 * - 없으면 지울지만 묻는다
 	 */
 	import { t } from '#lib/i18n/index.svelte.ts';
-	import type { ScheduleEvent } from '#lib/types.ts';
+	import { eventKey, type ScheduleEvent } from '#lib/types.ts';
 	import Modal from './Modal.svelte';
 
 	interface Props {
@@ -45,7 +45,7 @@
 	{/if}
 	{#if related.length}
 		<ul class="mt-3 space-y-1 rounded-2xl bg-subtle px-4 py-3">
-			{#each related as r (r.id + (r.phase ?? ''))}
+			{#each related as r (eventKey(r))}
 				<li class="truncate text-[13.5px] text-fg-2">{r.title}</li>
 			{/each}
 		</ul>

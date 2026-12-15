@@ -119,17 +119,14 @@ class Schedule {
 		return !wasSaved;
 	}
 
-	/**
-	 * 일정 화면에서 일정 삭제.
-	 * onlyPhase: 활동 일정의 이 줄(신청 기간 또는 활동 기간)만 지우고 다른 줄은 남긴다
-	 */
-	async remove(event: ScheduleEvent, onlyPhase = false) {
-		await api.removeEvent(event.id, onlyPhase ? event.phase : undefined);
-		if (!onlyPhase) this.#forget(event);
+	/** 일정 화면에서 일정 삭제 (세부 일정 줄도 함께 지워진다) */
+	async remove(event: ScheduleEvent) {
+		await api.removeEvent(event.id);
+		this.#forget(event);
 		await this.#refresh();
 	}
 
-	/** 여러 일정을 한 번에 지운다 (같은 일정의 두 줄은 한 번만 지우면 된다) */
+	/** 여러 일정을 한 번에 지운다 (같은 일정의 세부 일정 줄은 한 번만 지우면 된다) */
 	async removeAll(events: ScheduleEvent[]) {
 		const unique = [...new Map(events.map((e) => [e.id, e])).values()];
 		await Promise.all(unique.map((e) => api.removeEvent(e.id)));
@@ -144,17 +141,17 @@ class Schedule {
 	}
 
 	/**
-	 * 이 일정과 연관된 다른 일정 줄: 같은 일정의 다른 줄(신청 기간·활동 기간)과
-	 * 같은 공지에서 담은 다른 일정. 받아 둔 달·다가오는 일정 안에서 찾는다
+	 * 이 일정과 연관된 다른 일정: 같은 공지에서 담은 다른 일정 (신청·발표·행사가 각각 일정이다).
+	 * 같은 일정(id)의 세부 일정 줄은 이 일정의 일부라 세지 않는다. 받아 둔 달·다가오는 일정 안에서 찾는다
 	 */
 	relatedTo(event: ScheduleEvent): ScheduleEvent[] {
 		const key = eventKey(event);
 		const byKey: Record<string, ScheduleEvent> = {};
 		for (const e of [...this.monthEvents, ...this.upcoming]) {
 			if (e.kind !== 'mine' || eventKey(e) === key) continue;
-			// 같은 활동의 세부 일정 줄(같은 id·같은 phase)은 이 일정의 일부라 따로 세지 않는다
-			if (e.id === event.id && e.phase === event.phase) continue;
-			if (e.id === event.id || (event.postId && e.postId === event.postId)) byKey[eventKey(e)] = e;
+			if (e.id === event.id) continue;
+			// 세부 일정이 여러 줄인 일정도 하나로 (일정 id 기준)
+			if (event.postId && e.postId === event.postId) byKey[e.id] = e;
 		}
 		return Object.values(byKey);
 	}

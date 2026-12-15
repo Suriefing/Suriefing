@@ -7,7 +7,6 @@ import type {
 	NoticePage,
 	NoticeSort,
 	ScheduleEvent,
-	EventPhase,
 	CampusAlert,
 	User,
 	UserProfile,
@@ -63,11 +62,8 @@ export interface Api {
 	saveNotice(postId: string): Promise<ScheduleEvent>;
 	/** 공지 안의 활동을 일정에 담기. 이미 담았다면 기존 일정을 돌려준다 */
 	saveActivity(activityId: string): Promise<ScheduleEvent>;
-	/**
-	 * 담은 일정 삭제. phase 를 주면 활동 일정의 그 줄(신청 기간 또는 활동 기간)만 지운다
-	 * (백엔드 DELETE /me/events/{id}?phase= — 2026-12-14 요청. 지원 전에는 두 줄 다 지워진다)
-	 */
-	removeEvent(id: string, phase?: EventPhase): Promise<void>;
+	/** 담은 일정 삭제 (일정 전체 — 세부 일정 줄도 함께) */
+	removeEvent(id: string): Promise<void>;
 
 	/** date 가 속한 주(월~일) 식단 */
 	getMealWeek(date: string): Promise<MealDay[]>;

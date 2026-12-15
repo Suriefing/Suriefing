@@ -19,10 +19,14 @@ export function currentKinds(alerts: CampusAlert[] | undefined): AlertKind[] {
 	return ORDER.filter((k) => kinds.has(k));
 }
 
-/** 12.16 09:00–18:00 / 12.16 – 12.18 / 12.16 09:00 – 12.17 18:00 */
+/**
+ * 12.16 09:00–18:00 / 12.16 – 12.18 / 12.16 09:00 – 12.17 18:00
+ * 종료일이 없으면(미정) 12.16 ~ (끝나는 날이 정해지지 않은 진행 중 소식)
+ */
 export function alertWhen(a: CampusAlert): string {
 	const start = [formatDayShort(a.startDate), a.startTime].filter(Boolean).join(' ');
-	if (!a.endDate || a.endDate === a.startDate) return a.endTime ? `${start}–${a.endTime}` : start;
+	if (!a.endDate) return a.endTime ? `${start}–${a.endTime}` : `${start} ~`;
+	if (a.endDate === a.startDate) return a.endTime ? `${start}–${a.endTime}` : start;
 	const end = [formatDayShort(a.endDate), a.endTime].filter(Boolean).join(' ');
 	return `${start} – ${end}`;
 }

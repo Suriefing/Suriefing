@@ -16,15 +16,14 @@
 	const items = $derived(events.slice(0, limit));
 
 	function meta(e: ScheduleEvent) {
-		if (e.kind === 'academic') return t('schedule.academic');
-		return e.phase === 'apply' ? t('schedule.applyPhase') : t('schedule.myEvent');
+		return e.kind === 'academic' ? t('schedule.academic') : t('schedule.myEvent');
 	}
-	/** 신청 기간이 이미 시작했으면 마감까지 남은 날, 그 밖의 진행 중인 기간 일정은 '진행 중' */
+	/** 시작 전이면 D-n, 기간 일정이 진행 중이면 끝나는 날까지 D-n, 지난 하루 일정은 '진행 중' */
 	function when(e: ScheduleEvent) {
-		if (daysUntil(e.date) > 0) return ddayLabel(e.date);
-		if (e.phase === 'apply' && e.endDate)
-			return t('schedule.applyDue', { dday: ddayLabel(e.endDate) });
-		return daysUntil(e.date) < 0 ? t('schedule.ongoing') : ddayLabel(e.date);
+		if (daysUntil(e.date) >= 0) return ddayLabel(e.date);
+		if (e.endDate && daysUntil(e.endDate) >= 0)
+			return t('schedule.untilEnd', { dday: ddayLabel(e.endDate) });
+		return t('schedule.ongoing');
 	}
 </script>
 

@@ -105,7 +105,7 @@
 
 	function label(e: ScheduleEvent) {
 		if (e.kind === 'academic') return t('schedule.academic');
-		return e.phase === 'apply' ? t('schedule.applyPhase') : t('schedule.myEvent');
+		return t('schedule.myEvent');
 	}
 
 	/* ── 일정 삭제: 확인창에서 '이 일정만' / '연관된 일정 모두' 를 고른다 ── */
@@ -119,12 +119,7 @@
 		deleteBusy = true;
 		try {
 			if (all) await schedule.removeAll([e, ...related]);
-			// 같은 일정의 다른 줄(신청·활동)이 있으면 이 줄만, 아니면 일정 자체를 지운다
-			else
-				await schedule.remove(
-					e,
-					related.some((r) => r.id === e.id)
-				);
+			else await schedule.remove(e);
 			toast.show(t('toast.scheduleRemoved'));
 			deleting = null;
 		} catch {

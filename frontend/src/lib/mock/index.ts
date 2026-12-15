@@ -71,9 +71,11 @@ function toTarget(targets: string[]): NoticeTarget {
 	return {
 		affiliations: [],
 		grades: targets.includes('3·4학년') ? [3, 4] : [],
+		statuses: [],
 		majors: [],
 		dormOnly: targets.includes('기숙사생'),
-		internationalOnly: false
+		internationalOnly: false,
+		shuttleOnly: false
 	};
 }
 

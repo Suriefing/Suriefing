@@ -155,6 +155,9 @@
 		return null;
 	});
 
+	/** 오늘 식단이 없을 때 서버가 주는 안내 (예: 방학 중 미운영) — 없으면 기본 문구 */
+	const noMealMessage = $derived(home?.todayMeals.find((c) => c.message)?.message);
+
 	const greeting = $derived(
 		session.user ? t('home.greetingUser', { name: session.user.nickname }) : t('home.greeting')
 	);
@@ -444,8 +447,13 @@
 						<p class="mt-1.5 text-[14px] leading-relaxed text-fg-2">
 							{todayMeal.meal.items.join(', ')}
 						</p>
+						{#if todayMeal.cafeteria.notice}
+							<p class="mt-2 text-[12.5px] leading-relaxed text-accent-ink">
+								{todayMeal.cafeteria.notice}
+							</p>
+						{/if}
 					{:else}
-						<p class="mt-3 text-[13.5px] text-fg-3">{t('home.noMealToday')}</p>
+						<p class="mt-3 text-[13.5px] text-fg-3">{noMealMessage ?? t('home.noMealToday')}</p>
 					{/if}
 				</section>
 			</div>

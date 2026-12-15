@@ -163,26 +163,35 @@
 	>
 {/snippet}
 
-{#snippet alertRow(a: CampusAlert, where?: string)}
-	<!-- 소식 한 줄: 종류 · 활동 이름 / 기간(곧 시작이면 '예정') · 장소 — 누르면 원래 공지 -->
-	<a
-		href={resolve('/notices/[id]', { id: a.postId })}
-		class="flex items-center gap-2 rounded-xl bg-canvas px-3 py-2 text-[13.5px] transition-colors hover:bg-subtle"
-	>
-		{@render alertChip(a.kind)}
-		<span class="min-w-0 flex-1">
-			<span class="flex items-center gap-1.5">
-				{#if where}<span class="shrink-0 font-semibold">{where}</span>{/if}
-				<span class="truncate font-medium">{a.activityTitle}</span>
-			</span>
-			<span class="block truncate text-[12px] text-fg-3 tabular">
-				{[!a.active && t('map.alertUpcoming'), alertWhen(a), a.location]
-					.filter(Boolean)
-					.join(' · ')}
-			</span>
+{#snippet alertBody(a: CampusAlert, where?: string)}
+	{@render alertChip(a.kind)}
+	<span class="min-w-0 flex-1">
+		<span class="flex items-center gap-1.5">
+			{#if where}<span class="shrink-0 font-semibold">{where}</span>{/if}
+			<span class="truncate font-medium">{a.activityTitle}</span>
 		</span>
-		<Icon name="chevron-right" size={15} class="shrink-0 text-fg-3" />
-	</a>
+		<span class="block truncate text-[12px] text-fg-3 tabular">
+			{[!a.active && t('map.alertUpcoming'), alertWhen(a), a.location].filter(Boolean).join(' · ')}
+		</span>
+	</span>
+{/snippet}
+
+{#snippet alertRow(a: CampusAlert, where?: string)}
+	<!-- 소식 한 줄: 종류 · 활동 이름 / 기간(곧 시작이면 '예정') · 장소 — 공지가 있으면 누르면 원래 공지 -->
+	{#if a.postId}
+		<a
+			href={resolve('/notices/[id]', { id: a.postId })}
+			class="flex items-center gap-2 rounded-xl bg-canvas px-3 py-2 text-[13.5px] transition-colors hover:bg-subtle"
+		>
+			{@render alertBody(a, where)}
+			<Icon name="chevron-right" size={15} class="shrink-0 text-fg-3" />
+		</a>
+	{:else}
+		<!-- 공지 없이 등록된 소식(공사 등) -->
+		<div class="flex items-center gap-2 rounded-xl bg-canvas px-3 py-2 text-[13.5px]">
+			{@render alertBody(a, where)}
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet buildingDetail(b: Building)}

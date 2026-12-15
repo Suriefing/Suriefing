@@ -161,9 +161,16 @@
 						<header class="border-b border-line px-5 py-4">
 							<h2 class="text-[16px] font-bold">{c.name}</h2>
 							<p class="mt-0.5 text-[13px] text-fg-3">{c.location}</p>
+							<!-- 운영 시간 변경 등 안내 (식단은 있음) -->
+							{#if c.notice}
+								<p class="mt-2 text-[12.5px] leading-relaxed text-accent-ink">{c.notice}</p>
+							{/if}
 						</header>
 						{#if c.meals.length === 0}
-							<p class="px-5 py-8 text-center text-[14px] text-fg-3">{t('meal.closed')}</p>
+							<!-- 식단이 없으면 서버 안내(방학 중 미운영 등), 없으면 기본 문구 -->
+							<p class="px-5 py-8 text-center text-[14px] text-fg-3">
+								{c.message ?? t('meal.closed')}
+							</p>
 						{:else}
 							<div class="divide-y divide-line">
 								{#each c.meals as m, i (i)}

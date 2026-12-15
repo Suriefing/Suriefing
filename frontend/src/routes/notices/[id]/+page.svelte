@@ -57,10 +57,18 @@
 		if (!g) return t('notice.targetAll');
 		const parts: string[] = g.affiliations.map((a) => i18n.tr(`my.affiliation.${a}`, a));
 		if (g.grades.length)
-			parts.push(g.grades.map((x) => t('notice.targetGrade', { g: x })).join('·'));
+			parts.push(
+				g.grades
+					.map((x) => (x >= 5 ? t('my.extraSemester') : t('notice.targetGrade', { g: x })))
+					.join('·')
+			);
+		// 학적 (재학·휴학·졸업)
+		if (g.statuses.length)
+			parts.push(g.statuses.map((x) => i18n.tr(`my.status.${x}`, x)).join('·'));
 		parts.push(...g.majors);
 		if (g.dormOnly) parts.push(t('notice.targetDorm'));
 		if (g.internationalOnly) parts.push(t('notice.targetInternational'));
+		if (g.shuttleOnly) parts.push(t('notice.targetShuttle'));
 		return parts.length ? parts.join(', ') : t('notice.targetAll');
 	});
 
@@ -89,6 +97,10 @@
 		if (x.buildings.length) return x.buildings.map((b) => b.name).join(', ');
 		return x.location ?? '';
 	}
+
+	/** 활동이 많으면(최대 15개) 처음엔 몇 개만 */
+	const ACTIVITY_PREVIEW = 5;
+	let showAllActivities = $state(false);
 
 	let expanded = $state(false);
 	const longContent = $derived((notice?.content?.length ?? 0) > 420);
@@ -166,37 +178,28 @@
 				</div>
 			</dl>
 
-			<!-- 활동별 일정: 공지 하나에 행사·모집이 여러 개면 각각 담는다 (신청 기간·활동 기간이 함께 담긴다) -->
+			<!-- 활동별 일정: 공지 하나의 신청·발표·행사·납부 등이 각각 활동이고, 활동마다 담는다 -->
 			{#if activities.length}
 				<section class="mt-6">
 					<h3 class="text-[13px] font-semibold text-fg-3">{t('notice.activities')}</h3>
 					<ul class="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface">
-						{#each activities as a (a.id)}
+						{#each showAllActivities ? activities : activities.slice(0, ACTIVITY_PREVIEW) as a (a.id)}
 							{@const saved = schedule.isActivitySaved(a)}
-							{@const dated = !!(a.applyStart || a.applyEnd || a.startDate || a.endDate)}
+							{@const dated = !!(a.startDate || a.endDate)}
 							<li class="flex items-start gap-3 px-5 py-4">
 								<div class="min-w-0 flex-1">
 									<p class="text-[15px] leading-snug font-semibold">{a.title}</p>
 									<dl class="mt-1.5 space-y-0.5 text-[13px] text-fg-2 tabular">
-										{#if a.applyStart || a.applyEnd}
-											<div class="flex gap-2">
-												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityApply')}</dt>
-												<dd>
-													{periodAt(a.applyStart, a.applyEnd, a.applyStartTime, a.applyEndTime)}
-												</dd>
-											</div>
-										{/if}
-										{#if a.startDate || a.endDate}
+										{#if a.startDate}
 											<div class="flex gap-2">
 												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityWhen')}</dt>
-												<dd>
-													{[
-														period(a.startDate, a.endDate),
-														a.startTime && `${a.startTime}${a.endTime ? `–${a.endTime}` : ''}`
-													]
-														.filter(Boolean)
-														.join(' ')}
-												</dd>
+												<dd>{periodAt(a.startDate, a.endDate, a.startTime, a.endTime)}</dd>
+											</div>
+										{:else if a.endDate}
+											<!-- 마감일만 있는 일정 (예: 정규 퇴사 12.22 17:00 까지) -->
+											<div class="flex gap-2">
+												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityDue')}</dt>
+												<dd>{[formatDayShort(a.endDate), a.endTime].filter(Boolean).join(' ')}</dd>
 											</div>
 										{/if}
 										{#if a.location}
@@ -240,6 +243,22 @@
 							</li>
 						{/each}
 					</ul>
+					{#if activities.length > ACTIVITY_PREVIEW}
+						<button
+							type="button"
+							onclick={() => (showAllActivities = !showAllActivities)}
+							class="mt-2 flex h-10 w-full items-center justify-center gap-1 rounded-xl text-[13.5px] font-medium text-fg-2 hover:bg-subtle"
+						>
+							{showAllActivities
+								? t('notice.collapse')
+								: t('notice.moreActivities', { n: activities.length - ACTIVITY_PREVIEW })}
+							<Icon
+								name="chevron-down"
+								size={16}
+								class="transition-transform {showAllActivities ? 'rotate-180' : ''}"
+							/>
+						</button>
+					{/if}
 				</section>
 			{/if}
 

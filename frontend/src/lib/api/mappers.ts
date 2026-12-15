@@ -37,9 +37,11 @@ export interface RawChannel {
 export interface RawTarget {
 	affiliations?: string[];
 	grades?: number[];
+	statuses?: string[];
 	majors?: string[];
 	dorm_only?: boolean;
 	international_only?: boolean;
+	shuttle_only?: boolean;
 }
 export interface RawPost {
 	id: number;
@@ -67,10 +69,6 @@ export interface RawPost {
 export interface RawActivity {
 	id: number;
 	title: string;
-	apply_start: string | null;
-	apply_end: string | null;
-	apply_start_time?: string | null;
-	apply_end_time?: string | null;
 	start_date: string | null;
 	end_date: string | null;
 	start_time: string | null;
@@ -92,7 +90,7 @@ export interface RawSession {
 }
 export interface RawAlert {
 	kind: string;
-	post_id: number;
+	post_id: number | null;
 	title: string;
 	activity_title: string;
 	start_date: string;
@@ -117,7 +115,6 @@ export interface RawEvent {
 	post_id?: number | null;
 	memo?: string | null;
 	activity_id?: number | null;
-	phase?: string | null;
 	start_time?: string | null;
 	end_time?: string | null;
 	location?: string | null;
@@ -138,6 +135,8 @@ export interface RawCafeteria {
 	name: string;
 	location: string | null;
 	meals: RawMeal[];
+	message?: string | null;
+	notice?: string | null;
 }
 export interface RawHome {
 	new_count: number;
@@ -181,9 +180,11 @@ function toTarget(t: RawTarget | undefined): NoticeTarget | undefined {
 	return {
 		affiliations: t.affiliations ?? [],
 		grades: t.grades ?? [],
+		statuses: t.statuses ?? [],
 		majors: t.majors ?? [],
 		dormOnly: t.dorm_only ?? false,
-		internationalOnly: t.international_only ?? false
+		internationalOnly: t.international_only ?? false,
+		shuttleOnly: t.shuttle_only ?? false
 	};
 }
 
@@ -232,7 +233,6 @@ export function toEvent(e: RawEvent): ScheduleEvent {
 		postId: e.post_id != null ? String(e.post_id) : undefined,
 		memo: e.memo ?? undefined,
 		activityId: e.activity_id != null ? String(e.activity_id) : undefined,
-		phase: e.phase === 'apply' || e.phase === 'activity' ? e.phase : undefined,
 		startTime: e.start_time ?? undefined,
 		endTime: e.end_time ?? undefined,
 		location: e.location ?? undefined,
@@ -248,7 +248,7 @@ const toAlertKind = (k: string | null | undefined): AlertKind | undefined =>
 
 export const toAlert = (a: RawAlert): CampusAlert => ({
 	kind: toAlertKind(a.kind) ?? 'event',
-	postId: String(a.post_id),
+	postId: a.post_id != null ? String(a.post_id) : undefined,
 	title: a.title,
 	activityTitle: a.activity_title,
 	startDate: a.start_date,
@@ -272,10 +272,6 @@ const toSession = (s: RawSession): ActivitySession => ({
 const toActivity = (a: RawActivity): NoticeActivity => ({
 	id: String(a.id),
 	title: a.title,
-	applyStart: a.apply_start ?? undefined,
-	applyEnd: a.apply_end ?? undefined,
-	applyStartTime: a.apply_start_time ?? undefined,
-	applyEndTime: a.apply_end_time ?? undefined,
 	startDate: a.start_date ?? undefined,
 	endDate: a.end_date ?? undefined,
 	startTime: a.start_time ?? undefined,
@@ -303,7 +299,9 @@ export const toCafeteria = (c: RawCafeteria): Cafeteria => ({
 	id: c.key,
 	name: c.name,
 	location: c.location,
-	meals: c.meals.map(toMeal)
+	meals: c.meals.map(toMeal),
+	message: c.message ?? undefined,
+	notice: c.notice ?? undefined
 });
 
 export const toMealDays = (days: { date: string; cafeterias: RawCafeteria[] }[]): MealDay[] =>
