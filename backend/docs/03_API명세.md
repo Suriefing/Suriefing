@@ -77,7 +77,7 @@
 
 - **활동 하나는 일정 하나**(날짜 또는 기간 하나)다. 신청 기간, 합격자 발표, 행사 일시, 납부 기간처럼 날짜가 다른 일은 각각 별도의 활동이고, 각각 '일정에 추가'할 수 있다(제목에 '신청'·'접수'·'제출'이 붙은 활동이 신청 기간이다). 같은 일의 여러 회차만 `sessions` 로 묶는다. 이전 버전의 `apply_start`·`apply_end`·`apply_*_time` 필드는 삭제됐다.
 - **`sessions`(세부 일정)**: 같은 활동이 날짜·시간·건물을 달리해 여러 번 있을 때(일차별 정전, 건물별 단수) 활동은 하나로 두고 회차를 여기에 담는다. 항목: `start_date`, `end_date?`, `start_time?`, `end_time?`, `location?`(공지에 적힌 건물 원문), `campus_wide`(본교 전체), `buildings`(`[{id,name}]`, 건물 목록과 연결된 건물). 세부 일정이 있으면 활동의 `start_date`·`end_date` 는 세부 일정의 가장 이른/늦은 날이고 `start_time`·`end_time` 은 null. 없으면 `[]`.
-- **`alert_kind`**: 시설·행사 소식이면 `power`(정전)·`water`(단수)·`network`(인터넷)·`construction`(공사)·`event`(특강·전시·공연·축제 같은 행사)·`open`(개방: 시험기간 열람실 24시간 개방, 자료실 개방, 기숙사 통금 해제 등), 아니면 null. 캠퍼스맵 '건물 소식'(`GET /buildings` 의 `alerts`, `GET /campus/alerts`)의 원천이다.
+- **`alert_kind`**: 시설·행사 소식이면 `power`(정전)·`water`(단수)·`network`(인터넷)·`construction`(공사)·`event`(특강·전시·공연·축제 같은 행사)·`open`(개방: 시험기간 열람실 24시간 개방, 기숙사 통금 해제 같은 한시적 개방), 아니면 null. 캠퍼스맵 '건물 소식'(`GET /buildings` 의 `alerts`, `GET /campus/alerts`)의 원천이다.
 
 `unread_count` 는 `GET /posts?unread=true` 의 total 과 같다(비로그인 null).
 

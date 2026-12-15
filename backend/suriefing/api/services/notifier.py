@@ -74,7 +74,7 @@ def notify_new_posts() -> dict:
                 top = sorted(todo, key=lambda p: (-IMPORTANCE_WEIGHT[Importance(p.importance)], -p.posted_at.timestamp()))
                 titles = ' · '.join(p.title for p in top[:SUMMARY_TITLES])
                 rest = f' 외 {len(top) - SUMMARY_TITLES}건' if len(top) > SUMMARY_TITLES else ''
-                payload = dict(title=f'{len(todo)}개의 공지가 새로 등록됐어요', body=f'{titles}{rest}', url='/notices')
+                payload = dict(title=f'{len(todo)}개의 공지가 새로 등록됐어요', body=f'{titles}{rest}', url='/?unread=1')
             if _send_to_user(db, user, tag=f'new-posts-{int(utcnow().timestamp())}', **payload):
                 sent_users += 1
     logger.info('새 공지 알림 완료: 발송 사용자=%d명, 대상 글 %d건', sent_users, total)

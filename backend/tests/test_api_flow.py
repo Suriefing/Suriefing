@@ -128,7 +128,7 @@ def test_새_공지가_여러_건이면_한_통으로_묶는다(client, internal
     assert sent == []                                      # 저장만으로는 알림이 가지 않는다
     client.post('/internal/notify/new-posts', headers=internal)
     assert len(sent) == 1 and sent[0]['title'] == '5개의 공지가 새로 등록됐어요'
-    assert sent[0]['tag'].startswith('new-posts-') and sent[0]['url'] == '/notices' and sent[0]['body'].endswith('외 2건')
+    assert sent[0]['tag'].startswith('new-posts-') and sent[0]['url'] == '/?unread=1' and sent[0]['body'].endswith('외 2건')
     client.post('/internal/posts', json=_post(6, analysis=dict(importance='required', target=dict())), headers=internal)
     client.post('/internal/notify/new-posts', headers=internal)
     assert len(sent) == 2 and sent[1]['title'].startswith('[필수] ') and sent[1]['tag'].startswith('new-posts-')   # 1건이면 개별 형식
