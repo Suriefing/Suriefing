@@ -36,6 +36,7 @@ class ActivityOut(BaseModel):
     end_time: str | None
     location: str | None
     alert_kind: str | None           # power|water|network|construction|event|open (시설·행사·개방 소식)
+    buildings: list[BuildingRef]     # 이 활동의 관련 건물(AI 가 활동마다 뽑음. 세부 일정이 있으면 빈 목록 — 건물은 세부 일정마다). 공지의 buildings 와는 따로다
     sessions: list[SessionOut]       # 날짜·건물이 다른 세부 일정(없으면 빈 목록). 활동 하나를 담으면 세부 일정이 모두 일정에 들어간다
     saved: bool | None = None        # 로그인 시: 이 활동을 내 일정에 담았는지
     saved_event_id: int | None = None

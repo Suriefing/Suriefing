@@ -60,7 +60,8 @@ def list_posts(
 
 @router.get('/{post_id}', response_model=PostDetailOut, summary='공지 상세(AI 요약 + 본문)')
 def get_post(post_id: int, user: User | None = Depends(get_optional_user), db: Session = Depends(get_db)):
-    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.channel), selectinload(Post.buildings), selectinload(Post.activities).selectinload(PostActivity.sessions).selectinload(PostActivitySession.buildings)))
+    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.channel), selectinload(Post.buildings), selectinload(Post.activities).selectinload(PostActivity.sessions).selectinload(PostActivitySession.buildings),
+        selectinload(Post.activities).selectinload(PostActivity.buildings)))
     if post is None:
         raise HTTPException(404, '공지를 찾을 수 없습니다.')
     return post_presenter.to_post_detail(post, user.profile if user else None, _user_state(db, user))

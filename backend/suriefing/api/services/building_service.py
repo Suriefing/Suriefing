@@ -22,12 +22,12 @@ def _alert(act: PostActivity, kind: str, start, end, start_time, end_time, locat
 def collect_alerts(db: Session) -> tuple[dict[int, list[AlertOut]], list[AlertOut]]:
     """(건물 id → 소식들, 캠퍼스 전체 소식들). 건물은 활동마다 정한다(공지에 연결된 건물 전체가 아니다).
     - 세부 일정(sessions)이 있으면 줄마다 적힌 건물에 붙인다.
-    - 없으면 활동의 장소(location)에서 건물을 찾아 붙인다. 정전·공사 같은 소식(alert_kind)은 장소에서 못 찾으면 공지에 연결된 건물(없으면 캠퍼스 전체)로 본다.
+    - 없으면 AI 가 활동마다 뽑은 건물(activity_buildings), 없으면 활동의 장소(location)에서 건물을 찾아 붙인다. 둘 다 없으면 공지에 연결된 건물(없으면 캠퍼스 전체)로 본다.
     소식(alert_kind)이 붙은 활동만 맵에 올린다. 근로학생 모집 같은 일반 활동은 장소가 건물이어도 올리지 않는다."""
     today = today_kst()
     limit = today + timedelta(days=ALERT_AHEAD_DAYS)
     acts = db.scalars(select(PostActivity).where(PostActivity.alert_kind.is_not(None)).options(
-        selectinload(PostActivity.post).selectinload(Post.buildings), selectinload(PostActivity.sessions).selectinload(PostActivitySession.buildings)))
+        selectinload(PostActivity.post).selectinload(Post.buildings), selectinload(PostActivity.sessions).selectinload(PostActivitySession.buildings), selectinload(PostActivity.buildings)))
     all_buildings = list(db.scalars(select(Building)))
     by_building: dict[int, list[AlertOut]] = {}
     campus: list[AlertOut] = []
@@ -35,7 +35,9 @@ def collect_alerts(db: Session) -> tuple[dict[int, list[AlertOut]], list[AlertOu
         if act.sessions:
             rows = [(x.start_date, x.end_date, x.start_time, x.end_time, x.location, x.campus_wide, [b.id for b in x.buildings]) for x in act.sessions]
         elif act.start_date or act.end_date:
-            located = [b.id for b in resolve_buildings(all_buildings, [act.location])] if act.location else []
+            located = [b.id for b in act.buildings]                  # AI 가 활동마다 뽑은 건물이 가장 정확하다
+            if not located and act.location:                         # 예전 데이터: 장소에서 건물 이름을 찾는다
+                located = [b.id for b in resolve_buildings(all_buildings, [act.location])]
             if not located:
                 located = [b.id for b in act.post.buildings]
             if act.start_date:
