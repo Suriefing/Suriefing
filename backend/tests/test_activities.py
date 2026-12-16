@@ -92,6 +92,19 @@ def test_이미_뒤섞여_저장된_활동도_응답에서는_날짜순이다(cl
     assert [a['title'] for a in client.get(f'/posts/{pid}').json()['activities']] == ['먼저', '중간', '나중']   # 응답 단계에서도 정렬
 
 
+def test_정전_단수_세부_일정은_영향받는_건물이_없으면_버린다():
+    sess = lambda d, b, wide=False: AiSession(start_date=date(2026, 12, d), end_date=date(2026, 12, d + 1), start_time=None, end_time=None, buildings=b, campus_wide=wide)
+    water = _act(title='건물별 단수', alert_kind='water', sessions=[sess(23, ['제2공학관']), sess(24, []), sess(28, [], wide=True)])
+    a = _analysis([water])
+    s = a.activities[0].sessions
+    assert [(x.start_date.day, x.buildings, x.campus_wide) for x in s] == [(23, ['제2공학관'], False), (28, [], True)]   # 건물도 본교 전체도 아닌 12/24 줄은 버림
+    assert a.activities[0].start_date == date(2026, 12, 23)
+    only_empty = _analysis([_act(title='단수', alert_kind='water', sessions=[sess(24, [])])])
+    assert only_empty.activities == []                                                    # 남는 줄이 없으면 활동도 날짜가 없어 저장하지 않는다
+    general = _analysis([_act(title='특강', sessions=[sess(24, []), sess(25, [])])])
+    assert len(general.activities[0].sessions) == 2                                      # 소식이 아닌 일반 활동의 세부 일정은 건물이 없어도 날짜가 중요하니 그대로
+
+
 def _post_with_activities(client, internal):
     """신청 기간, 행사 일시가 각각 활동이다."""
     t = today_kst()
