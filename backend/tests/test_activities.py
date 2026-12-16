@@ -10,7 +10,7 @@ from suriefing.shared.models import PushSubscription
 from suriefing.shared.time_utils import today_kst
 
 POSTED = date(2026, 12, 1)
-ITEM = AnalysisInput(channel_key='notice_main', channel_name='통합공지', title='특강 안내', content='', posted_date=POSTED)
+ITEM = AnalysisInput(channel_key='notice_main', channel_name='통합공지', title='특강 안내', content='행사 일정과 장소는 아래와 같으니 참고하여 참여하시기 바랍니다. ' * 2, posted_date=POSTED)
 
 
 def _act(**kw) -> AiActivity:
@@ -103,6 +103,38 @@ def test_정전_단수_세부_일정은_영향받는_건물이_없으면_버린�
     assert only_empty.activities == []                                                    # 남는 줄이 없으면 활동도 날짜가 없어 저장하지 않는다
     general = _analysis([_act(title='특강', sessions=[sess(24, []), sess(25, [])])])
     assert len(general.activities[0].sessions) == 2                                      # 소식이 아닌 일반 활동의 세부 일정은 건물이 없어도 날짜가 중요하니 그대로
+
+
+def test_본문에_없는_날짜로_만든_활동은_버린다():
+    from suriefing.crawler.ai.parsing import drop_unsupported, has_date_evidence
+    from suriefing.shared.schemas.ingest import ActivityIn
+    mk = lambda t, s, e=None: ActivityIn(title=t, start_date=s, end_date=e)
+    body = '합격자 발표는 7월 중 예정입니다. 지원서 접수는 2026. 7. 1(수) ~ 8(수) 입니다. 활동 기간: 2026년 3월 ~ 8월. ' * 2
+    acts = [mk('합격자 발표', date(2026, 7, 1), date(2026, 7, 31)),      # '7월 중 예정'을 월 전체로 바꾼 것 → 버림
+            mk('활동', date(2026, 3, 1), date(2026, 8, 31)),              # '3월~8월'을 학기 처음~끝으로 채운 것 → 버림
+            mk('지원서 접수', date(2026, 7, 1), date(2026, 7, 8)),         # 1일이지만 본문에 '7. 1' 이 있고 끝은 '~ 8(수)' → 유지
+            mk('설명회', date(2026, 7, 15))]                              # 월 경계가 아닌 날짜는 근거를 따지지 않는다(본문이 충분할 때)
+    assert [a.title for a in drop_unsupported(acts, '공지', body)] == ['지원서 접수', '설명회']
+    # 본문이 거의 없으면 제목에 적힌 날짜만 믿는다
+    assert drop_unsupported([mk('발표', date(2026, 11, 24))], '랭킹 TOP 50 발표', '') == []
+    assert [a.title for a in drop_unsupported([mk('작업', date(2026, 7, 20))], '인증서 교체 작업 (7/20(월) 18:00)', '')] == ['작업']
+    assert has_date_evidence('오리엔테이션 : 2026. 8. 26(수) ~ 31(월).', date(2026, 8, 31))      # '일' 없이 괄호로 끝나는 표기
+    assert has_date_evidence('집합 교육 | 06 월 25( 목 ) ~ 07 월 01( 수 )', date(2026, 7, 1))
+    assert not has_date_evidence('하반기 중 운영 예정', date(2026, 12, 31))
+
+
+def test_분석_결과에서_모호한_날짜_활동이_빠지고_대표_활동은_근거가_있을_때만_남는다():
+    item = AnalysisInput(channel_key='notice_main', channel_name='통합공지', title='교환학생 모집', posted_date=POSTED,
+                         content='모집: 2026년 12월 2일 ~ 12월 9일. 합격자 발표는 12월 중 예정이며 자세한 사항은 추후 안내합니다. 문의는 국제교류팀으로 바랍니다.')
+    r = AiResult(category=Category.EVENT, importance=Importance.RECOMMENDED, summary='요약', buildings=[],
+                 activities=[_act(title='교환학생 신청', start_date=date(2026, 12, 2), end_date=date(2026, 12, 9), is_primary=True),
+                             _act(title='합격자 발표', start_date=date(2026, 12, 1), end_date=date(2026, 12, 31))],
+                 target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False))
+    a = to_analysis(r, item, 'test')
+    assert [x.title for x in a.activities] == ['교환학생 신청'] and a.deadline == date(2026, 12, 9)
+    no_evidence = to_analysis(AiResult(category=Category.EVENT, importance=Importance.NORMAL, summary='요약', buildings=[], target=r.target,
+                                       activities=[_act(title='신청', start_date=date(2026, 12, 1), end_date=date(2026, 12, 31), is_primary=True)]), item, 'test')
+    assert no_evidence.activities == [] and no_evidence.deadline is None                 # 대표 활동이 버려지면 마감일도 없다
 
 
 def _post_with_activities(client, internal):

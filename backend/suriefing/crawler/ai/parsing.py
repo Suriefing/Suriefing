@@ -1,4 +1,5 @@
 """Claude 구조화 응답(AiResult) → Analysis. 형식(JSON·열거형)은 structured output 이 보장하므로 여기서는 값의 범위만 검증한다."""
+import calendar
 import re
 from datetime import date, timedelta
 
@@ -155,6 +156,37 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
     return out
 
 
+MIN_BODY_CHARS = 40     # 본문이 이보다 짧으면(이미지·첨부 공지) 제목에 적힌 날짜만 믿는다
+
+
+def has_date_evidence(text: str, d: date) -> bool:
+    """제목·본문에 이 날짜가 실제로 적혀 있는가: '7월 1일', '7/1', '07.01', '2026.07.01', '7월 ... ~ 1일', 표 형식의 '1일'(월이 따로 적힌 경우)."""
+    m, dd = d.month, d.day
+    pats = [rf'(?<!\d)0?{m}\s*월\s*0?{dd}\s*(?:일|\()', rf'(?<!\d)0?{m}\s*[./]\s*0?{dd}(?!\d)', rf'{d.year}\s*[.\-년]\s*0?{m}\s*[.\-월]\s*0?{dd}(?!\d)']
+    if any(re.search(x, text) for x in pats):
+        return True
+    # 범위의 끝 날짜만 적은 표기('2026. 8. 26(수) ~ 31(월)', '7월 1일 ~ 31일', 표의 '23일(월)')
+    return bool(re.search(rf'(?<!\d)0?{m}\s*(?:월|\||\.)', text) and re.search(rf'(?:~|–|-|부터|\|)\s*0?{dd}\s*(?:일|\()', text))
+
+
+def _is_boundary(d: date) -> bool:
+    return d.day == 1 or d.day == calendar.monthrange(d.year, d.month)[1]
+
+
+def drop_unsupported(activities: list[ActivityIn], title: str, content: str) -> list[ActivityIn]:
+    """공지에 적혀 있지 않은 날짜로 만든 활동은 버린다. AI가 '7월 중 예정'을 7/1~7/31로, '2학기 동안'을 9/1~12/31로 바꾸거나
+    본문이 없는데 날짜를 짐작하는 경우를 막는다. 월의 1일·말일(대충 채운 흔적)이거나, 본문이 거의 없을 때의 날짜는 제목·본문에서 근거를 확인한다."""
+    text = f'{title}\n{content}'
+    short = len((content or '').strip()) < MIN_BODY_CHARS
+    kept = []
+    for a in activities:
+        dates = [d for d in (a.start_date, a.end_date) if d]
+        if any((short or _is_boundary(d)) and not has_date_evidence(text, d) for d in dates):
+            continue
+        kept.append(a)
+    return kept
+
+
 def to_analysis(result: AiResult, item: AnalysisInput, model: str) -> Analysis:
     t = result.target
     target = Target(affiliations=[a.value for a in t.affiliations], statuses=[s.value for s in t.statuses],
@@ -162,6 +194,6 @@ def to_analysis(result: AiResult, item: AnalysisInput, model: str) -> Analysis:
                     majors=[m[:50] for m in t.majors][:10], dorm_only=t.dorm_only, international_only=t.international_only,
                     shuttle_only=t.shuttle_only)
     summary = re.sub(r'\s+', ' ', result.summary).strip()[:200] or item.title
-    activities = to_activities(result.activities, item.posted_date)
+    activities = drop_unsupported(to_activities(result.activities, item.posted_date), item.title, item.content)
     return Analysis(category=result.category, importance=result.importance, summary=summary, target=target,
                     buildings=_names(result.buildings)[:MAX_BUILDINGS], activities=activities, model=model)

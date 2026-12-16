@@ -435,8 +435,18 @@ def test_통합공지에_먼저_있으면_구체적인_게시판_글이_대신�
 
 def test_제목이나_작성자가_다르면_중복이_아니다(client, internal):
     client.post('/internal/posts', json=_dup(1, 'notice_job'), headers=internal)
-    assert client.post('/internal/posts', json=_dup(2, 'notice_main', author='다른부서'), headers=internal).json()['created'] is True
-    assert client.get('/posts').json()['total'] == 2
+    assert client.post('/internal/posts', json=_dup(2, 'notice_scholarship', author='다른부서'), headers=internal).json()['created'] is True   # 구체적인 게시판끼리는 작성자가 다르면 다른 글
+    assert client.post('/internal/posts', json=_dup(3, 'notice_main', title='전혀 다른 제목'), headers=internal).json()['created'] is True       # 제목이 다르면 다른 글
+    assert client.get('/posts').json()['total'] == 3
+
+
+def test_통합공지는_작성자_표기가_달라도_구체적인_게시판_글과_같은_글로_본다(client, internal):
+    # 실제 사례: 통합공지에는 '창업지원단'·'학생지원팀'·'취업지원'처럼 게시판 담당과 다른 작성자 표기로 같은 제목의 글이 올라온다
+    client.post('/internal/posts', json=_dup(1, 'notice_job', author='취업지원처', title='청년일자리사업 타운홀미팅'), headers=internal)
+    key = _key(2, 'notice_main', author='취업지원', title='청년일자리사업 타운홀미팅')
+    assert client.post('/internal/posts/filter-new', headers=internal, json={'items': [key]}).json()['new'] == []
+    assert client.post('/internal/posts', json=_dup(2, 'notice_main', author='학생지원팀', title='청년일자리사업 타운홀미팅'), headers=internal).json()['created'] is False
+    assert client.get('/posts').json()['total'] == 1
 
 
 def test_이미_저장된_중복_공지를_정리한다(client, internal):
@@ -464,10 +474,30 @@ def test_이미_저장된_중복_공지를_정리한다(client, internal):
     assert client.post('/internal/posts/dedupe', params={'apply': True}, headers=internal).json()['count'] == 0
 
 
+def test_이미_저장된_중복_공지는_통합공지의_작성자가_달라도_정리한다(client, internal):
+    from suriefing.api.services import ingest_posts
+    from suriefing.shared.database import SessionLocal
+    from suriefing.shared.schemas.ingest import PostIn
+    for i, ch, au in ((1, 'notice_main', '학생지원팀'), (2, 'notice_scholarship', '학생처')):
+        with SessionLocal() as db:
+            orig = ingest_posts._duplicates
+            ingest_posts._duplicates = lambda *a, **k: []
+            try:
+                ingest_posts.upsert_post(db, PostIn(**_dup(i, ch, author=au, title='푸른등대 기부장학금 신청 안내')))
+            finally:
+                ingest_posts._duplicates = orig
+    assert client.get('/posts').json()['total'] == 2
+    dry = client.post('/internal/posts/dedupe', headers=internal).json()
+    assert dry['count'] == 1 and dry['items'][0]['keep']['channel'] == 'notice_scholarship' and dry['items'][0]['remove']['channel'] == 'notice_main'
+    client.post('/internal/posts/dedupe', params={'apply': True}, headers=internal)
+    posts = client.get('/posts').json()
+    assert posts['total'] == 1 and posts['items'][0]['channel']['key'] == 'notice_scholarship'
+
+
 def test_작성자나_제목의_표기가_조금_달라도_같은_글로_본다(client, internal):
     client.post('/internal/posts', json=_dup(1, 'notice_job', author='DS&ML센터', title='2026 겨울방학 집중개발실  모집 안내'), headers=internal)
     key = _key(2, 'notice_main', author='DSML센터', title='2026 겨울방학 집중개발실 모집 안내')       # 기호·공백만 다름
     assert client.post('/internal/posts/filter-new', headers=internal, json={'items': [key]}).json()['new'] == []
     assert client.post('/internal/posts', json=_dup(2, 'notice_main', author='DSML센터', title='2026 겨울방학 집중개발실 모집 안내'), headers=internal).json()['created'] is False
-    other = _key(3, 'notice_main', author='학생지원처', title='2026 겨울방학 집중개발실 모집 안내')       # 작성자가 완전히 다르면 다른 글
+    other = _key(3, 'notice_scholarship', author='학생지원처', title='2026 겨울방학 집중개발실 모집 안내')       # 구체적인 게시판끼리 작성자가 완전히 다르면 다른 글
     assert len(client.post('/internal/posts/filter-new', headers=internal, json={'items': [other]}).json()['new']) == 1
