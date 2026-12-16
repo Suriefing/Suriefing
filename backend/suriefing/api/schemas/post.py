@@ -24,6 +24,7 @@ class SessionOut(BaseModel):
     end_time: str | None
     location: str | None             # 공지에 적힌 건물·장소 원문
     campus_wide: bool                # 본교 전체
+    label: str | None = None         # 줄의 제목: 차수('1차', '2회차')나 줄마다 다른 이름('솔로 콘서트'). 건물·날짜만으로 구분되는 줄은 null
     buildings: list[BuildingRef]     # 건물 목록과 연결된 건물
 
 

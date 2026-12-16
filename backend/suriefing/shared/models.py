@@ -170,6 +170,8 @@ class PostActivitySession(Base):
     end_time: Mapped[str | None] = mapped_column(String(5))        # 종료일 시각 (하루짜리면 그날의 끝 시각)
     location: Mapped[str | None] = mapped_column(String(200))      # 공지에 적힌 건물·장소 원문
     campus_wide: Mapped[bool] = mapped_column(Boolean, default=False)   # 본교 전체(특정 건물 없음)
+    # 줄의 제목: 차수('1차', '2회차')나 줄마다 다른 이름('솔로 콘서트'). 건물·날짜만으로 구분되면(건물별 단수·석면조사) null
+    label: Mapped[str | None] = mapped_column(String(100))
 
     activity: Mapped[PostActivity] = relationship(back_populates='sessions')
     buildings: Mapped[list['Building']] = relationship(secondary='session_buildings')

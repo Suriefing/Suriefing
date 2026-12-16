@@ -26,6 +26,7 @@ class SessionIn(BaseModel):
     buildings: list[str] = Field(default_factory=list)
     campus_wide: bool = False                   # 본교 전체
     location: str | None = None                 # 없으면 건물 이름들로 채운다
+    label: str | None = None                    # 줄의 제목(차수 '1차'·'2회차', 줄마다 다른 이름). 건물·날짜만으로 구분되면 None
 
 
 class ActivityIn(BaseModel):

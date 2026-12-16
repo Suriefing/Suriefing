@@ -66,7 +66,7 @@ def to_post_out(post: Post, profile: UserProfile | None = None, state: UserPostS
 
 def _activity(a: PostActivity, state: UserPostState | None) -> ActivityOut:
     sessions = [SessionOut(id=x.id, start_date=x.start_date, end_date=x.end_date, start_time=x.start_time, end_time=x.end_time, location=x.location,
-                           campus_wide=x.campus_wide, buildings=[BuildingRef(id=b.id, name=b.name) for b in x.buildings]) for x in a.sessions]
+                           campus_wide=x.campus_wide, label=x.label, buildings=[BuildingRef(id=b.id, name=b.name) for b in x.buildings]) for x in a.sessions]
     return ActivityOut(id=a.id, title=a.title, start_date=a.start_date, end_date=a.end_date,
                        start_time=a.start_time, end_time=a.end_time, location=a.location, alert_kind=a.alert_kind, is_primary=a.is_primary, sessions=sessions,
                        buildings=[BuildingRef(id=b.id, name=b.name) for b in a.buildings],
