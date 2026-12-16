@@ -184,6 +184,45 @@ def test_대표_활동이_생기기_전에_공지로_담은_일정이_있으면_
     assert client.get(f'/posts/{pid}', headers=auth).json()['saved_event_id'] == old['id']
 
 
+def _single_post(client, internal, external_id, acts):
+    t = today_kst()
+    body = dict(channel_key='dorm', external_id=external_id, title='학술대회 안내', url=f'https://x/{external_id}', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(category='기숙사', importance='normal', summary='요약', target=dict(), model='t', activities=acts))
+    return client.post('/internal/posts', json=body, headers=internal).json()['id']
+
+
+def test_활동이_하나뿐이면_신청이_아니어도_공지의_일정_추가가_그_활동을_담는다(client, internal, auth):
+    t = today_kst()
+    day = (t + timedelta(days=5)).isoformat()
+    pid = _single_post(client, internal, '40', [dict(title='추계학술발표대회', start_date=day, start_time='09:30', end_time='18:00', location='미래혁신관')])
+    detail = client.get(f'/posts/{pid}', headers=auth).json()
+    act = detail['activities'][0]
+    assert detail['deadline'] is None and act['is_primary'] is False               # 행사일이 마감일이 되지는 않는다
+    assert detail['schedule_activity_id'] == act['id'] and detail['saved'] is False
+
+    r = client.post('/me/events', json={'post_id': pid}, headers=auth)
+    assert r.status_code == 201 and r.json()['activity_id'] == act['id'] and r.json()['title'] == '추계학술발표대회' and r.json()['start_time'] == '09:30'
+    assert client.post('/me/events', json={'activity_id': act['id']}, headers=auth).json()['id'] == r.json()['id']   # 활동 줄 버튼과 같은 일정
+    detail = client.get(f'/posts/{pid}', headers=auth).json()
+    assert detail['saved'] is True and detail['saved_event_id'] == r.json()['id'] and detail['activities'][0]['saved'] is True
+
+
+def test_활동이_여럿이고_대표_활동이_없으면_공지의_일정_추가는_없다(client, internal, auth):
+    t = today_kst()
+    pid = _single_post(client, internal, '41', [dict(title='특강 A', start_date=(t + timedelta(days=3)).isoformat()),
+                                                dict(title='특강 B', start_date=(t + timedelta(days=4)).isoformat())])
+    assert client.get(f'/posts/{pid}', headers=auth).json()['schedule_activity_id'] is None
+    assert client.post('/me/events', json={'post_id': pid}, headers=auth).status_code == 422   # 날짜가 없어 공지 단위로는 담을 수 없다
+    none = _single_post(client, internal, '42', [])
+    assert client.get(f'/posts/{none}').json()['schedule_activity_id'] is None                   # 활동이 없으면 null(비로그인도 내려간다)
+
+
+def test_대표_활동이_있으면_하나가_아니어도_그_활동이_공지의_일정_추가다(client, internal, auth):
+    pid = _recheck_post(client, internal, external_id='43')
+    detail = client.get(f'/posts/{pid}').json()
+    assert detail['schedule_activity_id'] == next(a['id'] for a in detail['activities'] if a['is_primary'])
+
+
 def test_재분석해도_활동_id가_유지된다(client, internal, auth):
     pid = _post_with_activities(client, internal)
     ids = [a['id'] for a in client.get(f'/posts/{pid}').json()['activities']]

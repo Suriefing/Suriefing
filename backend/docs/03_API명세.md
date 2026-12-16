@@ -73,7 +73,7 @@
 ```
 
 ### GET /posts/{id} — 활동별 일정
-응답에 `activities` 배열이 추가된다(없으면 `[]`). 각 항목: `id`, `title`(캘린더용 짧은 일정명), `start_date`·`end_date`(일정의 날짜 또는 기간. 마감일만 있으면 `start_date`는 null이고 `end_date`·`end_time`이 마감. 이 활동을 일정에 담으면 마감일·마감 시각이 일정의 `start_date`·`start_time`이 된다), `start_time`·`end_time`('HH:MM', 시작일·종료일의 시각. 날짜 하나에 '17:00까지'만 있으면 그 시각이 `end_time`), `location`(공지에 적힌 장소 문구, 예: '미래혁신관 114호'), `buildings`(`[{id,name}]` 이 활동의 **관련 건물**: AI 가 활동마다 뽑은 건물 이름. `location` 과 다른 필드이며 공지의 `buildings` 와도 따로 판단한다. 세부 일정이 있으면 빈 배열이고 건물은 세부 일정마다), `alert_kind`, `is_primary`(대표 활동: 한 가지 일을 단계로 나눈 공지의 신청 활동, 공지당 최대 하나. 끝나는 날이 공지의 `deadline`), `sessions`, `saved`·`saved_event_id`(로그인 시). 공지 하나에 활동이 여러 개면 각각 '일정에 추가' 버튼을 둔다. `activities` 는 **시작일 순**(마감일만 있는 활동은 마감일 기준, 같은 날이면 시각 → 공지에 적힌 순서)으로 내려간다. 공지 자체의 `saved`·`saved_event_id`는 공지 단위로 담은 일정 또는 대표 활동을 담은 일정이 있을 때만 채워진다(다른 활동만 담았으면 false).
+응답에 `activities` 배열이 추가된다(없으면 `[]`). 각 항목: `id`, `title`(캘린더용 짧은 일정명), `start_date`·`end_date`(일정의 날짜 또는 기간. 마감일만 있으면 `start_date`는 null이고 `end_date`·`end_time`이 마감. 이 활동을 일정에 담으면 마감일·마감 시각이 일정의 `start_date`·`start_time`이 된다), `start_time`·`end_time`('HH:MM', 시작일·종료일의 시각. 날짜 하나에 '17:00까지'만 있으면 그 시각이 `end_time`), `location`(공지에 적힌 장소 문구, 예: '미래혁신관 114호'), `buildings`(`[{id,name}]` 이 활동의 **관련 건물**: AI 가 활동마다 뽑은 건물 이름. `location` 과 다른 필드이며 공지의 `buildings` 와도 따로 판단한다. 세부 일정이 있으면 빈 배열이고 건물은 세부 일정마다), `alert_kind`, `is_primary`(대표 활동: 한 가지 일을 단계로 나눈 공지의 신청 활동, 공지당 최대 하나. 끝나는 날이 공지의 `deadline`), `sessions`, `saved`·`saved_event_id`(로그인 시). 공지 하나에 활동이 여러 개면 각각 '일정에 추가' 버튼을 둔다. `activities` 는 **시작일 순**(마감일만 있는 활동은 마감일 기준, 같은 날이면 시각 → 공지에 적힌 순서)으로 내려간다. 공지 응답(목록·상세)의 `schedule_activity_id`는 공지의 '일정 추가' 버튼이 담는 활동 id다: 대표 활동(`is_primary`), 없으면 날짜가 있는 활동이 하나뿐일 때 그 활동, 그 외(활동이 없거나 여럿)는 null. 공지 자체의 `saved`·`saved_event_id`는 공지 단위로 담은 일정 또는 이 활동을 담은 일정이 있을 때만 채워진다(다른 활동만 담았으면 false).
 
 - **활동 하나는 일정 하나**(날짜 또는 기간 하나)다. 신청 기간, 합격자 발표, 행사 일시, 납부 기간처럼 날짜가 다른 일은 각각 별도의 활동이고, 각각 '일정에 추가'할 수 있다(제목에 '신청'·'접수'·'제출'이 붙은 활동이 신청 기간이다). 같은 일의 여러 회차만 `sessions` 로 묶는다. 이전 버전의 `apply_start`·`apply_end`·`apply_*_time` 필드는 삭제됐다.
 - **`sessions`(세부 일정)**: 같은 활동이 날짜·시간·건물을 달리해 여러 번 있을 때(일차별 정전, 건물별 단수) 활동은 하나로 두고 회차를 여기에 담는다. 항목: `start_date`, `end_date?`, `start_time?`, `end_time?`, `location?`(공지에 적힌 건물 원문), `campus_wide`(본교 전체), `buildings`(`[{id,name}]`, 건물 목록과 연결된 건물). 세부 일정이 있으면 활동의 `start_date`·`end_date` 는 세부 일정의 가장 이른/늦은 날이고 `start_time`·`end_time` 은 null. 없으면 `[]`.
@@ -91,7 +91,7 @@
 
 ### POST /me/events
 `{"activity_id": 7}` (활동의 일정명·날짜·시간·장소·세부 일정을 복사. 활동별로 따로 담김) 또는
-`{"post_id": 12}` (대표 활동이 있으면 그 활동이 담긴다 = `{"activity_id": …}`와 같은 일정. 없으면 공지 제목·마감일 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 활동/공지면 200과 기존 일정. 날짜가 없는 활동은 422.
+`{"post_id": 12}` (`schedule_activity_id` 의 활동이 담긴다 = `{"activity_id": …}`와 같은 일정. 없으면 공지 제목·마감일 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 활동/공지면 200과 기존 일정. 날짜가 없는 활동은 422.
 
 담은 일정은 `/schedule/month`·`/schedule/upcoming`·`/home` 에 나온다. 활동에 세부 일정(`sessions`)이 있으면 **세부 일정마다 한 줄**(같은 `id`)이 나오고, 각 줄에 `buildings`·`campus_wide`·`alert_kind` 가 붙는다. 이전 버전의 `phase` 필드는 삭제됐다. D-n 알림은 일정의 시작일에 보내고, 기간 일정(`end_date`가 있는 일정)은 끝나는 날에도 한 번 더 보낸다.
 
