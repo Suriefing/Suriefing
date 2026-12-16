@@ -116,5 +116,51 @@ onclick={() => {
 ## 5. 백엔드
 - 변경은 위 2번이 전부이고, 프롬프트·DB 구조는 바뀌지 않았습니다.
 
+---
+
+# 프론트 수정 사항 3: 세부 일정이 2개 이상인 활동은 '전체 담기' / '선택한 일정만 담기'
+
+> 대상 파일: `frontend/src/routes/notices/[id]/+page.svelte`(활동 카드), `frontend/src/lib/api/types.ts`·`real.ts`·`mock/index.ts`(`saveActivity`), `frontend/src/lib/stores/schedule.svelte.ts`(`toggleActivity`), `frontend/src/lib/schedule-actions.ts`, `frontend/src/lib/types.ts`·`api/mappers.ts`, `i18n/ko.ts`·`en.ts`
+> **백엔드 변경이 먼저 배포되어야 합니다.** 배포 전에는 `sessions[].id` 가 없으므로 아래 선택 UI 를 띄우지 마세요(`id` 가 없으면 기존처럼 한 버튼).
+
+## 1. 무엇이 문제인가
+- 건물별 단수·정전처럼 **활동 하나에 세부 일정(`sessions`)이 여러 줄** 붙은 공지(예: `/notices/629` 물탱크 청소, 줄 5개)는 활동을 담으면 **줄 전체가 일정에 들어갑니다.** 내 건물이 아닌 줄도 달력에 섞여 들어옵니다.
+- 활동 카드에서 **전체를 담을지, 필요한 줄만 고를지** 선택하게 합니다.
+
+## 2. 백엔드가 바꾼 것
+- 활동의 `sessions[]` 각 항목에 **`id`** 가 추가되었습니다(공지 응답).
+- `POST /me/events` 에 선택 항목 **`session_ids: number[]`** 가 추가되었습니다.
+  - `{ "activity_id": 5 }` → 지금처럼 세부 일정 **전체**를 담습니다.
+  - `{ "activity_id": 5, "session_ids": [11, 13] }` → 그 **세부 일정만** 담습니다. 일정의 기간은 고른 줄의 가장 이른 날~가장 늦은 날이고, 달력에는 고른 줄만 나옵니다.
+  - **422**: 그 활동의 세부 일정이 아닌 id, 빈 배열, 세부 일정이 없는 활동에 `session_ids` 를 보낸 경우.
+  - 같은 활동은 한 번만 담깁니다. **이미 담은 활동에 다시 보내면 기존 일정이 그대로 돌아옵니다(고른 줄이 바뀌지 않음).** 고른 줄을 바꾸려면 일정을 삭제하고 다시 담아야 합니다.
+- 일정 응답(`EventOut`)은 세부 일정이 있으면 줄마다 한 행으로 내려오는 기존 방식 그대로입니다.
+
+## 3. 프론트 수정
+### 3-1. 타입·API
+- `ActivitySession` 에 `id: string`(활동 id 와 같은 형식)을 추가하고 `mappers.ts` 에서 `sessions[].id` 를 매핑합니다.
+- `saveActivity(activityId, sessionIds?: string[])` 로 확장해서 `session_ids` 를 숫자 배열로 보냅니다(생략하면 보내지 않음). 목(mock)도 같은 시그니처로 맞춥니다.
+- `schedule.toggleActivity(activity, sessionIds?)` 와 `toggleActivitySchedule(activity, sessionIds?)` 도 선택 인자를 받아 그대로 넘깁니다. 담은 상태(`#savedActivities`)는 활동 단위라 바뀌지 않습니다.
+
+### 3-2. 활동 카드 버튼 (`notices/[id]/+page.svelte`)
+- **세부 일정이 0~1개인 활동**: 지금과 같은 `+ 추가` 버튼 하나입니다.
+- **세부 일정이 2개 이상이고 아직 안 담은 활동**: 버튼을 둘로 나눕니다.
+  - **`전체 담기`**: 바로 `toggleActivitySchedule(a)` (`session_ids` 없음).
+  - **`선택해서 담기`**: 카드 아래로 세부 일정 목록을 펼칩니다. 줄마다 체크박스와 `날짜(기간)·건물·장소` 를 보여 주고(`periodAt`, `sessionPlace` 재사용), 하단에 **`선택한 N개 담기`** 버튼을 둡니다. N 이 0이면 비활성화합니다. 누르면 `toggleActivitySchedule(a, 선택한 id들)`.
+    - 팔로우한 건물이 들어 있는 줄을 **미리 체크**해 두면 편합니다(`ActivitySession.buildings` 와 `followed` 건물 비교, 선택 사항).
+- **이미 담은 활동**: 지금처럼 `✓ 추가됨` 한 버튼이고, 누르면 일정이 빠집니다(선택 UI 는 띄우지 않습니다). 어떤 줄이 담겼는지까지는 응답에 없으니, 바꾸려면 빼고 다시 담도록 두면 됩니다.
+- 하단 버튼(`schedule_activity_id` 의 활동)이 세부 일정 2개 이상인 활동을 가리키면 **전체 담기**로 두거나, 활동 카드로 스크롤해 선택을 유도해도 됩니다(전체 담기가 가장 단순).
+- 문구는 `i18n` 에 새로 만드세요(예: `notice.addAll`=`전체 담기`, `notice.addSelected`=`선택해서 담기`, `notice.addNSelected`=`선택한 {n}개 담기`).
+
+### 3-3. 오류 처리
+- 422 가 오면(목록이 오래되어 세부 일정이 바뀐 경우 등) 기존 `retryLater` 토스트를 쓰고 공지를 다시 불러오면 됩니다.
+
+## 4. 확인 방법
+1. `/notices/629`(세부 일정 5줄): 활동 카드에 `전체 담기`·`선택해서 담기` 두 버튼이 보인다.
+2. `전체 담기` → 달력에 5줄이 들어간다.
+3. 일정에서 삭제 후 `선택해서 담기` → 2개만 체크하고 담으면 달력에 그 2줄만 보인다. 0개일 때는 담기 버튼이 비활성화된다.
+4. 담은 뒤 활동 카드는 `✓ 추가됨`이고, 누르면 빠진다.
+5. 세부 일정이 없거나 하나뿐인 활동은 기존 `+ 추가` 한 버튼이다.
+
 ## 끝나면
-위 **두 가지**(캠퍼스맵 건물 선택 해제, 활동 하나뿐인 공지의 하단 버튼)를 모두 반영했다면 **이 파일(`frontend/BACKEND_CHANGES.md`)을 삭제**하고 커밋하세요.
+위 **세 가지**(캠퍼스맵 건물 선택 해제, 활동 하나뿐인 공지의 하단 버튼, 세부 일정 선택 담기)를 모두 반영했다면 **이 파일(`frontend/BACKEND_CHANGES.md`)을 삭제**하고 커밋하세요.
