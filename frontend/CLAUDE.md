@@ -145,6 +145,7 @@ npm run format
 - 원본: `static/data/suwon_campusmap/<번호_건물명>/info.json` + `도면/*.png` (수원대 홈페이지 캠퍼스맵 수집본, 파일은 수정하지 않음)
 - [src/lib/floors.ts](src/lib/floors.ts): 우리 건물 id ↔ 데이터 폴더 매핑(23곳), 건물 선택 시 info.json 을 받아 층(B4…1F…RF)·호실·도면 핀으로 변환
   - 도면 위 호실 좌표는 원본 사이트 기준이라 `left - 180px` 해야 도면(960px) 좌표가 됨 (여러 도면에 겹쳐 확인)
+  - 좌표는 '도면을 폭 960px 로 줄인 화면' 기준 — 세로 비율은 `naturalHeight × 960 / naturalWidth` 로 나눈다. 미래혁신관 도면 11장만 폭이 960 이 아니라서 naturalHeight 로 나누면 라벨이 위로 쏠린다
   - 자리표시 호실(000)은 제외
 - [FloorGuide.svelte](src/lib/components/FloorGuide.svelte): 층 탭 + 도면(호실 번호 핀) + 호실 목록 + 건물 내 호실 검색. 모바일 전체 화면, 태블릿·PC 큰 창
 - 데이터에 도면이 없는 건물: 벨칸토아트센터·야외음악당·기숙사 (데이터 자체에 층 정보 없음)
@@ -211,8 +212,8 @@ static/manifest.webmanifest
   - og:image(`static/og-image.png`, 1200×630) 절대 주소: 빌드 환경변수 `SITE_URL` → 없으면 Vercel 의 `VERCEL_PROJECT_PRODUCTION_URL` → 없으면 `https://suriefing.com`
 - 좌우 스와이프는 [actions/swipe.ts](src/lib/actions/swipe.ts) (`use:swipe={{ onleft, onright }}`, 터치만) — 이용 가이드(단계)·학식(날)·달력(달)
 - 홈 공지 목록의 정렬·채널·검색어·세부 필터·불러온 목록은 [home.svelte.ts](src/lib/stores/home.svelte.ts) (페이지 밖)에 둔다 → 공지를 보고 돌아와도 그대로이고 스크롤도 되살아난다 (5분 지나면 새로 받음). 상세를 열면 `homeState.markRead` 로 목록의 읽음 점도 지운다
-- 홈 세부 필터: 맞춤만·중요/긴급만·읽지 않은 공지만은 항상 보이고, '저장한 공지만'과 대상자(+학년)는 검색창 오른쪽 필터 아이콘으로 펼친다(`homeState.filterOpen`, 기본 접힘, 필터 초기화와 무관). 접힌 채 켜진 필터가 있으면 아이콘에 개수 배지
-- 캠퍼스맵도 같은 방식: 선택한 건물·필터·검색어·지도 위치(확대 포함)·받아 둔 건물 목록은 [map.svelte.ts](src/lib/stores/map.svelte.ts). 지도 위치를 되살릴 때는 `CampusMap` 이 처음 맞춤(fitBounds)·선택 건물로 날아가기를 하지 않는다(`initialView`, 위치는 `onviewchange`). 로그인 상태·계정이 바뀌면 `reset()`. 메모리에만 두므로 새로고침하면 처음 상태
+- 홈 세부 필터: 맞춤만·중요/긴급만·읽지 않은 공지만은 항상 보이고, 검색창 오른쪽 필터 아이콘으로 펼치면 같은 줄 끝에 '저장한 공지만', 아래 줄에 대상자(+학년)가 나온다(`homeState.filterOpen`, 기본 접힘, 필터 초기화와 무관). 접힌 채 켜진 필터가 있으면 아이콘에 개수 배지
+- 캠퍼스맵도 같은 방식: 선택한 건물·필터·검색어·지도 위치(확대 포함)·받아 둔 건물 목록은 [map.svelte.ts](src/lib/stores/map.svelte.ts). 지도 위치를 되살릴 때는 `CampusMap` 이 처음 맞춤(fitBounds)·선택 건물로 날아가기를 하지 않는다(`initialView`, 위치는 `onviewchange`). 로그인 상태·계정이 바뀌면 `reset()`. 메모리에만 두므로 새로고침하면 처음 상태. 선택한 건물(마커·목록)을 다시 누르면 선택 해제 (지도 시점은 그대로)
 - 날짜 표기: 공지 게시일은 연도까지 `2026-11-26 (목)` (`formatDateYmd`, '게시' 글자 없이)
 - 일정 삭제는 확인창([DeleteEventDialog](src/lib/components/DeleteEventDialog.svelte)) — 같은 공지에서 담은 다른 일정(신청·발표·행사 등)이 있으면 '이 일정만 / 연관된 일정 모두'. 같은 일정의 세부 일정 줄은 그 일정과 함께 지워지고 연관 일정으로 세지 않는다
 - 대화상자는 [Modal.svelte](src/lib/components/Modal.svelte) 로 (모바일 하단 시트·PC 가운데 창, 바깥 클릭·Esc 로 닫힘). 이용 가이드·탈퇴·저장 안 함 확인이 쓴다
@@ -247,13 +248,16 @@ static/manifest.webmanifest
 주의할 점:
 
 - 공지 정렬 `importance` 는 서버 기준. 중요도는 `urgent`(긴급)·`required`(필수)·`recommended`·`normal` — '중요' 배지는 앞의 둘에만
-- **활동별 일정**: 공지 상세의 `activities` 가 있으면 공지 단위가 아니라 활동마다 `POST /me/events {activity_id}` 로 담는다 (상세 하단의 공지 단위 '일정에 추가' 버튼은 숨김)
+- **활동별 일정**: 공지 상세의 `activities` 가 있으면 공지 단위가 아니라 활동마다 `POST /me/events {activity_id}` 로 담는다 (하단 '일정에 추가' 버튼은 아래 `schedule_activity_id` 참고)
   - **활동 = 일정 하나** (2026-12-16~): 신청 기간·합격자 발표·행사 일시·납부 기간이 각각 별도 활동이다 (신청 기간은 제목에 '신청·접수·제출'). 신청 칸(`apply_*`)·일정의 `phase` 는 없어졌다
   - **마감일만 있는 활동**은 `start_date` 가 null 이고 `end_date`·`end_time` 이 마감 → 상세에 '마감 12.22 17:00'. 담으면 서버가 마감일을 일정의 시작일로 저장한다
   - 활동이 최대 15개까지 늘 수 있어 상세는 5개만 먼저 보여주고 '일정 N개 더 보기'
   - 활동에 **세부 일정**(`sessions`: 일차별 정전, 건물별 단수 등)이 있으면 일정 API 에서 활동이 **세부 일정마다 한 줄씩**(같은 id) 온다. 각 줄에 `buildings`·`campus_wide`·`alert_kind`
   - 그래서 일정 목록·달력의 `{#each}` key 와 중복 제거는 `id` 가 아니라 **`eventKey(e)`**(`#lib/types.ts`, 종류:id:날짜:시각:장소:건물)로 한다 — id 로 쓰면 key 중복 에러로 화면이 깨진다
   - `DELETE /me/events/{id}` 는 일정 전체(세부 일정 줄 포함)를 지운다
+  - **하단 '일정에 추가' 버튼**: 공지의 `schedule_activity_id`(대표 활동, 없으면 날짜 있는 활동이 하나뿐일 때 그 활동)가 있으면 그 활동을 담는다 — 활동 줄 버튼과 같은 상태(`isActivitySaved`)를 본다. 활동이 하나뿐이면 활동 줄 버튼은 숨긴다. 활동이 여럿이고 대표가 없으면 하단 버튼 없음. 예전에 공지 단위로 담은 일정은 하단 버튼으로 뺄 수 있다
+  - **세부 일정 골라 담기**: 세부 일정이 2개 이상(각 줄에 `id`)이고 아직 안 담은 활동은 '전체 담기' / '선택해서 담기'(체크 → `POST /me/events {activity_id, session_ids}`). 팔로우한 건물이 든 줄은 미리 체크(캠퍼스맵 건물 목록을 받아 둔 경우). 담은 뒤 고른 줄을 바꾸려면 빼고 다시 담는다. 실패(422)하면 공지를 다시 받는다
+  - **세부 일정 이름**(`sessions[].label`, 일정의 `session_label`: '1차'·'2회차'·공연 이름): [SessionLabel](src/lib/components/SessionLabel.svelte) 작은 칩으로 덧붙인다 — 일정 제목에 합치지 않고, 없으면(건물별 일정표) 아무것도 안 그린다. 달력 칸 안에는 생략
 - **공지 별표 저장**: `PUT·DELETE /posts/{id}/bookmark`, 공지 응답의 `bookmarked`, `GET /posts?bookmarked=true`. 목록·상세의 별 버튼은 [bookmarks.svelte.ts](src/lib/stores/bookmarks.svelte.ts) (누르면 바로 반영, 실패하면 되돌림)
 - **대상자 필터**: `GET /posts?affiliation=staff&affiliation=grad&grade=1` (쿼리 반복, 합집합 + 대상 제한 없는 공지 포함). 재학생(`undergrad`)을 고르면 학년 칩(1~4·초과학기)
 - 새 공지 묶음 알림은 `/?unread=1` 로 홈을 연다 → 홈이 로그인 확인 후 '읽지 않은 공지만'을 켜고 목록으로 스크롤, 주소의 쿼리는 지운다

@@ -192,6 +192,10 @@ const en: Record<MessageKey, string> = {
 	'notice.removeSchedule': 'Remove from schedule',
 	'notice.chipAdd': 'Add',
 	'notice.chipAdded': 'Added',
+	'notice.addAll': 'Add all',
+	'notice.addSelected': 'Choose',
+	'notice.addNSelected': 'Add {n} selected',
+	'notice.pickSessions': 'Choose dates to add',
 	'notice.original': 'View original',
 	'notice.fallbackTitle': 'Notice',
 

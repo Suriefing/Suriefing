@@ -101,11 +101,14 @@ class Schedule {
 			: activity.saved;
 	}
 
-	/** 공지 안의 활동을 일정에 담거나 뺀다 (신청 기간·활동 기간 두 줄이 같이 생기고 같이 지워진다) */
-	async toggleActivity(activity: NoticeActivity): Promise<boolean> {
+	/**
+	 * 공지 안의 활동을 일정에 담거나 뺀다 (세부 일정 줄은 같이 생기고 같이 지워진다).
+	 * 담을 때 sessionIds 를 주면 그 세부 일정만 담는다
+	 */
+	async toggleActivity(activity: NoticeActivity, sessionIds?: string[]): Promise<boolean> {
 		const wasSaved = this.isActivitySaved(activity);
 		if (!wasSaved) {
-			const event = await api.saveActivity(activity.id);
+			const event = await api.saveActivity(activity.id, sessionIds);
 			this.#savedActivities[activity.id] = event.id;
 		} else {
 			const id =

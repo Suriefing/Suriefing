@@ -12,6 +12,7 @@
 	import { chunk, layoutWeek } from '#lib/utils/calendar.ts';
 	import { swipe } from '#lib/actions/swipe.ts';
 	import DeleteEventDialog from '#lib/components/DeleteEventDialog.svelte';
+	import SessionLabel from '#lib/components/SessionLabel.svelte';
 	import { rise, stagger } from '#lib/motion.ts';
 	import {
 		addDays,
@@ -269,15 +270,17 @@
 										: 'bg-accent'}"
 								></span>
 								<div class="min-w-0 flex-1">
-									{#if e.postId}
-										<a
-											href={resolve('/notices/[id]', { id: e.postId })}
-											class="block truncate text-[14.5px] font-semibold hover:underline"
-											>{e.title}</a
-										>
-									{:else}
-										<p class="truncate text-[14.5px] font-semibold">{e.title}</p>
-									{/if}
+									<p class="flex min-w-0 items-center gap-1.5">
+										{#if e.postId}
+											<a
+												href={resolve('/notices/[id]', { id: e.postId })}
+												class="truncate text-[14.5px] font-semibold hover:underline">{e.title}</a
+											>
+										{:else}
+											<span class="truncate text-[14.5px] font-semibold">{e.title}</span>
+										{/if}
+										<SessionLabel label={e.sessionLabel} />
+									</p>
 									<p class="mt-0.5 text-[12.5px] text-fg-3 tabular">
 										{detail(e)}
 									</p>

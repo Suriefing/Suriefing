@@ -7,13 +7,15 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
+	import SessionLabel from '#lib/components/SessionLabel.svelte';
 	import { rise } from '#lib/motion.ts';
 	import { toggleActivitySchedule, toggleNoticeSchedule } from '#lib/schedule-actions.ts';
 	import { bookmarks } from '#lib/stores/bookmarks.svelte.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
-	import type { ActivitySession, Notice } from '#lib/types.ts';
+	import type { ActivitySession, Notice, NoticeActivity } from '#lib/types.ts';
 	import { homeState } from '#lib/stores/home.svelte.ts';
+	import { mapState } from '#lib/stores/map.svelte.ts';
 	import {
 		daysUntil,
 		ddayLabel,
@@ -25,15 +27,18 @@
 	let notice = $state<Notice | null>(null);
 	let failed = $state(false);
 
+	/** 다시 받기 (세부 일정이 바뀌어 담기가 실패했을 때) */
+	let reloadKey = $state(0);
 	$effect(() => {
 		const id = page.params.id!;
+		const silent = reloadKey > 0;
 		let stale = false;
-		notice = null;
+		if (!silent) notice = null;
 		failed = false;
 		api
 			.getNotice(id)
 			.then((n) => !stale && (notice = n))
-			.catch(() => !stale && (failed = true));
+			.catch(() => !stale && !silent && (failed = true));
 		return () => (stale = true);
 	});
 
@@ -47,7 +52,6 @@
 		}
 	});
 
-	const added = $derived(notice ? schedule.isSaved(notice) : false);
 	const badge = $derived(
 		notice?.importance === 'urgent' || notice?.importance === 'required' ? notice.importance : null
 	);
@@ -75,6 +79,67 @@
 
 	/** 활동이 있는 공지는 공지 단위가 아니라 활동마다 일정에 담는다 */
 	const activities = $derived(notice?.activities ?? []);
+
+	/** 하단 '일정에 추가' 버튼이 담는 활동 (대표 활동, 또는 날짜 있는 활동이 하나뿐일 때 그 활동) */
+	const scheduleActivity = $derived(activities.find((a) => a.id === notice?.scheduleActivityId));
+	/** 예전에 공지 단위로 담아 둔 일정 (대표 활동을 정하기 전) — 하단 버튼으로 뺄 수 있게 */
+	const legacySaved = $derived(
+		!!notice && !!scheduleActivity && !scheduleActivity.saved && schedule.isSaved(notice)
+	);
+	/** 하단 버튼의 담김 상태 — 담는 대상이 활동이면 활동 줄 버튼과 같은 상태를 본다 */
+	const added = $derived(
+		scheduleActivity
+			? schedule.isActivitySaved(scheduleActivity) || legacySaved
+			: notice
+				? schedule.isSaved(notice)
+				: false
+	);
+
+	function toggleBottom() {
+		if (!notice) return;
+		if (scheduleActivity && !legacySaved) toggleActivity(scheduleActivity);
+		else toggleNoticeSchedule(notice);
+	}
+
+	async function toggleActivity(a: NoticeActivity, sessionIds?: string[]) {
+		if (!(await toggleActivitySchedule(a, sessionIds))) reloadKey++;
+	}
+
+	/** 활동이 하나뿐이고 하단 버튼이 그 활동을 담으면 활동 줄 버튼은 숨긴다 (같은 버튼이 두 개) */
+	const rowButtonHidden = (a: NoticeActivity) =>
+		activities.length === 1 && a.id === notice?.scheduleActivityId;
+
+	/** 세부 일정이 둘 이상이면 전체 / 골라서 담는다 (세부 일정 id 가 있어야 — 백엔드 배포 전에는 없다) */
+	const canPick = (a: NoticeActivity) =>
+		a.sessions.length >= 2 && a.sessions.every((x) => x.id) && !schedule.isActivitySaved(a);
+
+	/** 세부 일정을 고르는 중인 활동과 고른 세부 일정 id */
+	let picking = $state<string | null>(null);
+	let picked = $state<string[]>([]);
+
+	function startPicking(a: NoticeActivity) {
+		picking = a.id;
+		// 팔로우한 건물이 들어 있는 줄은 미리 골라 둔다 (캠퍼스맵에서 건물 목록을 받아 둔 경우)
+		const followed = new Set(
+			(mapState.buildings ?? [])
+				.filter((b) => b.followed && b.apiId !== undefined)
+				.map((b) => b.apiId)
+		);
+		picked = a.sessions
+			.filter((x) => x.buildings.some((b) => followed.has(b.id)))
+			.map((x) => x.id!);
+	}
+
+	function togglePicked(id: string) {
+		picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+	}
+
+	async function addPicked(a: NoticeActivity) {
+		const ids = a.sessions.map((x) => x.id!).filter((id) => picked.includes(id));
+		if (!ids.length) return;
+		picking = null;
+		await toggleActivity(a, ids);
+	}
 
 	/** 12.1 – 12.5 / ~ 12.5 / 12.1 */
 	function period(start?: string, end?: string) {
@@ -106,6 +171,13 @@
 	let expanded = $state(false);
 	const longContent = $derived((notice?.content?.length ?? 0) > 420);
 </script>
+
+{#snippet sessionLine(x: ActivitySession)}
+	<!-- 세부 일정 한 줄: [구분 이름] 날짜·시각 건물·장소 -->
+	<SessionLabel label={x.label} />
+	<span class="shrink-0">{periodAt(x.startDate, x.endDate, x.startTime, x.endTime)}</span>
+	<span class="min-w-0 truncate text-fg-3">{sessionPlace(x)}</span>
+{/snippet}
 
 <!-- 공지 상세 제목: '공지 | {공지 제목}' (불러오기 전에는 '공지 | Suriefing') -->
 <Seo
@@ -228,23 +300,78 @@
 										{/if}
 									</dl>
 									<!-- 세부 일정: 같은 활동이 날짜·시간·건물을 달리해 여러 번 (일차별 정전, 건물별 단수 등) -->
-									{#if a.sessions.length}
+									{#if a.sessions.length && picking === a.id}
+										<!-- 골라서 담기: 줄마다 체크 -->
+										<fieldset class="mt-2 rounded-xl bg-canvas px-1.5 py-1">
+											<legend class="sr-only">{t('notice.pickSessions')}</legend>
+											{#each a.sessions as x, i (x.id ?? i)}
+												<label
+													class="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] text-fg-2 tabular hover:bg-subtle"
+												>
+													<input
+														type="checkbox"
+														checked={picked.includes(x.id!)}
+														onchange={() => togglePicked(x.id!)}
+														class="size-4 shrink-0 accent-[var(--brand)]"
+													/>
+													{@render sessionLine(x)}
+												</label>
+											{/each}
+										</fieldset>
+										<div class="mt-2 flex gap-2">
+											<button
+												type="button"
+												onclick={() => (picking = null)}
+												class="h-9 rounded-full px-3.5 text-[13px] font-medium text-fg-2 hover:bg-subtle"
+											>
+												{t('common.cancel')}
+											</button>
+											<button
+												type="button"
+												disabled={!picked.length}
+												onclick={() => addPicked(a)}
+												class="h-9 rounded-full bg-brand px-4 text-[13px] font-semibold text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
+											>
+												{t('notice.addNSelected', { n: picked.length })}
+											</button>
+										</div>
+									{:else if a.sessions.length}
 										<ul class="mt-2 space-y-1 rounded-xl bg-canvas px-3 py-2">
-											{#each a.sessions as x, i (i)}
-												<li class="flex gap-2 text-[12.5px] text-fg-2 tabular">
-													<span class="shrink-0"
-														>{periodAt(x.startDate, x.endDate, x.startTime, x.endTime)}</span
-													>
-													<span class="min-w-0 truncate text-fg-3">{sessionPlace(x)}</span>
+											{#each a.sessions as x, i (x.id ?? i)}
+												<li class="flex items-center gap-2 text-[12.5px] text-fg-2 tabular">
+													{@render sessionLine(x)}
 												</li>
 											{/each}
 										</ul>
+										<!-- 세부 일정이 둘 이상이면 전체 / 골라서 담기 -->
+										{#if dated && canPick(a)}
+											<div class="mt-2 flex gap-2">
+												{#if !rowButtonHidden(a)}
+													<button
+														type="button"
+														onclick={() => toggleActivity(a)}
+														class="flex h-8 items-center gap-1 rounded-full border border-line-strong px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:border-fg-3 hover:text-fg"
+													>
+														<Icon name="plus" size={14} stroke={2.2} />
+														{t('notice.addAll')}
+													</button>
+												{/if}
+												<button
+													type="button"
+													onclick={() => (session.authed ? startPicking(a) : toggleActivity(a))}
+													class="flex h-8 items-center gap-1 rounded-full border border-line-strong px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:border-fg-3 hover:text-fg"
+												>
+													<Icon name="check" size={14} stroke={2.2} />
+													{t('notice.addSelected')}
+												</button>
+											</div>
+										{/if}
 									{/if}
 								</div>
-								{#if dated}
+								{#if dated && !rowButtonHidden(a) && !canPick(a)}
 									<button
 										type="button"
-										onclick={() => toggleActivitySchedule(a)}
+										onclick={() => toggleActivity(a)}
 										aria-pressed={saved}
 										aria-label="{a.title} {saved
 											? t('notice.removeSchedule')
@@ -319,11 +446,11 @@
 			<div
 				class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] -mx-4 mt-8 flex gap-2 border-t border-line bg-canvas/90 px-4 py-3 backdrop-blur-xl md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none"
 			>
-				<!-- 활동이 있으면 활동마다 담고, 날짜(마감일)가 없는 공지는 담을 수 없으니 숨긴다 (이미 담았으면 뺄 수 있게) -->
-				{#if !activities.length && (notice.deadline || added)}
+				<!-- 하단 버튼: 대표 활동(schedule_activity_id)이 있으면 그 활동을, 활동이 없으면 마감일로 공지를 담는다. 활동이 여럿이고 대표가 없으면 숨김 (이미 담았으면 뺄 수 있게) -->
+				{#if scheduleActivity || (!activities.length && notice.deadline) || added}
 					<button
 						type="button"
-						onclick={() => notice && toggleNoticeSchedule(notice)}
+						onclick={toggleBottom}
 						aria-pressed={added}
 						class="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl text-[15px] font-semibold transition-colors md:flex-none md:px-6
 						{added ? 'bg-brand-soft text-fg' : 'bg-brand text-on-brand hover:bg-brand-hover'}"

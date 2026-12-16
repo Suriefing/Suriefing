@@ -29,5 +29,14 @@ export function reveal(
 	return slide(node, { duration, easing: cubicOut });
 }
 
+/** 제자리에서 살짝 나타난다 (같은 줄에 붙는 버튼 등) — 동작 줄이기면 바로 */
+export function appear(
+	_node: Element,
+	{ duration = 150 }: { duration?: number } = {}
+): TransitionConfig {
+	if (prefersReducedMotion.current) return { duration: 0 };
+	return { duration, css: (t) => `opacity: ${t}` };
+}
+
 /** 목록에서 i 번째 항목의 지연 시간 — 앞쪽 몇 개만 차례로, 나머지는 함께 (너무 길어지지 않게) */
 export const stagger = (i: number, step = 30, max = 8) => Math.min(i, max) * step;
