@@ -39,5 +39,82 @@ function onBuildingClick(id: string) {
 ## 5. 백엔드
 - 변경 없음. 건물 데이터 API는 그대로입니다.
 
+---
+
+# 프론트 수정 사항 2: 활동이 하나뿐인 공지도 하단 '일정에 추가' 버튼 보이기
+
+> 대상 파일: `frontend/src/routes/notices/[id]/+page.svelte`, `frontend/src/lib/types.ts`, `frontend/src/lib/api/mappers.ts`, (필요하면) `frontend/src/lib/schedule-actions.ts`·`stores/schedule.svelte.ts`
+> **백엔드 변경이 먼저 배포되어야 새 필드가 내려옵니다.** 배포 전에는 필드가 없으므로 아래 조건이 거짓이 되어 기존 동작 그대로입니다.
+
+## 1. 무엇이 문제인가
+- 공지 상세 하단의 **'일정에 추가'(공지 단위) 버튼**은 지금 `!activities.length && (notice.deadline || added)` 일 때만 보입니다. 활동이 하나라도 있으면 숨겨집니다.
+- 그래서 **활동이 하나뿐인 공지**(예: 행사 하나만 안내한 학술대회 공지 — `/notices/582`)는 마감일이 없어서 하단 버튼이 없고, 활동 줄의 작은 `+ 추가` 버튼만 남습니다.
+- 용어: **활동 줄 버튼** = 공지의 '활동별 일정' 목록에서 각 활동 오른쪽에 있는 작은 `+ 추가`/`✓ 추가됨` 버튼(`toggleActivitySchedule`). **하단 버튼** = 화면 아래 큰 `일정에 추가` 버튼(`toggleNoticeSchedule`).
+- 바라는 동작: 활동이 하나뿐이면 신청이 아니어도 하단 버튼이 보이고, 누르면 그 활동이 일정에 담긴다.
+
+## 2. 백엔드가 바꾼 것
+- 공지 응답(목록·상세)에 **`schedule_activity_id`** 가 추가되었습니다. 하단 버튼이 담는 활동의 id입니다.
+  - 대표 활동(`activities[].is_primary`)이 있으면 그 활동.
+  - 없으면 날짜가 있는 활동이 **정확히 하나**일 때 그 활동.
+  - 활동이 없거나 여럿(뉴스레터 등)이고 대표 활동이 없으면 **`null`**.
+- `POST /me/events {post_id}` 는 이 활동을 담습니다(= `{activity_id}` 로 담은 것과 같은 일정이라 두 번 담기지 않습니다). 응답 일정의 `activity_id` 가 채워집니다.
+- 공지의 `saved`·`saved_event_id` 는 **공지 단위로 담은 일정** 또는 **이 활동을 담은 일정**이 있을 때만 채워집니다(다른 활동만 담았으면 `false`).
+- 마감일(`deadline`)은 바뀌지 않습니다. 행사만 있는 공지는 계속 `deadline: null` 입니다.
+
+## 3. 프론트 수정
+### 3-1. 타입·매핑
+- `Notice` 타입에 `scheduleActivityId?: string | null` 을 추가하고(활동 `id` 와 같은 형식으로 — 활동 id 를 문자열로 바꿔 쓰고 있으면 `String(...)`), `mappers.ts` 에서 `schedule_activity_id` 를 매핑합니다.
+
+### 3-2. 하단 버튼 보이는 조건 (`notices/[id]/+page.svelte`)
+```svelte
+const scheduleActivity = $derived(
+  notice?.activities?.find((a) => a.id === notice.scheduleActivityId)
+);
+```
+- 기존 `{#if !activities.length && (notice.deadline || added)}` 를 다음으로 바꿉니다.
+```svelte
+{#if scheduleActivity || (!activities.length && notice.deadline) || added}
+```
+  - 활동이 여럿이고 대표 활동이 없는 공지는 지금처럼 하단 버튼이 없습니다.
+  - `added` 는 이미 담은 일정을 뺄 수 있게 남겨 둡니다(공지 단위로 담은 예전 일정 포함).
+
+### 3-3. 담김 상태와 클릭 동작을 맞추기 (중요)
+스토어가 '공지로 담음'(`#saved`)과 '활동으로 담음'(`#savedActivities`)을 따로 관리해서, 하단 버튼으로 담아도 활동 줄 버튼은 새로고침 전까지 '추가됨'으로 안 바뀔 수 있습니다. 하단 버튼이 담는 대상이 활동이므로 **활동 쪽 상태를 기준으로** 합니다.
+```ts
+// 하단 버튼이 담는 활동이 있으면 그 활동의 상태로, 없으면 지금처럼 공지 상태로
+const added = $derived(
+  scheduleActivity ? schedule.isActivitySaved(scheduleActivity) : notice ? schedule.isSaved(notice) : false
+);
+```
+```svelte
+onclick={() => {
+  if (!notice) return;
+  if (scheduleActivity) toggleActivitySchedule(scheduleActivity);   // 활동 줄 버튼과 같은 동작·같은 상태
+  else toggleNoticeSchedule(notice);
+}}
+```
+- 이렇게 하면 하단 버튼과 활동 줄 버튼이 같은 상태를 보고 같이 바뀝니다.
+- 예전에 **공지 단위로 담아 둔 일정**이 있는 공지(`notice.saved` 가 `true` 인데 `scheduleActivity.saved` 는 `false`)는 드물지만 존재합니다. 이 경우 하단 버튼이 '추가됨'으로 보이지 않고 한 번 더 누르면 활동이 또 담길 수 있어서, 위 `added` 를 `schedule.isActivitySaved(scheduleActivity) || (notice.saved && !scheduleActivity.saved)` 로 두고, 이때 누르면 `toggleNoticeSchedule(notice)` 로 예전 일정을 뺄 수 있게 하는 것이 안전합니다(선택).
+
+### 3-4. 활동이 하나뿐일 때 활동 줄 버튼은 숨기기 (권장)
+같은 활동을 가리키는 버튼이 하단과 활동 줄에 둘 다 있으면 중복이라 어색합니다. 활동이 하나뿐이고 그 활동이 하단 버튼의 대상이면 **활동 줄 버튼을 숨기세요**.
+```svelte
+{#if dated && !(activities.length === 1 && a.id === notice.scheduleActivityId)}
+  <!-- 기존 활동 줄 버튼 -->
+{/if}
+```
+- 활동이 여럿인 공지(대표 활동이 있는 경우 포함)는 활동 줄 버튼을 그대로 둡니다.
+- 둘 다 두는 것도 동작에는 문제 없습니다(3-3 을 지켰다면 상태가 같이 바뀝니다). 디자인 판단에 맞추세요.
+
+## 4. 확인 방법
+1. **활동 하나, 마감일 없음**(예: 행사 하나만 안내한 공지): 하단 `일정에 추가` 버튼이 보이고, 누르면 그 활동이 일정에 들어가며 버튼이 '일정에 추가됨'으로 바뀐다. 다시 누르면 빠진다. 일정 탭에 활동 제목·날짜·시각·장소로 보인다.
+2. **활동 여럿 + 대표 활동**(신청 → 발표 → 납부): 하단 버튼이 신청 활동을 담고, 그 활동의 줄 버튼도 같이 '추가됨'으로 바뀐다(새로고침 없이).
+3. **활동 여럿, 대표 활동 없음**(뉴스레터): 하단 버튼이 없고 활동 줄 버튼만 있다.
+4. **활동 없음 + 마감일**: 지금처럼 하단 버튼이 마감일로 담는다.
+5. 비로그인 상태에서 누르면 기존처럼 로그인 안내 토스트가 나온다.
+
+## 5. 백엔드
+- 변경은 위 2번이 전부이고, 프롬프트·DB 구조는 바뀌지 않았습니다.
+
 ## 끝나면
-위를 모두 반영했다면 **이 파일(`frontend/BACKEND_CHANGES.md`)을 삭제**하고 커밋하세요.
+위 **두 가지**(캠퍼스맵 건물 선택 해제, 활동 하나뿐인 공지의 하단 버튼)를 모두 반영했다면 **이 파일(`frontend/BACKEND_CHANGES.md`)을 삭제**하고 커밋하세요.
