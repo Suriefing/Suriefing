@@ -39,7 +39,7 @@ def _add_activity(activity_id: int, response: Response, user: User, db: Session)
     return mine_event(ev, today_kst())
 
 
-@router.post('', response_model=EventOut, status_code=status.HTTP_201_CREATED, summary='일정 담기(공지의 "+ 일정" 버튼 또는 직접 추가)')
+@router.post('', response_model=EventOut, status_code=status.HTTP_201_CREATED, summary='일정 담기(공지의 "+ 일정" 버튼은 대표 활동을 담는다 / 활동 버튼 / 직접 추가)')
 def add_event(body: EventCreateIn, response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     title, start, end = body.title, body.start_date, body.end_date
     if body.activity_id is not None:
@@ -48,11 +48,14 @@ def add_event(body: EventCreateIn, response: Response, user: User = Depends(get_
         post = db.get(Post, body.post_id)
         if post is None:
             raise HTTPException(404, '공지를 찾을 수 없습니다.')
-        existing = db.scalar(select(UserEvent).where(UserEvent.user_id == user.id, UserEvent.post_id == post.id,
-                                                    UserEvent.activity_id.is_(None)))
-        if existing:  # 이미 담음: 그대로 돌려준다(멱등)
+        legacy = db.scalar(select(UserEvent).where(UserEvent.user_id == user.id, UserEvent.post_id == post.id,
+                                                  UserEvent.activity_id.is_(None)))
+        if legacy:  # 이미 담음(대표 활동이 생기기 전에 담은 공지 일정 포함): 그대로 돌려준다(멱등)
             response.status_code = status.HTTP_200_OK
-            return mine_event(existing, today_kst())
+            return mine_event(legacy, today_kst())
+        primary = next((a for a in post.activities if a.is_primary), None)
+        if primary:   # 공지의 '일정 추가'는 대표 활동(주로 신청 기간)을 담는다
+            return _add_activity(primary.id, response, user, db)
         title, start = title or post.title, start or post.deadline
     if not title or start is None:
         raise HTTPException(422, '제목과 날짜가 필요합니다. (마감일이 없는 공지는 start_date를 직접 보내세요)')

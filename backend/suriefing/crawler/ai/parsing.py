@@ -41,13 +41,13 @@ class AiActivity(BaseModel):
     alert_kind: AlertKind | None
     buildings: list[str]            # 이 활동과 관련된 건물(활동이 열리거나 영향받는 건물). 세부 일정(sessions)이 있으면 빈 목록
     sessions: list[AiSession]
+    is_primary: bool                # 대표 활동(공지당 최대 1개): 한 가지 일을 단계로 나눈 공지의 신청 활동. 끝나는 날이 공지의 마감일이 된다
 
 
 class AiResult(BaseModel):
     category: Category
     importance: Importance
     summary: str
-    deadline: date | None
     target: AiTarget
     buildings: list[str]            # 이 공지와 관련된 캠퍼스 건물(목록의 이름으로). 없으면 빈 목록
     activities: list[AiActivity]
@@ -62,15 +62,8 @@ MAX_SESSIONS = 20
 _TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
 
 
-def _deadline(value: date | None, posted: date) -> date | None:
-    """게시일 -1일 ~ +1년 범위를 벗어난 날짜는 모델의 연도 착각으로 보고 버린다."""
-    if value is None:
-        return None
-    return value if posted - timedelta(days=1) <= value <= posted + timedelta(days=366) else None
-
-
 def _in_range(value: date | None, posted: date) -> date | None:
-    """게시일 -30일 ~ +1년 범위 밖이면 연도 착각으로 보고 버린다(활동일은 게시일 이전일 수도 있어 마감보다 느슨하게)."""
+    """게시일 -30일 ~ +1년 범위 밖이면 연도 착각으로 보고 버린다(활동일은 게시일 이전일 수도 있어 느슨하게)."""
     if value is None:
         return None
     return value if posted - timedelta(days=30) <= value <= posted + timedelta(days=366) else None
@@ -152,7 +145,7 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
         out.append(ActivityIn(
             title=title, start_date=start, end_date=end if start is None else _clean_end(start, end), start_time=start_time if start else None,
             end_time=end_time, location=location, alert_kind=alert_kind,
-            buildings=[] if sessions else _names(a.buildings)[:MAX_ACTIVITY_BUILDINGS], sessions=sessions))
+            buildings=[] if sessions else _names(a.buildings)[:MAX_ACTIVITY_BUILDINGS], sessions=sessions, is_primary=a.is_primary))
         if len(out) >= MAX_ACTIVITIES:
             break
     return out
@@ -166,6 +159,5 @@ def to_analysis(result: AiResult, item: AnalysisInput, model: str) -> Analysis:
                     shuttle_only=t.shuttle_only)
     summary = re.sub(r'\s+', ' ', result.summary).strip()[:200] or item.title
     activities = to_activities(result.activities, item.posted_date)
-    deadline = _deadline(result.deadline, item.posted_date)
-    return Analysis(category=result.category, importance=result.importance, summary=summary, deadline=deadline, target=target,
+    return Analysis(category=result.category, importance=result.importance, summary=summary, target=target,
                     buildings=_names(result.buildings)[:MAX_BUILDINGS], activities=activities, model=model)

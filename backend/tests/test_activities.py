@@ -15,12 +15,12 @@ ITEM = AnalysisInput(channel_key='notice_main', channel_name='통합공지', tit
 
 def _act(**kw) -> AiActivity:
     base = dict(title='진로 특강', start_date=None, end_date=None,
-                start_time=None, end_time=None, location=None, alert_kind=None, buildings=[], sessions=[])
+                start_time=None, end_time=None, location=None, alert_kind=None, buildings=[], sessions=[], is_primary=False)
     return AiActivity(**{**base, **kw})
 
 
-def _analysis(acts, deadline=None):
-    r = AiResult(category=Category.EVENT, importance=Importance.RECOMMENDED, summary='요약', deadline=deadline, buildings=[], activities=acts,
+def _analysis(acts):
+    r = AiResult(category=Category.EVENT, importance=Importance.RECOMMENDED, summary='요약', buildings=[], activities=acts,
                  target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False))
     return to_analysis(r, ITEM, 'test')
 
@@ -31,12 +31,34 @@ def test_AI_활동_결과를_정리한다():
         _act(title='날짜 없음'),                                                         # 날짜가 없으면 버림
         _act(title='연도 착각', start_date=date(2020, 1, 1)),                            # 범위 밖 날짜만 있으면 버림
         _act(title='뒤집힌 기간', start_date=date(2026, 12, 9), end_date=date(2026, 12, 5)),
-    ], deadline=date(2026, 12, 10))
+    ])
     assert [x.title for x in a.activities] == ['진로 특강', '뒤집힌 기간']
     first = a.activities[0]
     assert first.start_time == '14:00' and first.end_time is None and first.location == '미래혁신관 111호'   # 잘못된 시간 제거, 공백 정리
     assert a.activities[1].end_date is None                                                                # 시작보다 빠른 종료일은 버림
-    assert a.deadline == date(2026, 12, 10)
+    assert a.deadline is None                                                                              # 대표 활동이 없으면 마감일도 없다
+
+
+def test_대표_활동의_끝나는_날이_공지의_마감일이다():
+    a = _analysis([
+        _act(title='재입학 신청', start_date=date(2026, 12, 10), end_date=date(2026, 12, 14), end_time='17:00', is_primary=True),
+        _act(title='재입학 합격자 발표', start_date=date(2026, 12, 20)),
+        _act(title='재입학생 등록금 납부', start_date=date(2026, 12, 22), end_date=date(2026, 12, 24), is_primary=True),   # 대표는 하나만
+    ])
+    assert [x.is_primary for x in a.activities] == [True, False, False]
+    assert a.deadline == date(2026, 12, 14)
+    one_day = _analysis([_act(title='접수', start_date=date(2026, 12, 11), is_primary=True)])
+    assert one_day.deadline == date(2026, 12, 11)                                   # 하루짜리면 그날이 마감일
+
+
+def test_대표_활동이_날짜가_없어_버려지면_대표도_없다():
+    a = _analysis([_act(title='신청', is_primary=True), _act(title='발표', start_date=date(2026, 12, 20))])
+    assert [x.title for x in a.activities] == ['발표'] and a.deadline is None and not any(x.is_primary for x in a.activities)
+
+
+def test_대표_활동이_없으면_규칙_기반_마감일을_그대로_둔다():
+    from suriefing.shared.schemas.ingest import Analysis
+    assert Analysis(deadline=date(2026, 12, 5)).deadline == date(2026, 12, 5)
 
 
 def _post_with_activities(client, internal):
@@ -64,7 +86,7 @@ def test_활동별로_일정에_담고_달력에_각각_나온다(client, intern
     assert client.post('/me/events', json={'activity_id': 9999}, headers=auth).status_code == 404
 
     detail = client.get(f'/posts/{pid}', headers=auth).json()
-    assert [a['saved'] for a in detail['activities']] == [True, True, False] and detail['saved'] is True
+    assert [a['saved'] for a in detail['activities']] == [True, True, False] and detail['saved'] is False   # 대표 활동이 없는 공지는 활동을 담아도 공지 단위로는 담은 것이 아니다
 
     t = today_kst()
     mine = [e for e in client.get('/schedule/upcoming', headers=auth).json() if e['kind'] == 'mine']
@@ -80,6 +102,55 @@ def test_활동별로_일정에_담고_달력에_각각_나온다(client, intern
     assert client.delete(f"/me/events/{r.json()['id']}", headers=auth).status_code == 204
     assert all(e['activity_id'] != a1['id'] for e in client.get('/schedule/upcoming', headers=auth).json())
     assert client.get(f'/posts/{pid}', headers=auth).json()['activities'][0]['saved'] is False
+
+
+def _recheck_post(client, internal, external_id='20', primary=True, deadline=None):
+    """재입학처럼 한 가지 일을 신청 → 발표 → 납부로 나눈 공지. 신청이 대표 활동이다."""
+    t = today_kst()
+    acts = [dict(title='재입학 신청', start_date=t.isoformat(), end_date=(t + timedelta(days=4)).isoformat(), end_time='17:00', is_primary=primary),
+            dict(title='재입학 합격자 발표', start_date=(t + timedelta(days=10)).isoformat()),
+            dict(title='재입학생 등록금 납부', start_date=(t + timedelta(days=20)).isoformat(), end_date=(t + timedelta(days=22)).isoformat())]
+    body = dict(channel_key='dorm', external_id=external_id, title='재입학 안내', url='https://x/r', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(category='학사', importance='required', summary='요약', deadline=deadline, target=dict(), model='t', activities=acts))
+    return client.post('/internal/posts', json=body, headers=internal).json()['id']
+
+
+def test_공지의_일정_추가는_대표_활동을_담고_마감일은_대표_활동의_끝나는_날이다(client, internal, auth):
+    t = today_kst()
+    pid = _recheck_post(client, internal, deadline=(t + timedelta(days=99)).isoformat())      # 보낸 마감일은 무시되고 대표 활동이 정한다
+    detail = client.get(f'/posts/{pid}', headers=auth).json()
+    assert detail['deadline'] == (t + timedelta(days=4)).isoformat() and detail['d_day'] == 4
+    assert [a['is_primary'] for a in detail['activities']] == [True, False, False] and detail['saved'] is False
+
+    r = client.post('/me/events', json={'post_id': pid}, headers=auth)
+    assert r.status_code == 201 and r.json()['activity_id'] == detail['activities'][0]['id']
+    assert r.json()['title'] == '재입학 신청' and r.json()['start_date'] == t.isoformat() and r.json()['end_date'] == (t + timedelta(days=4)).isoformat()
+    again = client.post('/me/events', json={'post_id': pid}, headers=auth)
+    assert again.status_code == 200 and again.json()['id'] == r.json()['id']                   # 멱등
+    assert client.post('/me/events', json={'activity_id': detail['activities'][0]['id']}, headers=auth).json()['id'] == r.json()['id']   # 활동 버튼과 같은 일정
+
+    detail = client.get(f'/posts/{pid}', headers=auth).json()
+    assert detail['saved'] is True and detail['saved_event_id'] == r.json()['id'] and detail['activities'][0]['saved'] is True
+    assert len([e for e in client.get('/me/events', headers=auth).json()]) == 1                  # 두 갈래로 나뉘지 않는다
+
+
+def test_대표_활동이_없으면_공지_단위_일정은_마감일로_담긴다(client, internal, auth):
+    t = today_kst()
+    pid = _recheck_post(client, internal, primary=False, deadline=(t + timedelta(days=3)).isoformat())   # 규칙 기반 분석처럼 마감일만 온 경우
+    detail = client.get(f'/posts/{pid}', headers=auth).json()
+    assert detail['deadline'] == (t + timedelta(days=3)).isoformat() and not any(a['is_primary'] for a in detail['activities'])
+    r = client.post('/me/events', json={'post_id': pid}, headers=auth)
+    assert r.status_code == 201 and r.json()['activity_id'] is None and r.json()['start_date'] == (t + timedelta(days=3)).isoformat()
+
+
+def test_대표_활동이_생기기_전에_공지로_담은_일정이_있으면_그것을_돌려준다(client, internal, auth):
+    t = today_kst()
+    pid = _recheck_post(client, internal, primary=False, deadline=(t + timedelta(days=3)).isoformat())
+    old = client.post('/me/events', json={'post_id': pid}, headers=auth).json()
+    _recheck_post(client, internal)                                                             # 같은 공지를 다시 분석해 대표 활동이 생김
+    again = client.post('/me/events', json={'post_id': pid}, headers=auth)
+    assert again.status_code == 200 and again.json()['id'] == old['id']
+    assert client.get(f'/posts/{pid}', headers=auth).json()['saved_event_id'] == old['id']
 
 
 def test_재분석해도_활동_id가_유지된다(client, internal, auth):

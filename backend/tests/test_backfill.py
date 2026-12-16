@@ -126,7 +126,7 @@ def test_process_results_handles_success_and_failures(tmp_path):
     for i in range(4):
         state.posts[f'c__{i}'] = dict(channel_key='c', external_id=str(i), title='t', content='', has_attachment=False,
                                       posted_at=datetime(2026, 5, 1, tzinfo=KST).isoformat(), status='submitted', analysis=None, error=None)
-    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='  요약   입니다 ', deadline=None,
+    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='  요약   입니다 ',
                   target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False), buildings=[], activities=[]).model_dump_json()
     results = [_result('c__0', text=ok), _result('c__1', text='{깨진 json'), _result('c__2', rtype='errored'), _result('c__3', text='', stop='refusal'),
                _result('c__unknown', text=ok)]
@@ -174,7 +174,7 @@ def test_analyze_direct_배치없이_바로_분석한다(tmp_path):
     for i in range(3):
         state.posts[f'c__{i}'] = dict(channel_key='c', external_id=str(i), title='t', content='', has_attachment=False,
                                       posted_at=datetime(2026, 5, 1, tzinfo=KST).isoformat(), status='collected', analysis=None, error=None)
-    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='요약', deadline=None,
+    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='요약',
                   target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False), buildings=[], activities=[]).model_dump_json()
     calls = []
 
