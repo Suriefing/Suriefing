@@ -32,10 +32,10 @@ def test_AI_활동_결과를_정리한다():
         _act(title='연도 착각', start_date=date(2020, 1, 1)),                            # 범위 밖 날짜만 있으면 버림
         _act(title='뒤집힌 기간', start_date=date(2026, 12, 9), end_date=date(2026, 12, 5)),
     ])
-    assert [x.title for x in a.activities] == ['진로 특강', '뒤집힌 기간']
-    first = a.activities[0]
+    assert [x.title for x in a.activities] == ['뒤집힌 기간', '진로 특강']          # 날짜순
+    first = a.activities[1]
     assert first.start_time == '14:00' and first.end_time is None and first.location == '미래혁신관 111호'   # 잘못된 시간 제거, 공백 정리
-    assert a.activities[1].end_date is None                                                                # 시작보다 빠른 종료일은 버림
+    assert a.activities[0].end_date is None                                                                # 시작보다 빠른 종료일은 버림
     assert a.deadline is None                                                                              # 대표 활동이 없으면 마감일도 없다
 
 
@@ -61,6 +61,37 @@ def test_대표_활동이_없으면_규칙_기반_마감일을_그대로_둔다(
     assert Analysis(deadline=date(2026, 12, 5)).deadline == date(2026, 12, 5)
 
 
+def test_활동은_시작일_순으로_정렬된다_마감일만_있으면_마감일_기준():
+    a = _analysis([
+        _act(title='집중개발실 사용 신청', end_date=date(2026, 12, 27)),                                         # 마감일만 있는 활동 → 12/27
+        _act(title='집중개발실 사용 기간', start_date=date(2027, 1, 4), end_date=date(2027, 2, 26), start_time='10:00'),
+        _act(title='집중개발실 배정 결과 안내', start_date=date(2026, 12, 29)),
+        _act(title='설명회 오후', start_date=date(2026, 12, 29), start_time='15:00'),
+        _act(title='설명회 오전', start_date=date(2026, 12, 29), start_time='10:00'),
+    ])
+    assert [x.title for x in a.activities] == ['집중개발실 사용 신청', '집중개발실 배정 결과 안내', '설명회 오전', '설명회 오후', '집중개발실 사용 기간']
+    tie = _analysis([_act(title='가', start_date=date(2026, 12, 20)), _act(title='나', start_date=date(2026, 12, 20))])
+    assert [x.title for x in tie.activities] == ['가', '나']                                  # 같은 날·시각이면 원래 순서
+
+
+def test_이미_뒤섞여_저장된_활동도_응답에서는_날짜순이다(client, internal):
+    from sqlalchemy import select
+    from suriefing.shared.database import SessionLocal
+    from suriefing.shared.models import PostActivity
+    t = today_kst()
+    acts = [dict(title='나중', start_date=(t + timedelta(days=9)).isoformat()), dict(title='먼저', start_date=(t + timedelta(days=1)).isoformat()),
+            dict(title='중간', start_date=(t + timedelta(days=5)).isoformat())]
+    body = dict(channel_key='dorm', external_id='31', title='순서', url='https://x/31', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(category='기숙사', importance='normal', summary='요약', target=dict(), model='t', activities=acts))
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']
+    assert [a['title'] for a in client.get(f'/posts/{pid}').json()['activities']] == ['먼저', '중간', '나중']   # 저장 단계에서 정렬
+    with SessionLocal() as db:                                                           # 정렬 규칙이 생기기 전에 저장된 순서를 흉내: sort_order 를 뒤집는다
+        for i, row in enumerate(db.scalars(select(PostActivity).where(PostActivity.post_id == pid).order_by(PostActivity.sort_order.desc()))):
+            row.sort_order = i
+        db.commit()
+    assert [a['title'] for a in client.get(f'/posts/{pid}').json()['activities']] == ['먼저', '중간', '나중']   # 응답 단계에서도 정렬
+
+
 def _post_with_activities(client, internal):
     """신청 기간, 행사 일시가 각각 활동이다."""
     t = today_kst()
@@ -75,8 +106,8 @@ def _post_with_activities(client, internal):
 def test_활동별로_일정에_담고_달력에_각각_나온다(client, internal, auth):
     pid = _post_with_activities(client, internal)
     detail = client.get(f'/posts/{pid}', headers=auth).json()
-    a1, a2, a3 = detail['activities']
-    assert [a['title'] for a in detail['activities']] == ['진로 특강 신청', '진로 특강', '이력서 클리닉 신청'] and a1['saved'] is False
+    a1, a3, a2 = detail['activities']        # 날짜순: 신청(오늘) → 이력서 클리닉 신청(+3일) → 진로 특강(+5일)
+    assert [a['title'] for a in detail['activities']] == ['진로 특강 신청', '이력서 클리닉 신청', '진로 특강'] and a1['saved'] is False
     assert 'apply_start' not in a1                                                                    # 신청 칸은 없다. 신청도 하나의 활동
 
     r = client.post('/me/events', json={'activity_id': a1['id']}, headers=auth)
@@ -86,7 +117,7 @@ def test_활동별로_일정에_담고_달력에_각각_나온다(client, intern
     assert client.post('/me/events', json={'activity_id': 9999}, headers=auth).status_code == 404
 
     detail = client.get(f'/posts/{pid}', headers=auth).json()
-    assert [a['saved'] for a in detail['activities']] == [True, True, False] and detail['saved'] is False   # 대표 활동이 없는 공지는 활동을 담아도 공지 단위로는 담은 것이 아니다
+    assert [a['saved'] for a in detail['activities']] == [True, False, True] and detail['saved'] is False   # 대표 활동이 없는 공지는 활동을 담아도 공지 단위로는 담은 것이 아니다
 
     t = today_kst()
     mine = [e for e in client.get('/schedule/upcoming', headers=auth).json() if e['kind'] == 'mine']

@@ -42,6 +42,12 @@ class ActivityIn(BaseModel):
     is_primary: bool = False                    # 대표 활동(공지당 최대 1개): 끝나는 날이 공지의 마감일이고 '일정 추가'가 담는 활동
 
 
+def activity_order(a) -> tuple:
+    """활동 표시 순서의 기준: 시작일(마감일만 있는 활동은 마감일) → 그 날의 시각. 같으면 원래 순서를 유지한다(sorted 는 안정 정렬).
+    ActivityIn 과 PostActivity 행 모두 쓴다."""
+    return (a.start_date or a.end_date or date.max, (a.start_time if a.start_date else a.end_time) or '')
+
+
 class Analysis(BaseModel):
     """AI(또는 규칙 기반) 공지 분석 결과."""
     category: Category = Category.ETC
@@ -65,6 +71,7 @@ class Analysis(BaseModel):
                 a.is_primary = False
         if primary:
             self.deadline = primary.end_date or primary.start_date
+        self.activities = sorted(self.activities, key=activity_order)      # AI 는 공지에 적힌 순서로 주므로 날짜순으로 다시 놓는다
         return self
 
 
