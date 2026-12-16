@@ -7,6 +7,7 @@
   uv run python -m suriefing.crawler.backfill scan && ... submit && ... apply --wait   # 전체
   uv run python -m suriefing.crawler.backfill scan --include-existing   # 이미 있는 글까지 전부 다시 분석·덮어쓰기(본문도 다시 수집)
   uv run python -m suriefing.crawler.backfill reanalyze                # 이미 수집한 본문으로 분석만 다시(그다음 submit → apply)
+  uv run python -m suriefing.crawler.backfill scan --only-missing       # 운영 DB 에는 있고 로컬 상태 파일에는 없는 글만 본문 수집(덮어쓰기 분석 대상에 추가)
 
 API_BASE_URL / INTERNAL_API_KEY(운영 서버)와 ANTHROPIC_API_KEY 는 .env 에서 읽는다. 진행 상태는 data/backfill/state.json 에 저장되어 중간에 끊겨도 이어진다.
 """
@@ -44,6 +45,8 @@ def cmd_scan(args, state: State) -> int:
     bad = [k for k in keys if k not in POST_SOURCES]
     if bad:
         sys.exit(f'알 수 없는 채널: {bad} (사용 가능: {POST_SOURCES})')
+    if args.only_missing and args.include_existing:
+        sys.exit('--only-missing 과 --include-existing 은 함께 쓸 수 없습니다(전자는 상태 파일에 없는 글만, 후자는 전부 다시 수집).')
     since, until = date.fromisoformat(args.since), date.fromisoformat(args.until) if args.until else None
     fetcher, api = Fetcher(), ApiClient()
     reports = []
@@ -51,7 +54,8 @@ def cmd_scan(args, state: State) -> int:
         for key in keys:
             logger.info('[%s] 목록 훑기 시작 (%s ~ %s)', key, since, until or '현재')
             reports.append(scan_channel(REGISTRY[key](fetcher), api, state, since=since, until=until, max_pages=args.max_pages,
-                                        list_only=args.list_only, limit=args.limit, include_existing=args.include_existing))
+                                        list_only=args.list_only, limit=args.limit, include_existing=args.include_existing,
+                                        only_missing=args.only_missing))
     finally:
         fetcher.close()
         api.close()
@@ -63,6 +67,9 @@ def cmd_scan(args, state: State) -> int:
         print(f'{r.channel:<20}{r.pages:>5}{r.in_range:>7}{r.existing:>8}{r.new:>6}{r.collected:>8}  {str(r.oldest or "-"):<12}{"예" if r.reached_start else "아니오(--max-pages 부족)":>6}')
     print(f'합계: 기간 내 {sum(r.in_range for r in reports)}건, 신규 {sum(r.new for r in reports)}건, 본문 수집 {sum(r.collected for r in reports)}건'
           + (f', 본문 실패 {sum(r.body_failed for r in reports)}건' if any(r.body_failed for r in reports) else ''))
+    if args.only_missing:
+        print(f'(--only-missing: 운영 DB 에 있는데 상태 파일에 없던 글만 수집. 이미 상태 파일에 있어 건너뜀 {sum(r.local_have for r in reports)}건 — '
+              '이 글들은 reanalyze 로 분석만 다시 하세요)')
     if args.list_only:
         print('(--list-only: 목록만 확인했고 상태 파일에는 아무것도 추가하지 않았습니다)')
     return 0 if all(r.reached_start for r in reports) else 1
@@ -160,6 +167,9 @@ def main() -> int:
     p.add_argument('--limit', type=int, help='채널당 N건만 본문 수집(시험용)')
     p.add_argument('--include-existing', action='store_true',
                    help='운영 DB 에 이미 있는 글도 다시 분석해 덮어쓴다(제목·본문·AI 분석·활동 갱신. 푸시 알림은 가지 않음)')
+    p.add_argument('--only-missing', action='store_true',
+                   help='운영 DB 에는 있지만 로컬 상태 파일에는 없는 글만 본문을 수집한다(전체 재수집이 오래 걸릴 때. 덮어쓰기로 분석. '
+                        '이미 상태 파일에 있는 글은 reanalyze 로 분석만 다시)')
     p.set_defaults(fn=cmd_scan)
 
     p = sub.add_parser('reanalyze', help='이미 수집한 글을 본문 재수집 없이 분석만 다시 하도록 되돌림(이후 submit → apply)')

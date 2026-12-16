@@ -129,6 +129,7 @@ uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때�
   uv run python -m suriefing.crawler.backfill apply --wait
   ```
 - `scan --include-existing`: 운영 DB 에 **이미 있는 글도** 다시 분석해 덮어쓴다(제목·본문·AI 분석·활동 갱신, `id`·게시일·읽음/담은 일정은 유지, 푸시 알림 없음). 프롬프트를 개선했거나 새 분석 항목이 생겼을 때 과거 글에도 반영하려고 쓴다. 이미 `saved` 인 글을 다시 분석하려면 `state.json` 의 글 상태를 `collected` 로, `overwrite` 를 `true` 로 되돌려도 된다. 이 옵션으로 수집한 글은 `apply` 에서 "이미 있음" 확인 없이 저장된다. 전체를 돌리면 이 옵션을 쓴 `scan` 한 번 → `submit` → `apply --wait`. 비용은 전체 글 수(약 900건)에 비례한다.
+- `scan --only-missing`: 운영 DB 에는 **있지만 로컬 `state.json` 에는 없는 글만** 본문을 수집한다(덮어쓰기로 분석). 전체 재수집(`--include-existing`)이 오래 걸릴 때, 예를 들어 백필 이후 매일 크롤러가 넣은 글이나 상태 파일을 잃어버린 글을 채운다. 목록 쪽은 그대로 훑지만(본문보다 훨씬 가볍다) 본문은 상태 파일에 없는 글만 받는다. 새 글(운영 DB 에도 없는 글)은 대상이 아니고(그건 옵션 없는 `scan`), 이미 상태 파일에 있는 글은 건너뛰므로 그 글은 `reanalyze` 로 분석만 다시 한다. 전체를 새 프롬프트로 돌릴 때: `scan --only-missing` → `reanalyze` → `submit` → `apply`. `--include-existing` 과는 함께 쓸 수 없다.
 - **수집은 건너뛰고 분석만 다시** (프롬프트를 고친 뒤 등): `reanalyze` 가 `state.json` 에 저장된 본문은 그대로 두고 글 상태만 분석 대기로 되돌린다. 이어서 `submit` → `apply`.
   ```bash
   uv run python -m suriefing.crawler.backfill reanalyze                 # 전체 (--only dorm,library 채널 선택, --limit 5 최신 5건만)
