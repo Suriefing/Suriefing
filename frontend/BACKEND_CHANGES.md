@@ -212,5 +212,81 @@ onclick={() => {
 3. 360px 폭에서 줄이 넘치면 `저장한 공지만` 이 다음 줄 앞으로 자연스럽게 넘어간다.
 4. 저장한 공지만을 켜고 ⚙ 를 닫으면 배지 숫자(1)가 그대로 보이고 목록 필터도 유지된다. 비로그인에서 누르면 기존처럼 로그인 안내 토스트가 나온다.
 
+---
+
+# 프론트 수정 사항 5: 세부 일정의 제목(`label`)을 작게 덧붙여 보여 주기
+
+> 대상 파일: `frontend/src/routes/notices/[id]/+page.svelte`(세부 일정 목록), `frontend/src/routes/schedule/+page.svelte`·`frontend/src/lib/components/UpcomingList.svelte`(일정 줄), `frontend/src/lib/types.ts`, `frontend/src/lib/api/mappers.ts`, (수정 사항 3 의 선택 담기 목록)
+> **백엔드 배포 후에 값이 내려옵니다.** 배포 전·재분석 전 공지는 값이 없으므로 **아무것도 보이지 않는 것이 정상**입니다(기존 화면과 같음).
+
+## 1. 무엇이 추가되나
+활동 하나에 세부 일정(`sessions`)이 여러 줄 붙은 공지에서, **줄마다 구분 이름**을 새로 내려 줍니다.
+
+| 예 | 세부 일정 제목(`label`) |
+|---|---|
+| 오토캐드 기초특강 (7/6~7/10, 8/10~8/14) | `1차`, `2차` |
+| 멘토 사전 간담회 (여러 날 반복) | `1차`, `2차`, `3차` … |
+| 버크만 진단 (본문이 회차로 적음) | `1회차` … `6회차` |
+| 추계정기연주회 (줄마다 다른 공연) | `솔로·앙상블 콘서트`, `국악실내악 발표회` … |
+| 반도체 공정교육 | `A클래스`, `B클래스` … |
+| **건물별 석면조사·단수·정전 일정표** | **없음(`null`)** — 건물 목록과 날짜만으로 충분 |
+
+- 제목이 필요하지 않은 줄(건물별 일정표, 일정만으로 설명이 되는 줄)은 `null` 입니다. `null` 이면 **아무것도 그리지 않습니다.**
+
+## 2. 백엔드가 바꾼 것
+- 공지 응답의 `activities[].sessions[]` 에 **`label`** (문자열 또는 `null`).
+- 일정 응답(`/schedule/month`, `/schedule/upcoming`, `/home` 의 다가오는 일정, `POST /me/events`)에 **`session_label`** (문자열 또는 `null`). 세부 일정이 있는 일정은 줄마다 한 행으로 내려오는데, 그 행이 어느 줄인지 구분하는 값입니다.
+- **일정(활동)의 `title` 은 그대로**입니다. `session_label` 은 줄마다 따로 붙는 보조 제목입니다.
+
+## 3. 프론트 수정
+### 3-1. 타입·매핑
+- `ActivitySession` 에 `label?: string`, `ScheduleEvent` 에 `sessionLabel?: string` 을 추가하고 `mappers.ts` 에서 `label`/`session_label` 을 매핑합니다(`null` 은 `undefined`).
+
+### 3-2. 디자인 원칙 — 일반 일정의 제목 표시는 바꾸지 않는다
+- **지금 일정 제목(`title`)을 그리는 방식·크기·위치는 그대로 둡니다.** 제목에 라벨을 이어 붙이지 마세요(`"오토캐드 기초특강 1차"` 로 합치지 않기).
+- 세부 일정 제목은 **작은 보조 표시**(칩 또는 작은 글씨)로 **덧붙입니다.** 일반 일정 제목보다 확실히 작고 약해야 합니다.
+- 권장 스타일(기존 토큰 사용): `rounded bg-subtle px-1.5 py-px text-[11px] font-semibold text-fg-3`, 최대 폭을 주고 넘치면 말줄임(`max-w-[9rem] truncate`). 라벨은 최대 30자입니다.
+
+### 3-3. 어디에 붙이나
+1. **공지 상세 > 활동 카드의 세부 일정 목록** (`notices/[id]/+page.svelte`, `{#each a.sessions as x}` 안의 `<li>`): 지금은 `날짜(기간·시각)` + `장소(건물)` 한 줄입니다. 그 줄 **맨 앞**에 라벨 칩을 넣습니다.
+```svelte
+<li class="flex gap-2 text-[12.5px] text-fg-2 tabular">
+  {#if x.label}
+    <span class="shrink-0 rounded bg-subtle px-1.5 py-px text-[11px] font-semibold text-fg-3">{x.label}</span>
+  {/if}
+  <span class="shrink-0">{periodAt(x.startDate, x.endDate, x.startTime, x.endTime)}</span>
+  <span class="min-w-0 truncate text-fg-3">{sessionPlace(x)}</span>
+</li>
+```
+2. **선택해서 담기 목록**(수정 사항 3): 체크박스 줄에도 같은 칩을 `날짜` 앞에 둡니다. 어느 차수인지 보고 고르게 하는 용도라서 여기가 가장 필요합니다.
+3. **일정 탭의 목록 줄** (`schedule/+page.svelte` 의 `{e.title}` 줄)과 **홈 '다가오는 일정'**(`UpcomingList.svelte`): `{e.title}` 바로 **뒤에** 같은 칩을 붙입니다(제목은 그대로, 칩만 추가).
+```svelte
+<p class="flex min-w-0 items-center gap-1.5">
+  <span class="truncate text-[14.5px] font-semibold">{e.title}</span>
+  {#if e.sessionLabel}
+    <span class="shrink-0 rounded bg-subtle px-1.5 py-px text-[11px] font-semibold text-fg-3">{e.sessionLabel}</span>
+  {/if}
+</p>
+```
+   - 같은 일정이 줄마다 한 행씩 나오므로(예: 오토캐드 1차 / 2차 두 행) 이 칩으로 두 행이 구분됩니다.
+   - 제목이 길어 한 줄에 안 들어가면 제목이 먼저 말줄임되고 칩은 항상 보이게(`shrink-0`) 합니다.
+4. **월간 달력의 칸 안 칩**(`b.event.title`)은 공간이 좁으니 **그대로 두세요**(라벨 표시 생략).
+
+### 3-4. 하지 말 것
+- 일정 제목(`title`)에 라벨을 합치거나, 라벨이 없는 일정에 빈 칩·구분선을 그리지 않습니다.
+- 라벨이 `null` 인 건물별 일정표(석면조사·단수·정전)의 화면은 **지금과 완전히 같아야** 합니다.
+- 세부 일정이 없는 일반 일정(대부분의 활동)은 이번 변경의 영향을 받지 않습니다.
+
+## 4. 확인 방법
+1. `/notices/682`(6월 뉴스레터): '오토캐드 기초특강' 세부 일정 두 줄 앞에 `1차`, `2차` 칩이 보이고, 다른 활동의 세부 일정은 각자의 구분 이름이 보인다(재분석 후).
+2. `/notices/575`: 멘토 사전 간담회에 `1차`…, 최종 리허설에 `1차`, `2차`.
+3. `/notices/111`: `1회차` … `6회차`. `/notices/479`: 줄마다 공연 이름.
+4. `/notices/212`, `/notices/629`(건물별 일정표): **칩이 전혀 없고** 화면이 이전과 같다.
+5. 오토캐드를 일정에 담으면 일정 탭·홈 '다가오는 일정'에서 같은 제목의 두 행에 `1차`/`2차` 칩이 각각 붙는다. 제목 글자 크기·위치는 이전과 같다.
+6. 라벨이 없는 일반 일정과 학사일정의 줄은 이전과 같다.
+
+## 5. 백엔드
+- 변경 완료(DB 마이그레이션 0011, 프롬프트, API). 프론트에서 더 필요한 백엔드 작업은 없습니다.
+
 ## 끝나면
-위 **네 가지**(캠퍼스맵 건물 선택 해제, 활동 하나뿐인 공지의 하단 버튼, 세부 일정 선택 담기, 홈 '저장한 공지만' 위치)를 모두 반영했다면 **이 파일(`frontend/BACKEND_CHANGES.md`)을 삭제**하고 커밋하세요.
+위 **다섯 가지**(캠퍼스맵 건물 선택 해제, 활동 하나뿐인 공지의 하단 버튼, 세부 일정 선택 담기, 홈 '저장한 공지만' 위치, 세부 일정 제목 표시)를 모두 반영했다면 **이 파일(`frontend/BACKEND_CHANGES.md`)을 삭제**하고 커밋하세요.
