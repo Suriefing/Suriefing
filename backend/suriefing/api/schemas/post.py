@@ -58,6 +58,7 @@ class PostOut(BaseModel):
     is_pinned: bool
     has_attachment: bool
     buildings: list[BuildingRef]
+    schedule_activity_id: int | None = None   # 공지의 '일정 추가' 버튼이 담는 활동 id: 대표 활동, 없으면 날짜 있는 활동이 하나뿐일 때 그 활동. 없으면 null(활동이 없거나 여럿)
     matches_me: bool | None = None   # 로그인 시: 내 프로필에 해당하는 공지인지
     saved: bool | None = None        # 로그인 시: 내 일정에 담았는지
     saved_event_id: int | None = None  # 담았다면 그 일정 id (취소할 때 DELETE /me/events/{id} 에 쓴다)

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from suriefing.api.deps import get_current_user
 from suriefing.api.schemas.schedule import EventCreateIn, EventOut
+from suriefing.api.services.post_presenter import schedule_activity
 from suriefing.api.services.schedule import mine_event
 from suriefing.shared.database import get_db
 from suriefing.shared.models import Post, PostActivity, User, UserEvent
@@ -53,9 +54,9 @@ def add_event(body: EventCreateIn, response: Response, user: User = Depends(get_
         if legacy:  # 이미 담음(대표 활동이 생기기 전에 담은 공지 일정 포함): 그대로 돌려준다(멱등)
             response.status_code = status.HTTP_200_OK
             return mine_event(legacy, today_kst())
-        primary = next((a for a in post.activities if a.is_primary), None)
-        if primary:   # 공지의 '일정 추가'는 대표 활동(주로 신청 기간)을 담는다
-            return _add_activity(primary.id, response, user, db)
+        target = schedule_activity(post)
+        if target:   # 공지의 '일정 추가'는 대표 활동(주로 신청 기간), 없으면 하나뿐인 활동을 담는다
+            return _add_activity(target.id, response, user, db)
         title, start = title or post.title, start or post.deadline
     if not title or start is None:
         raise HTTPException(422, '제목과 날짜가 필요합니다. (마감일이 없는 공지는 start_date를 직접 보내세요)')

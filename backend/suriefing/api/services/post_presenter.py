@@ -19,12 +19,23 @@ class UserPostState:
     bookmarked: set[int] = field(default_factory=set)               # 별표로 저장한 공지 id
 
 
+def schedule_activity(post: Post) -> PostActivity | None:
+    """공지의 '일정 추가' 버튼이 담는 활동: 대표 활동(is_primary)이 있으면 그것, 없으면 날짜가 있는 활동이 정확히 하나일 때 그 활동.
+    (활동이 하나뿐인 공지는 신청이 아니어도 공지 단위로 담을 수 있게 한다. 마감일은 대표 활동만 정하므로 이 경우 deadline 은 비어 있다.)
+    활동이 둘 이상이고 대표 활동이 없으면(뉴스레터 등) None — 활동마다 담는다."""
+    primary = next((a for a in post.activities if a.is_primary), None)
+    if primary:
+        return primary
+    dated = [a for a in post.activities if a.start_date or a.end_date]
+    return dated[0] if len(dated) == 1 else None
+
+
 def _base(post: Post, profile: UserProfile | None, state: UserPostState | None) -> dict:
     today = today_kst()
+    target_act = schedule_activity(post)
     saved_id = None
-    if state:   # 공지의 '담음' = 공지 단위로 담은 일정, 또는 대표 활동을 담은 일정(공지의 '일정 추가'가 담는 것)
-        primary = next((a for a in post.activities if a.is_primary), None)
-        saved_id = state.saved.get(post.id) or (state.saved_activities.get(primary.id) if primary else None)
+    if state:   # 공지의 '담음' = 공지 단위로 담은 일정, 또는 공지의 '일정 추가'가 담는 활동의 일정
+        saved_id = state.saved.get(post.id) or (state.saved_activities.get(target_act.id) if target_act else None)
     return dict(
         id=post.id,
         channel=ChannelOut(key=post.channel.key, name=post.channel.name),
@@ -41,6 +52,7 @@ def _base(post: Post, profile: UserProfile | None, state: UserPostState | None) 
         has_attachment=post.has_attachment,
         buildings=[BuildingRef(id=b.id, name=b.name) for b in post.buildings],
         matches_me=target_matches(profile, post.target) if profile else None,
+        schedule_activity_id=target_act.id if target_act else None,
         saved=saved_id is not None if state else None,
         saved_event_id=saved_id,
         is_read=(post.id in state.read) if state else None,
