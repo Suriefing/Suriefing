@@ -31,6 +31,7 @@ class MonthOut(BaseModel):
 
 class EventCreateIn(BaseModel):
     activity_id: int | None = None   # 공지 안의 활동 담기: 일정명·날짜·시간·장소·세부 일정을 활동에서 자동 복사
+    session_ids: list[int] | None = Field(default=None, max_length=50)   # 활동의 세부 일정 중 담을 것(활동의 sessions[].id). 없으면 전체. 활동에 세부 일정이 있을 때만
     post_id: int | None = None       # 활동이 없는 공지에서 담기: 제목/마감일 자동 채움
     title: str | None = Field(default=None, max_length=300)
     start_date: date | None = None

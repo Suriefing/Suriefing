@@ -17,6 +17,7 @@ class BuildingRef(BaseModel):
 
 class SessionOut(BaseModel):
     """활동의 세부 일정 한 줄 (건물별 단수, 일차별 정전 등)."""
+    id: int                          # 일정 담기에서 일부만 고를 때 쓴다: POST /me/events {activity_id, session_ids}
     start_date: date
     end_date: date | None
     start_time: str | None
