@@ -93,7 +93,7 @@ def test_이미_뒤섞여_저장된_활동도_응답에서는_날짜순이다(cl
 
 
 def test_정전_단수_세부_일정은_영향받는_건물이_없으면_버린다():
-    sess = lambda d, b, wide=False: AiSession(start_date=date(2026, 12, d), end_date=date(2026, 12, d + 1), start_time=None, end_time=None, buildings=b, campus_wide=wide)
+    sess = lambda d, b, wide=False: AiSession(start_date=date(2026, 12, d), end_date=date(2026, 12, d + 1), start_time=None, end_time=None, buildings=b, campus_wide=wide, label=None)
     water = _act(title='건물별 단수', alert_kind='water', sessions=[sess(23, ['제2공학관']), sess(24, []), sess(28, [], wide=True)])
     a = _analysis([water])
     s = a.activities[0].sessions
@@ -135,6 +135,31 @@ def test_분석_결과에서_모호한_날짜_활동이_빠지고_대표_활동�
     no_evidence = to_analysis(AiResult(category=Category.EVENT, importance=Importance.NORMAL, summary='요약', buildings=[], target=r.target,
                                        activities=[_act(title='신청', start_date=date(2026, 12, 1), end_date=date(2026, 12, 31), is_primary=True)]), item, 'test')
     assert no_evidence.activities == [] and no_evidence.deadline is None                 # 대표 활동이 버려지면 마감일도 없다
+
+
+def test_세부_일정_제목은_정리하되_시설_소식의_줄에는_붙이지_않는다():
+    sess = lambda d, label, b=(): AiSession(start_date=date(2026, 12, d), end_date=None, start_time=None, end_time=None, buildings=list(b), campus_wide=False, label=label)
+    lecture = _act(title='오토캐드 기초특강', sessions=[sess(6, '  1차 ', ['미래혁신관']), sess(10, '2차', ['미래혁신관']), sess(12, '   ')])
+    a = _analysis([lecture]).activities[0]
+    assert [x.label for x in a.sessions] == ['1차', '2차', None]                           # 공백 정리, 빈 값은 None
+    water = _act(title='물탱크 청소', alert_kind='water', sessions=[sess(6, '1차', ['제2공학관']), sess(10, '2차', ['사회관'])])
+    assert [x.label for x in _analysis([water]).activities[0].sessions] == [None, None]    # 단수·정전 줄은 날짜·건물로 구분
+
+
+def test_세부_일정_제목이_공지_응답과_일정_줄에_내려간다(client, internal, auth):
+    t = today_kst()
+    d = lambda n: (t + timedelta(days=n)).isoformat()
+    acts = [dict(title='오토캐드 기초특강', sessions=[dict(start_date=d(3), end_date=d(5), label='1차'), dict(start_date=d(30), end_date=d(32), label='2차'),
+                                                     dict(start_date=d(60))])]
+    body = dict(channel_key='dorm', external_id='60', title='특강', url='https://x/60', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(category='기숙사', importance='normal', summary='요약', target=dict(), model='t', activities=acts))
+    pid = client.post('/internal/posts', json=body, headers=internal).json()['id']
+    act = client.get(f'/posts/{pid}').json()['activities'][0]
+    assert [x['label'] for x in act['sessions']] == ['1차', '2차', None]
+    client.post('/me/events', json={'activity_id': act['id']}, headers=auth)
+    rows = sorted([e for e in client.get('/schedule/upcoming', headers=auth, params={'limit': 10}).json() if e.get('activity_id') == act['id']], key=lambda e: e['start_date'])
+    assert [e['session_label'] for e in rows] == ['1차', '2차', None]
+    assert all(e['title'] == '오토캐드 기초특강' for e in rows)                               # 일정(활동) 제목은 그대로, 줄 제목은 따로
 
 
 def _post_with_activities(client, internal):
@@ -342,7 +367,7 @@ def test_기간_일정은_시작과_끝을_각각_알린다(client, internal, au
 # ── 신청 시각 / 세부 일정(건물별 단수) / 건물 소식 / 한 줄 삭제 ─────────────────
 
 def _sess(**kw) -> AiSession:
-    return AiSession(**{**dict(start_date=None, end_date=None, start_time=None, end_time=None, buildings=[], campus_wide=False), **kw})
+    return AiSession(**{**dict(start_date=None, end_date=None, start_time=None, end_time=None, buildings=[], campus_wide=False, label=None), **kw})
 
 
 def test_기간과_시각을_보존한다():

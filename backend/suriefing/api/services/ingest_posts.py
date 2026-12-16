@@ -83,7 +83,7 @@ def _sync_activities(db: Session, post: Post, items: list) -> None:
         row.sort_order = i
         row.sessions = [PostActivitySession(
             sort_order=n, start_date=x.start_date, end_date=x.end_date, start_time=x.start_time, end_time=x.end_time,
-            location=x.location, campus_wide=x.campus_wide, buildings=resolve_buildings(buildings, x.buildings)) for n, x in enumerate(item.sessions)]
+            location=x.location, campus_wide=x.campus_wide, label=x.label, buildings=resolve_buildings(buildings, x.buildings)) for n, x in enumerate(item.sessions)]
         if i >= len(current):
             post.activities.append(row)
     for row in current[len(items):]:

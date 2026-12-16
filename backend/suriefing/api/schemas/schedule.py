@@ -20,6 +20,7 @@ class EventOut(BaseModel):
     location: str | None = None
     alert_kind: str | None = None    # 시설·행사 소식이면 power|water|network|construction|event|open
     campus_wide: bool = False        # 세부 일정이 본교 전체 대상
+    session_label: str | None = None # 세부 일정 줄의 제목('1차', '솔로 콘서트'). title 은 일정(활동) 제목 그대로이고 이 값은 줄마다 따로 붙는다. 없으면 null
     buildings: list[BuildingRef] = Field(default_factory=list)   # 세부 일정이 적용되는 건물(건물별 단수 등)
 
 

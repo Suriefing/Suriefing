@@ -39,7 +39,7 @@ def _add_activity(activity_id: int, response: Response, user: User, db: Session,
         raise HTTPException(422, '날짜가 없는 활동은 일정으로 담을 수 없습니다.')
     first, last = min(dates), max(dates)
     sessions = [dict(start_date=x.start_date.isoformat(), end_date=x.end_date.isoformat() if x.end_date else None, start_time=x.start_time,
-                     end_time=x.end_time, location=x.location, campus_wide=x.campus_wide,
+                     end_time=x.end_time, location=x.location, campus_wide=x.campus_wide, label=x.label,
                      buildings=[dict(id=b.id, name=b.name) for b in x.buildings]) for x in chosen]
     start_time, end_time = act.start_time, act.end_time
     if act.start_date is None:     # 마감일만 있는 활동은 마감일·마감 시각을 일정의 시작일·시작 시각으로 담는다

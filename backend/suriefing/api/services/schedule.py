@@ -24,7 +24,7 @@ def mine_entries(e: UserEvent, today: date) -> list[EventOut]:
             start = _day(x['start_date'])
             out.append(EventOut(**base, title=e.title, start_date=start, end_date=_day(x.get('end_date')), d_day=d_day(start, today),
                                 start_time=x.get('start_time'), end_time=x.get('end_time'), location=x.get('location'),
-                                campus_wide=bool(x.get('campus_wide')), buildings=[BuildingRef(**b) for b in x.get('buildings', [])]))
+                                campus_wide=bool(x.get('campus_wide')), session_label=x.get('label'), buildings=[BuildingRef(**b) for b in x.get('buildings', [])]))
         return out
     return [EventOut(**base, title=e.title, start_date=e.start_date, end_date=e.end_date, d_day=d_day(e.start_date, today),
                      start_time=e.start_time, end_time=e.end_time, location=e.location)]

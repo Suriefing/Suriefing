@@ -29,6 +29,7 @@ class AiSession(BaseModel):
     end_time: str | None
     buildings: list[str]          # 공지에 적힌 건물 이름들
     campus_wide: bool             # 본교 전체이면 true (이때 buildings는 빈 목록)
+    label: str | None             # 줄의 제목: 차수('1차', '2회차')나 줄마다 다른 이름. 건물·날짜만으로 구분되면 null
 
 
 class AiActivity(BaseModel):
@@ -104,7 +105,7 @@ def to_sessions(items: list[AiSession], posted: date) -> list[SessionIn]:
         start_time = _time(x.start_time)
         out.append(SessionIn(
             start_date=start, end_date=_clean_end(start, _in_range(x.end_date, posted)), start_time=start_time,
-            end_time=_time(x.end_time) if start_time else None, buildings=names, campus_wide=x.campus_wide,
+            end_time=_time(x.end_time) if start_time else None, buildings=names, campus_wide=x.campus_wide, label=_clean(x.label, 30),
             location='본교 전체' if x.campus_wide else (', '.join(names)[:200] or None)))
         if len(out) >= MAX_SESSIONS:
             break
@@ -134,6 +135,8 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
         if alert_kind in OUTAGE_KINDS:
             # 정전·단수 같은 소식의 세부 일정은 영향받는 건물(또는 본교 전체)이 있어야 의미가 있다. 표에서 '단수가 안 되는 건물'을 빼고 나면 건물이 남지 않는 줄이 생긴다.
             sessions = [x for x in sessions if x.buildings or x.campus_wide]
+            for x in sessions:
+                x.label = None      # 시설 소식은 날짜·건물로 구분되므로 줄 제목을 붙이지 않는다
         if len(sessions) == 1 and not (sessions[0].buildings or sessions[0].campus_wide or alert_kind):
             # 건물·소식 정보가 없는 한 줄짜리 세부 일정은 활동 자체의 일정으로 합친다
             s0 = sessions[0]
