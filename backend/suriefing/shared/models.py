@@ -1,7 +1,7 @@
 """DB 테이블 정의 (SQLAlchemy 2.0). 스키마 변경은 반드시 alembic 마이그레이션으로 반영한다."""
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Index
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Index, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from suriefing.shared.database import Base
@@ -104,7 +104,7 @@ class Post(Base):
     category: Mapped[str | None] = mapped_column(String(30))
     importance: Mapped[str] = mapped_column(String(15), default='normal')
     summary: Mapped[str | None] = mapped_column(String(500))
-    deadline: Mapped[date | None] = mapped_column(Date)            # 신청/제출 마감일
+    deadline: Mapped[date | None] = mapped_column(Date)            # 마감일 = 대표 활동(is_primary)의 끝나는 날. 대표 활동이 없으면 null(규칙 기반 분석은 직접 뽑은 값)
     target: Mapped[dict] = mapped_column(JSON, default=dict)       # {affiliations, grades, majors, dorm_only, international_only, shuttle_only}
     analysis_model: Mapped[str | None] = mapped_column(String(100))
     analyzed_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -130,6 +130,9 @@ class PostActivity(Base):
     location: Mapped[str | None] = mapped_column(String(100))      # 예: 미래혁신관 111호
     # 시설·행사 소식의 종류: power(정전)|water(단수)|network(인터넷)|construction(공사)|event(행사)|open(개방). 캠퍼스맵 '건물 소식'에 쓴다
     alert_kind: Mapped[str | None] = mapped_column(String(20))
+    # 대표 활동: 신청·발표·납부처럼 한 가지 일을 단계로 나눈 공지에서 AI 가 고른 신청 활동(공지당 최대 1개).
+    # 이 활동의 끝나는 날이 공지의 마감일(posts.deadline)이고, 공지의 '일정 추가' 버튼은 이 활동을 담는다.
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     post: Mapped[Post] = relationship(back_populates='activities')
     sessions: Mapped[list['PostActivitySession']] = relationship(back_populates='activity', cascade='all, delete-orphan',

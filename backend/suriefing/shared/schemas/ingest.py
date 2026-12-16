@@ -1,7 +1,7 @@
 """크롤러 → API 데이터 입력 규격. 크롤러와 API가 같은 모델을 import해서 쓴다."""
 from datetime import date, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from suriefing.shared.enums import Category, Importance, MealType
 
@@ -39,6 +39,7 @@ class ActivityIn(BaseModel):
     alert_kind: str | None = None               # power|water|network|construction|event|open (시설·행사·개방 소식일 때)
     buildings: list[str] = Field(default_factory=list)   # 이 활동의 관련 건물 이름(세부 일정이 있으면 빈 목록 — 건물은 세부 일정마다)
     sessions: list[SessionIn] = Field(default_factory=list)   # 날짜·건물이 다른 세부 일정(없으면 빈 목록)
+    is_primary: bool = False                    # 대표 활동(공지당 최대 1개): 끝나는 날이 공지의 마감일이고 '일정 추가'가 담는 활동
 
 
 class Analysis(BaseModel):
@@ -46,11 +47,25 @@ class Analysis(BaseModel):
     category: Category = Category.ETC
     importance: Importance = Importance.NORMAL
     summary: str = ''
-    deadline: date | None = None
+    deadline: date | None = None                # 대표 활동의 끝나는 날. (대표 활동이 없는 규칙 기반 분석은 직접 뽑은 마감일)
     target: Target = Field(default_factory=Target)
     buildings: list[str] | None = None   # AI 가 뽑은 관련 건물 이름. None 이면 AI 분석이 아니므로 서버가 제목·본문의 이름으로 찾는다
     activities: list[ActivityIn] = Field(default_factory=list)   # 활동별 일정(없으면 빈 목록)
     model: str = 'unknown'
+
+    @model_validator(mode='after')
+    def _primary_deadline(self) -> 'Analysis':
+        """대표 활동은 공지당 하나(처음 것)만 두고, 공지의 마감일은 그 활동의 끝나는 날(없으면 시작일)로 맞춘다.
+        대표 활동이 없으면 deadline 은 그대로 둔다(규칙 기반 분석이 직접 뽑은 값, 또는 대표 활동이 없는 AI 분석의 null)."""
+        primary = None
+        for a in self.activities:
+            if a.is_primary and primary is None and (a.end_date or a.start_date):
+                primary = a
+            else:
+                a.is_primary = False
+        if primary:
+            self.deadline = primary.end_date or primary.start_date
+        return self
 
 
 class PostIn(BaseModel):

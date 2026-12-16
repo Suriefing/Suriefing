@@ -76,7 +76,8 @@ Dockerfile, compose.yml, deploy/   API 이미지, api+tunnel(공식 이미지) �
 - **AI 분석**: 기본은 Claude Haiku 5.5(`ANTHROPIC_API_KEY` 필요). 응답 형식은 structured output(JSON 스키마)으로 강제하고, 시스템 프롬프트 캐시는 기본 꺼짐(`AI_PROMPT_CACHE=true` 로 켬. 프롬프트가 최소 캐시 길이 512토큰보다 짧으면 켜도 적용되지 않음). 키가 없거나 호출이 실패하면 규칙 기반(heuristic)으로 자동 대체되어 크롤링이 멈추지 않는다. LLM 없이 돌리려면 `AI_PROVIDER=heuristic`.
 - 일부만 실행: `uv run python -m suriefing.crawler --only dorm,library`
 - **중복 공지**: 같은 글이 여러 게시판에 올라오면(제목·작성자·게시일 같음, 공백·기호 표기 차이는 무시) 구체적인 게시판 글 하나만 남긴다(통합공지 글은 대체). 이미 저장된 중복은 `POST /internal/posts/dedupe?apply=true` 로 정리(먼저 `apply=false` 로 대상 확인).
-- **AI가 뽑는 것**: 분류·중요도·한 줄 요약·마감일·대상(소속·학적·학년·전공·기숙사·유학생·셔틀)·활동. 프롬프트는 `crawler/ai/prompt.py`, 결과 정리는 `crawler/ai/parsing.py`. 프롬프트를 고친 뒤에는 결과가 글마다 조금씩 달라질 수 있으니 문제 공지로 실제 분석을 돌려 확인한다.
+- **AI가 뽑는 것**: 분류·중요도·한 줄 요약·대표 활동(→마감일)·대상(소속·학적·학년·전공·기숙사·유학생·셔틀)·활동. 프롬프트는 `crawler/ai/prompt.py`, 결과 정리는 `crawler/ai/parsing.py`. 프롬프트를 고친 뒤에는 결과가 글마다 조금씩 달라질 수 있으니 문제 공지로 실제 분석을 돌려 확인한다.
+- **대표 활동과 마감일**: 한 가지 일을 신청 → 발표 → 납부로 나눈 공지에서만 AI가 신청 활동 하나를 `is_primary`로 고르고, 그 끝나는 날이 공지 마감일이다(AI는 마감일을 따로 내지 않음). 공지의 '일정 추가'는 이 활동을 담는다. 관련 없는 항목을 나열한 공지는 대표 활동도 마감일도 없다.
 - **활동 = 일정 하나**: 신청 기간, 합격자 발표, 행사 일시, 납부 기간은 각각 별도의 활동(`start_date`~`end_date`, `start_time`/`end_time`)이다. 마감일만 있으면 `start_date` 없이 `end_date`·`end_time` 만 저장하고, 일정에 담을 때 마감일·마감 시각이 일정의 시작일·시작 시각이 된다. 같은 일의 여러 회차·건물별 일정은 `sessions`(세부 일정)에 담는다. 정전·단수·인터넷·공사·행사는 `alert_kind` 로 표시되어 캠퍼스맵 건물 소식이 된다.
 
 ## 알림 (웹 푸시)
@@ -128,6 +129,7 @@ uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때�
   uv run python -m suriefing.crawler.backfill apply --wait
   ```
 - `scan --include-existing`: 운영 DB 에 **이미 있는 글도** 다시 분석해 덮어쓴다(제목·본문·AI 분석·활동 갱신, `id`·게시일·읽음/담은 일정은 유지, 푸시 알림 없음). 프롬프트를 개선했거나 새 분석 항목이 생겼을 때 과거 글에도 반영하려고 쓴다. 이미 `saved` 인 글을 다시 분석하려면 `state.json` 의 글 상태를 `collected` 로, `overwrite` 를 `true` 로 되돌려도 된다. 이 옵션으로 수집한 글은 `apply` 에서 "이미 있음" 확인 없이 저장된다. 전체를 돌리면 이 옵션을 쓴 `scan` 한 번 → `submit` → `apply --wait`. 비용은 전체 글 수(약 900건)에 비례한다.
+- `scan --only-missing`: 운영 DB 에는 **있지만 로컬 `state.json` 에는 없는 글만** 본문을 수집한다(덮어쓰기로 분석). 전체 재수집(`--include-existing`)이 오래 걸릴 때, 예를 들어 백필 이후 매일 크롤러가 넣은 글이나 상태 파일을 잃어버린 글을 채운다. 목록 쪽은 그대로 훑지만(본문보다 훨씬 가볍다) 본문은 상태 파일에 없는 글만 받는다. 새 글(운영 DB 에도 없는 글)은 대상이 아니고(그건 옵션 없는 `scan`), 이미 상태 파일에 있는 글은 건너뛰므로 그 글은 `reanalyze` 로 분석만 다시 한다. 전체를 새 프롬프트로 돌릴 때: `scan --only-missing` → `reanalyze` → `submit` → `apply`. `--include-existing` 과는 함께 쓸 수 없다.
 - **수집은 건너뛰고 분석만 다시** (프롬프트를 고친 뒤 등): `reanalyze` 가 `state.json` 에 저장된 본문은 그대로 두고 글 상태만 분석 대기로 되돌린다. 이어서 `submit` → `apply`.
   ```bash
   uv run python -m suriefing.crawler.backfill reanalyze                 # 전체 (--only dorm,library 채널 선택, --limit 5 최신 5건만)

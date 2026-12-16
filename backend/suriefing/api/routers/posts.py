@@ -25,7 +25,7 @@ def _user_state(db: Session, user: User | None) -> UserPostState | None:
                         .where(UserEvent.user_id == user.id, UserEvent.post_id.is_not(None)).order_by(UserEvent.id.desc())).all()
     read = db.scalars(select(PostRead.post_id).where(PostRead.user_id == user.id))
     bookmarked = db.scalars(select(PostBookmark.post_id).where(PostBookmark.user_id == user.id))
-    return UserPostState(saved={post_id: event_id for post_id, event_id, _ in events},   # 공지당 가장 먼저 담은 일정 id
+    return UserPostState(saved={post_id: event_id for post_id, event_id, activity_id in events if activity_id is None},   # 공지 단위로 담은 일정 id
                          saved_activities={activity_id: event_id for _, event_id, activity_id in events if activity_id is not None}, read=set(read),
                          bookmarked=set(bookmarked))
 

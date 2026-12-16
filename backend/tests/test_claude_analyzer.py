@@ -8,7 +8,7 @@ from suriefing.crawler.ai import factory
 from suriefing.crawler.ai.base import AnalysisInput, FallbackAnalyzer
 from suriefing.crawler.ai.claude import ClaudeAnalyzer
 from suriefing.crawler.ai.heuristic import HeuristicAnalyzer
-from suriefing.crawler.ai.parsing import AiResult, AiTarget
+from suriefing.crawler.ai.parsing import AiActivity, AiResult, AiTarget
 from suriefing.shared.config import settings
 from suriefing.shared.enums import Category, Importance
 
@@ -17,8 +17,11 @@ ITEM = AnalysisInput(channel_key='notice_main', channel_name='통합공지', tit
 
 
 def _result(deadline=date(2026, 12, 20), grades=(3, 4, 9)) -> AiResult:
-    return AiResult(category=Category.SCHOLARSHIP, importance=Importance.REQUIRED, summary='  장학금   신청 ', deadline=deadline,
-                    target=AiTarget(affiliations=['undergrad'], statuses=[], grades=list(grades), majors=[], dorm_only=False, international_only=False, shuttle_only=False), buildings=[], activities=[])
+    """deadline 은 대표 활동(신청)의 끝나는 날이다. AI 는 공지의 마감일을 따로 내지 않는다."""
+    apply = AiActivity(title='장학금 신청', start_date=None, end_date=deadline, start_time=None, end_time=None, location=None, alert_kind=None,
+                       buildings=[], sessions=[], is_primary=True)
+    return AiResult(category=Category.SCHOLARSHIP, importance=Importance.REQUIRED, summary='  장학금   신청 ',
+                    target=AiTarget(affiliations=['undergrad'], statuses=[], grades=list(grades), majors=[], dorm_only=False, international_only=False, shuttle_only=False), buildings=[], activities=[apply])
 
 
 class FakeMessages:
@@ -62,8 +65,9 @@ def test_캐시는_기본_꺼짐이고_AI_PROMPT_CACHE로_켠다(make_analyzer):
     assert 'cache_control' not in a.client.messages.kwargs['system'][0]
 
 
-def test_게시일_범위를_벗어난_마감일은_버린다(make_analyzer):
-    assert make_analyzer(_result(deadline=date(2020, 1, 1))).analyze(ITEM).deadline is None
+def test_게시일_범위를_벗어난_대표_활동은_버려져_마감일이_없다(make_analyzer):
+    r = make_analyzer(_result(deadline=date(2020, 1, 1))).analyze(ITEM)
+    assert r.deadline is None and r.activities == []
 
 
 def test_구조화_응답이_없으면_예외(make_analyzer):

@@ -126,7 +126,7 @@ def test_process_results_handles_success_and_failures(tmp_path):
     for i in range(4):
         state.posts[f'c__{i}'] = dict(channel_key='c', external_id=str(i), title='t', content='', has_attachment=False,
                                       posted_at=datetime(2026, 5, 1, tzinfo=KST).isoformat(), status='submitted', analysis=None, error=None)
-    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='  요약   입니다 ', deadline=None,
+    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='  요약   입니다 ',
                   target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False), buildings=[], activities=[]).model_dump_json()
     results = [_result('c__0', text=ok), _result('c__1', text='{깨진 json'), _result('c__2', rtype='errored'), _result('c__3', text='', stop='refusal'),
                _result('c__unknown', text=ok)]
@@ -169,12 +169,23 @@ def test_include_existing_이미_있는_글도_다시_수집하고_덮어쓴다(
     assert apply_step.save_analyzed(state, api) == (5, 0, 0)               # 이미 있는 9·10 도 건너뛰지 않고 저장(upsert=덮어쓰기)
 
 
+def test_only_missing_운영에는_있고_상태_파일에는_없는_글만_수집한다(source, tmp_path):
+    state, api = State(tmp_path / 's.json'), FakeApi(existing={'9', '10', '8'})            # 운영에는 8·9·10 이 있고, 7·900 은 아직 없음
+    kw = dict(since=date(2026, 1, 1), until=None, max_pages=50, list_only=False, limit=None)
+    state.posts['fake__8'] = dict(channel_key='fake', external_id='8', status='saved', overwrite=False)   # 8 은 이미 로컬에 있음
+    rep = scan_channel(source, api, state, only_missing=True, **kw)
+    assert sorted(k for k in state.posts if k != 'fake__8') == ['fake__10', 'fake__9']     # 새 글(7·900)은 이 모드의 대상이 아니다
+    assert rep.collected == 2 and rep.local_have == 1 and state.posts['fake__9']['overwrite'] is True and state.posts['fake__9']['status'] == 'collected'
+    assert state.posts['fake__8']['status'] == 'saved'                                    # 이미 있는 글은 건드리지 않는다
+    assert scan_channel(source, api, state, only_missing=True, **kw).collected == 0       # 이어하기
+
+
 def test_analyze_direct_배치없이_바로_분석한다(tmp_path):
     state = State(tmp_path / 's.json')
     for i in range(3):
         state.posts[f'c__{i}'] = dict(channel_key='c', external_id=str(i), title='t', content='', has_attachment=False,
                                       posted_at=datetime(2026, 5, 1, tzinfo=KST).isoformat(), status='collected', analysis=None, error=None)
-    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='요약', deadline=None,
+    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='요약',
                   target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False), buildings=[], activities=[]).model_dump_json()
     calls = []
 
