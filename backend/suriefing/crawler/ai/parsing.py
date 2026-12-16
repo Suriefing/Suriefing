@@ -56,6 +56,7 @@ class AiResult(BaseModel):
 MAX_BUILDINGS = 10
 OPEN_BUILDINGS = {'중앙도서관', '기숙사'}                 # 개방(open) 소식은 도서관 열람실과 기숙사에만 쓴다
 OPEN_WORDS = ('도서관', '열람실', '기숙사', '생활관')
+OUTAGE_KINDS = {'power', 'water', 'network', 'construction'}   # 건물이 있어야 의미가 있는 시설 소식
 MAX_ACTIVITY_BUILDINGS = 5
 MAX_ACTIVITIES = 15   # 신청·발표·행사가 각각 활동이 되므로 넉넉하게
 MAX_SESSIONS = 20
@@ -129,6 +130,9 @@ def to_activities(items: list[AiActivity], posted: date) -> list[ActivityIn]:
         alert_kind = a.alert_kind.value if a.alert_kind else None
         if alert_kind == 'open' and not _open_allowed(a, title, location):
             alert_kind = None                       # 집중개발실 사용처럼 도서관·기숙사가 아닌 곳은 개방이 아니다
+        if alert_kind in OUTAGE_KINDS:
+            # 정전·단수 같은 소식의 세부 일정은 영향받는 건물(또는 본교 전체)이 있어야 의미가 있다. 표에서 '단수가 안 되는 건물'을 빼고 나면 건물이 남지 않는 줄이 생긴다.
+            sessions = [x for x in sessions if x.buildings or x.campus_wide]
         if len(sessions) == 1 and not (sessions[0].buildings or sessions[0].campus_wide or alert_kind):
             # 건물·소식 정보가 없는 한 줄짜리 세부 일정은 활동 자체의 일정으로 합친다
             s0 = sessions[0]

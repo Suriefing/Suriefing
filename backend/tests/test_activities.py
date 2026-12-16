@@ -92,6 +92,19 @@ def test_이미_뒤섞여_저장된_활동도_응답에서는_날짜순이다(cl
     assert [a['title'] for a in client.get(f'/posts/{pid}').json()['activities']] == ['먼저', '중간', '나중']   # 응답 단계에서도 정렬
 
 
+def test_정전_단수_세부_일정은_영향받는_건물이_없으면_버린다():
+    sess = lambda d, b, wide=False: AiSession(start_date=date(2026, 12, d), end_date=date(2026, 12, d + 1), start_time=None, end_time=None, buildings=b, campus_wide=wide)
+    water = _act(title='건물별 단수', alert_kind='water', sessions=[sess(23, ['제2공학관']), sess(24, []), sess(28, [], wide=True)])
+    a = _analysis([water])
+    s = a.activities[0].sessions
+    assert [(x.start_date.day, x.buildings, x.campus_wide) for x in s] == [(23, ['제2공학관'], False), (28, [], True)]   # 건물도 본교 전체도 아닌 12/24 줄은 버림
+    assert a.activities[0].start_date == date(2026, 12, 23)
+    only_empty = _analysis([_act(title='단수', alert_kind='water', sessions=[sess(24, [])])])
+    assert only_empty.activities == []                                                    # 남는 줄이 없으면 활동도 날짜가 없어 저장하지 않는다
+    general = _analysis([_act(title='특강', sessions=[sess(24, []), sess(25, [])])])
+    assert len(general.activities[0].sessions) == 2                                      # 소식이 아닌 일반 활동의 세부 일정은 건물이 없어도 날짜가 중요하니 그대로
+
+
 def _post_with_activities(client, internal):
     """신청 기간, 행사 일시가 각각 활동이다."""
     t = today_kst()
@@ -221,6 +234,45 @@ def test_대표_활동이_있으면_하나가_아니어도_그_활동이_공지�
     pid = _recheck_post(client, internal, external_id='43')
     detail = client.get(f'/posts/{pid}').json()
     assert detail['schedule_activity_id'] == next(a['id'] for a in detail['activities'] if a['is_primary'])
+
+
+def _water_sessions_post(client, internal, external_id):
+    t = today_kst()
+    d = lambda n: (t + timedelta(days=n)).isoformat()
+    acts = [dict(title='건물별 단수', alert_kind='water', sessions=[
+        dict(start_date=d(3), end_date=d(4), buildings=['제2공학관']), dict(start_date=d(6), end_date=d(7), buildings=['중앙도서관']),
+        dict(start_date=d(9), end_date=d(10), buildings=['사회관'])])]
+    body = dict(channel_key='dorm', external_id=external_id, title='물탱크 청소', url=f'https://x/{external_id}', posted_at=f'{t.isoformat()}T09:00:00+09:00',
+                analysis=dict(category='기숙사', importance='normal', summary='요약', target=dict(), model='t', activities=acts))
+    return client.post('/internal/posts', json=body, headers=internal).json()['id'], d
+
+
+def test_세부_일정_중_선택한_것만_일정에_담는다(client, internal, auth):
+    pid, d = _water_sessions_post(client, internal, '50')
+    act = client.get(f'/posts/{pid}').json()['activities'][0]
+    ids = [x['id'] for x in act['sessions']]
+    assert len(ids) == 3 and all(isinstance(i, int) for i in ids)                       # 세부 일정 id 가 응답에 있다
+
+    assert client.post('/me/events', json={'activity_id': act['id'], 'session_ids': [999]}, headers=auth).status_code == 422   # 이 활동의 세부 일정이 아님
+    assert client.post('/me/events', json={'activity_id': act['id'], 'session_ids': []}, headers=auth).status_code == 422      # 빈 선택
+    r = client.post('/me/events', json={'activity_id': act['id'], 'session_ids': [ids[0], ids[2]]}, headers=auth)
+    assert r.status_code == 201
+    assert r.json()['start_date'] == d(3)                                              # 응답은 첫 줄(세부 일정이 있는 일정은 줄마다 표시)
+    rows = [e for e in client.get('/schedule/upcoming', headers=auth).json() if e.get('activity_id') == act['id']]
+    assert sorted((e['start_date'], e['buildings'][0]['name']) for e in rows) == [(d(3), '제2공학관'), (d(9), '사회관')]   # 달력에는 고른 줄만
+    again = client.post('/me/events', json={'activity_id': act['id'], 'session_ids': ids}, headers=auth)
+    assert again.status_code == 200 and again.json()['id'] == r.json()['id']             # 이미 담은 활동은 그대로(바꾸려면 삭제 후 다시 담기)
+
+
+def test_세부_일정을_고르지_않으면_전체를_담고_세부_일정이_없는_활동은_고를_수_없다(client, internal, auth):
+    pid, d = _water_sessions_post(client, internal, '51')
+    act = client.get(f'/posts/{pid}').json()['activities'][0]
+    assert client.post('/me/events', json={'activity_id': act['id']}, headers=auth).status_code == 201
+    rows = [e for e in client.get('/schedule/upcoming', headers=auth).json() if e.get('activity_id') == act['id']]
+    assert len(rows) == 3
+    plain = _post_with_activities(client, internal)
+    one = client.get(f'/posts/{plain}').json()['activities'][0]
+    assert client.post('/me/events', json={'activity_id': one['id'], 'session_ids': [1]}, headers=auth).status_code == 422
 
 
 def test_재분석해도_활동_id가_유지된다(client, internal, auth):

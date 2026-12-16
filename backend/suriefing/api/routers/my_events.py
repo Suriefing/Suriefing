@@ -13,8 +13,9 @@ from suriefing.shared.time_utils import today_kst
 router = APIRouter(prefix='/me/events', tags=['my-events'])
 
 
-def _add_activity(activity_id: int, response: Response, user: User, db: Session):
-    """공지 안의 활동 하나를 일정으로 담는다(일정명·날짜·시간·장소·세부 일정을 사본으로 저장)."""
+def _add_activity(activity_id: int, response: Response, user: User, db: Session, session_ids: list[int] | None = None):
+    """공지 안의 활동 하나를 일정으로 담는다(일정명·날짜·시간·장소·세부 일정을 사본으로 저장).
+    session_ids 를 주면 세부 일정 중 그것만 담고 일정의 기간도 그것으로 정한다(없으면 전체). 같은 활동은 한 번만 담기므로 이미 담았으면 그 일정을 그대로 돌려준다."""
     act = db.get(PostActivity, activity_id)
     if act is None:
         raise HTTPException(404, '활동을 찾을 수 없습니다.')
@@ -22,13 +23,24 @@ def _add_activity(activity_id: int, response: Response, user: User, db: Session)
     if existing:
         response.status_code = status.HTTP_200_OK
         return mine_event(existing, today_kst())
-    dates = [d for d in (act.start_date, act.end_date) if d]
+    chosen = list(act.sessions)
+    if session_ids is not None:
+        if not act.sessions:
+            raise HTTPException(422, '세부 일정이 없는 활동입니다. session_ids 없이 담아 주세요.')
+        wanted = set(session_ids)
+        chosen = [x for x in act.sessions if x.id in wanted]
+        if not chosen or len(chosen) != len(wanted):
+            raise HTTPException(422, '이 활동의 세부 일정이 아니거나 비어 있습니다. (활동의 sessions[].id 에서 고르세요)')
+    if chosen:      # 세부 일정이 있으면 담는 세부 일정의 가장 이른 날~가장 늦은 날이 일정의 기간이다
+        dates = [d for x in chosen for d in (x.start_date, x.end_date) if d]
+    else:
+        dates = [d for d in (act.start_date, act.end_date) if d]
     if not dates:
         raise HTTPException(422, '날짜가 없는 활동은 일정으로 담을 수 없습니다.')
     first, last = min(dates), max(dates)
     sessions = [dict(start_date=x.start_date.isoformat(), end_date=x.end_date.isoformat() if x.end_date else None, start_time=x.start_time,
                      end_time=x.end_time, location=x.location, campus_wide=x.campus_wide,
-                     buildings=[dict(id=b.id, name=b.name) for b in x.buildings]) for x in act.sessions]
+                     buildings=[dict(id=b.id, name=b.name) for b in x.buildings]) for x in chosen]
     start_time, end_time = act.start_time, act.end_time
     if act.start_date is None:     # 마감일만 있는 활동은 마감일·마감 시각을 일정의 시작일·시작 시각으로 담는다
         start_time, end_time = act.end_time, None
@@ -44,7 +56,7 @@ def _add_activity(activity_id: int, response: Response, user: User, db: Session)
 def add_event(body: EventCreateIn, response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     title, start, end = body.title, body.start_date, body.end_date
     if body.activity_id is not None:
-        return _add_activity(body.activity_id, response, user, db)
+        return _add_activity(body.activity_id, response, user, db, body.session_ids)
     if body.post_id is not None:
         post = db.get(Post, body.post_id)
         if post is None:
