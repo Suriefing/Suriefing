@@ -162,5 +162,55 @@ onclick={() => {
 4. 담은 뒤 활동 카드는 `✓ 추가됨`이고, 누르면 빠진다.
 5. 세부 일정이 없거나 하나뿐인 활동은 기존 `+ 추가` 한 버튼이다.
 
+---
+
+# 프론트 수정 사항 4: 홈 '저장한 공지만' 버튼을 '맞춤만 · 중요/긴급만 · 읽지 않은 공지만'과 같은 줄에 두기
+
+> 대상 파일: `frontend/src/routes/+page.svelte` (백엔드 변경 없음)
+
+## 1. 현재 모습과 문제
+세부필터 아이콘을 눌러 펼치면 '저장한 공지만'이 **다른 필터 버튼들 아래 줄**에 따로 나옵니다.
+```
+[ 🔍 검색어 입력                      ✕ ] [⚙]
+[전체][통합공지][대출·장학] ...
++ 맞춤만  + 중요·긴급만  + 읽지 않은 공지만
++ 저장한 공지만                                  ← 지금: 아래 줄에 따로
+대상  + 교직원  + 대학원생  + 재학생
+```
+원인: 코드에서 '저장한 공지만'이 `{#if hs.filterOpen}` 안의 **별도 `<div class="mt-1.5 flex flex-wrap gap-1.5">`** 로 감싸여 있어서, 위쪽 '세부 필터' 줄(`role="group" aria-label={t('home.detailFilter')}`)과 다른 줄이 됩니다.
+
+## 2. 바꿀 모습
+```
+펼침(⚙ 를 눌렀을 때)
++ 맞춤만  + 중요·긴급만  + 읽지 않은 공지만  + 저장한 공지만   ← 같은 줄(좁으면 자연스럽게 줄바꿈)
+대상  + 교직원  + 대학원생  + 재학생
+```
+- 접힌 상태는 그대로입니다(`+ 맞춤만  + 중요·긴급만  + 읽지 않은 공지만`).
+- '저장한 공지만'은 **맨 오른쪽(읽지 않은 공지만 다음)** 에 둡니다.
+- 모바일(360px)처럼 좁아서 한 줄에 다 안 들어가면 기존 `flex-wrap` 으로 자연스럽게 다음 줄로 넘어갑니다. 따로 처리할 필요 없습니다.
+
+## 3. 구현 가이드
+1. **'저장한 공지만'을 위쪽 세부 필터 줄 안으로 옮깁니다.** 맞춤만·중요·읽지 않은 공지만을 그리는 `<div class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t('home.detailFilter')}>` 안, 세 번째 버튼 뒤에 `{#if hs.filterOpen}` 로 감싸 넣습니다.
+```svelte
+<div class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t('home.detailFilter')}>
+  {@render toggle(hs.forMe && session.authed, t('home.onlyForMe'), toggleForMe)}
+  {@render toggle(hs.important, t('home.onlyImportant'), () => (hs.important = !hs.important))}
+  {@render toggle(hs.unread && session.authed, t('home.onlyUnread'), toggleUnread)}
+  {#if hs.filterOpen}
+    {@render toggle(hs.bookmarked && session.authed, t('home.onlyBookmarked'), toggleBookmarked)}
+  {/if}
+</div>
+```
+2. **아래쪽 `{#if hs.filterOpen} <div id="home-extra-filters" ...>` 안에 있던 '저장한 공지만' 전용 `<div class="mt-1.5 flex flex-wrap gap-1.5"> … </div>` 는 삭제합니다.** 그 아래의 **대상(교직원·대학원생·재학생) 줄과 학년 줄은 그대로** 둡니다.
+3. **접근성**: 세부필터 아이콘 버튼의 `aria-controls="home-extra-filters"` 는 이제 대상 영역만 가리킵니다. 저장한 공지만 버튼이 위 줄로 갔으므로, 아이콘 버튼의 `aria-controls` 에 위쪽 줄 id 도 함께 적고(예: 위쪽 세부 필터 줄에 `id="home-detail-filters"` 를 주고 `aria-controls="home-detail-filters home-extra-filters"`), 아니면 그대로 두어도 동작에는 문제 없습니다(선택).
+4. **애니메이션**: 아래쪽 영역은 `transition:reveal`(높이 펼침)을 쓰는데, 같은 줄에서 나타나는 버튼 하나에는 높이 전환이 어울리지 않습니다. 버튼에는 전환을 주지 않거나 짧은 `fade` 만 쓰세요(`prefers-reduced-motion` 이면 끔). 대상 영역의 `reveal` 은 그대로입니다.
+5. 켜짐 표시·로그인 안내 토스트(`toggleBookmarked`)·숨겨진 필터 개수 배지(`hiddenFilterCount`)는 **전혀 바뀌지 않습니다.** 버튼 위치만 옮기는 변경입니다.
+
+## 4. 확인 방법
+1. ⚙ 를 누르기 전: 한 줄에 `맞춤만 · 중요·긴급만 · 읽지 않은 공지만` 만 보인다.
+2. ⚙ 를 누르면: **같은 줄**에 `저장한 공지만` 이 이어서 나타나고, 그 아래 줄에 `대상 …` 이 나온다(저장한 공지만 단독 줄이 없다).
+3. 360px 폭에서 줄이 넘치면 `저장한 공지만` 이 다음 줄 앞으로 자연스럽게 넘어간다.
+4. 저장한 공지만을 켜고 ⚙ 를 닫으면 배지 숫자(1)가 그대로 보이고 목록 필터도 유지된다. 비로그인에서 누르면 기존처럼 로그인 안내 토스트가 나온다.
+
 ## 끝나면
-위 **세 가지**(캠퍼스맵 건물 선택 해제, 활동 하나뿐인 공지의 하단 버튼, 세부 일정 선택 담기)를 모두 반영했다면 **이 파일(`frontend/BACKEND_CHANGES.md`)을 삭제**하고 커밋하세요.
+위 **네 가지**(캠퍼스맵 건물 선택 해제, 활동 하나뿐인 공지의 하단 버튼, 세부 일정 선택 담기, 홈 '저장한 공지만' 위치)를 모두 반영했다면 **이 파일(`frontend/BACKEND_CHANGES.md`)을 삭제**하고 커밋하세요.
