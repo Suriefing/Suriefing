@@ -196,6 +196,10 @@ const ko = {
 	'notice.removeSchedule': '일정에서 빼기',
 	'notice.chipAdd': '일정',
 	'notice.chipAdded': '추가됨',
+	'notice.addAll': '전체 담기',
+	'notice.addSelected': '선택해서 담기',
+	'notice.addNSelected': '선택한 {n}개 담기',
+	'notice.pickSessions': '담을 일정 고르기',
 	'notice.original': '원문 보기',
 	'notice.fallbackTitle': '공지',
 

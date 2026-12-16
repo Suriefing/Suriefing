@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.svelte.ts';
+	import SessionLabel from '#lib/components/SessionLabel.svelte';
 	import { rise, stagger } from '#lib/motion.ts';
 	import { eventKey, type ScheduleEvent } from '#lib/types.ts';
 	import { daysUntil, ddayLabel, formatDayShort } from '#lib/utils/date.ts';
@@ -38,7 +39,12 @@
 				in:rise={{ delay: stagger(i, 40) }}
 				class="w-[11.5rem] shrink-0 snap-start rounded-2xl border border-line bg-surface p-4"
 			>
-				<p class="text-[13px] font-semibold text-fg tabular">{when(e)}</p>
+				<!-- 세부 일정 구분 이름은 제목이 두 줄로 잘려도 보이게 D-day 줄 오른쪽에 -->
+				<p
+					class="flex items-center justify-between gap-2 text-[13px] font-semibold text-fg tabular"
+				>
+					{when(e)}<SessionLabel label={e.sessionLabel} />
+				</p>
 				<p class="mt-1.5 line-clamp-2 min-h-[2.6em] text-[14px] leading-snug font-medium">
 					{e.title}
 				</p>
@@ -54,7 +60,10 @@
 					<p class="text-[12px] text-fg-3 tabular">{formatDayShort(e.date)}</p>
 				</div>
 				<div class="min-w-0 flex-1">
-					<p class="truncate text-[14px] font-medium">{e.title}</p>
+					<p class="flex min-w-0 items-center gap-1.5">
+						<span class="truncate text-[14px] font-medium">{e.title}</span>
+						<SessionLabel label={e.sessionLabel} />
+					</p>
 					<p class="text-[12px] text-fg-3">{meta(e)}</p>
 				</div>
 				<span class="shrink-0 text-[12.5px] font-semibold text-fg-2 tabular">{when(e)}</span>

@@ -153,11 +153,14 @@ export const realApi: Api = {
 		);
 	},
 
-	async saveActivity(activityId) {
+	async saveActivity(activityId, sessionIds) {
 		return toEvent(
 			await request<RawEvent>('/me/events', {
 				method: 'POST',
-				body: json({ activity_id: Number(activityId) })
+				body: json({
+					activity_id: Number(activityId),
+					...(sessionIds?.length ? { session_ids: sessionIds.map(Number) } : {})
+				})
 			})
 		);
 	},

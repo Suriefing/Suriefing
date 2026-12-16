@@ -93,10 +93,15 @@
 	const name = (b: Building) => buildingName(b, i18n.lang);
 	const subtitle = (b: Building) => (i18n.lang === 'en' ? b.subtitleEn : b.subtitle);
 
+	/** 지도 마커·목록에서 건물을 누르면 선택, 이미 선택한 건물을 다시 누르면 선택 해제 (지도 시점은 그대로) */
+	function toggleSelect(id: string) {
+		ms.selectedId = ms.selectedId === id ? null : id;
+	}
 	/** 목록에서 건물을 고르면 (모바일) 지도와 건물 카드가 보이게 맨 위로 */
 	function pick(id: string) {
-		ms.selectedId = id;
-		if (matchMedia('(max-width: 767px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
+		toggleSelect(id);
+		if (ms.selectedId && matchMedia('(max-width: 767px)').matches)
+			window.scrollTo({ top: 0, behavior: 'smooth' });
 	}
 	const followed = $derived((ms.buildings ?? []).filter((b) => b.followed).map((b) => b.id));
 	const visible = $derived.by(() => {
@@ -290,7 +295,7 @@
 				selectedId={ms.selectedId}
 				{followed}
 				alerts={markerAlerts}
-				onselect={(id) => (ms.selectedId = id)}
+				onselect={toggleSelect}
 				onviewchange={(v) => (ms.view = v)}
 			/>
 			<button
@@ -406,6 +411,7 @@
 									data-building={b.id}
 									role="button"
 									tabindex="0"
+									aria-pressed={ms.selectedId === b.id}
 									onclick={() => pick(b.id)}
 									onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && pick(b.id)}
 									class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors md:px-5

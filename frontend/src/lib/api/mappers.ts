@@ -60,6 +60,7 @@ export interface RawPost {
 	matches_me?: boolean | null;
 	saved?: boolean | null;
 	saved_event_id?: number | null;
+	schedule_activity_id?: number | null;
 	is_read?: boolean | null;
 	bookmarked?: boolean | null;
 	content?: string;
@@ -81,6 +82,8 @@ export interface RawActivity {
 	saved_event_id?: number | null;
 }
 export interface RawSession {
+	id?: number;
+	label?: string | null;
 	start_date: string;
 	end_date: string | null;
 	start_time: string | null;
@@ -122,6 +125,7 @@ export interface RawEvent {
 	alert_kind?: string | null;
 	campus_wide?: boolean;
 	buildings?: { id: number; name: string }[];
+	session_label?: string | null;
 }
 export interface RawMeal {
 	meal_type: string;
@@ -209,6 +213,7 @@ export function toNotice(p: RawPost): Notice {
 		matchesMe: !!p.matches_me,
 		saved: !!p.saved,
 		savedEventId: p.saved_event_id != null ? String(p.saved_event_id) : undefined,
+		scheduleActivityId: p.schedule_activity_id != null ? String(p.schedule_activity_id) : undefined,
 		read: p.is_read ?? undefined,
 		bookmarked: p.bookmarked ?? undefined,
 		content: p.content,
@@ -240,7 +245,8 @@ export function toEvent(e: RawEvent): ScheduleEvent {
 		location: e.location ?? undefined,
 		alertKind: toAlertKind(e.alert_kind),
 		campusWide: !!e.campus_wide,
-		buildings: e.buildings ?? []
+		buildings: e.buildings ?? [],
+		sessionLabel: e.session_label ?? undefined
 	};
 }
 
@@ -262,6 +268,8 @@ export const toAlert = (a: RawAlert): CampusAlert => ({
 });
 
 const toSession = (s: RawSession): ActivitySession => ({
+	id: s.id != null ? String(s.id) : undefined,
+	label: s.label ?? undefined,
 	startDate: s.start_date,
 	endDate: s.end_date ?? undefined,
 	startTime: s.start_time ?? undefined,

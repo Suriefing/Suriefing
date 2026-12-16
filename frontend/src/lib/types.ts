@@ -55,6 +55,11 @@ export interface Notice {
 	saved: boolean;
 	/** 담았다면 그 일정 id — 취소할 때 바로 쓴다 */
 	savedEventId?: string;
+	/**
+	 * 하단 '일정에 추가' 버튼이 담는 활동 id — 대표 활동, 없으면 날짜 있는 활동이 하나뿐일 때 그 활동.
+	 * 없으면 활동이 없거나 여럿 (공지 단위로 마감일을 담거나 버튼을 숨긴다)
+	 */
+	scheduleActivityId?: string;
 	/** 읽음 여부(로그인 시). 읽은 공지는 목록에서 제목을 흐리게 표시한다 */
 	read?: boolean;
 	/** 별표 저장 여부(로그인 시) */
@@ -105,6 +110,8 @@ export interface ScheduleEvent {
 	campusWide?: boolean;
 	/** 세부 일정이 적용되는 건물 (건물별 단수 등) */
 	buildings?: BuildingRef[];
+	/** 세부 일정 줄의 구분 이름 ('1차', '2회차', 공연 이름 등). 건물별 일정표처럼 필요 없으면 없다 */
+	sessionLabel?: string;
 }
 
 /**
@@ -147,6 +154,10 @@ export interface CampusAlert {
 
 /** 활동의 세부 일정 한 줄 (건물별 단수, 일차별 정전 등) */
 export interface ActivitySession {
+	/** 세부 일정 id — 골라서 담을 때 (백엔드 배포 전에는 없다) */
+	id?: string;
+	/** 줄의 구분 이름 ('1차', 공연 이름 등) — 없으면 그리지 않는다 */
+	label?: string;
 	startDate: string;
 	endDate?: string;
 	startTime?: string;

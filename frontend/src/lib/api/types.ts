@@ -70,7 +70,8 @@ export interface Api {
 	/** 공지를 일정에 담기. 이미 담았다면 기존 일정을 돌려준다 */
 	saveNotice(postId: string): Promise<ScheduleEvent>;
 	/** 공지 안의 활동을 일정에 담기. 이미 담았다면 기존 일정을 돌려준다 */
-	saveActivity(activityId: string): Promise<ScheduleEvent>;
+	/** 활동을 일정에 담는다. sessionIds 를 주면 그 세부 일정만 (생략하면 전체) */
+	saveActivity(activityId: string, sessionIds?: string[]): Promise<ScheduleEvent>;
 	/** 담은 일정 삭제 (일정 전체 — 세부 일정 줄도 함께) */
 	removeEvent(id: string): Promise<void>;
 

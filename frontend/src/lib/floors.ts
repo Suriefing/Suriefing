@@ -55,7 +55,10 @@ export interface RoomPin {
 	code: string;
 	/** 도면 너비 대비 비율 (0~1) */
 	x: number;
-	/** 도면 원본 px (이미지 높이를 알아야 비율로 바꿀 수 있어 px 로 둔다) */
+	/**
+	 * 도면을 폭 960px 로 줄여 표시한 화면 기준 px (이미지 높이를 알아야 비율로 바꿀 수 있어 px 로 둔다).
+	 * 폭이 960 이 아닌 도면은 높이도 960폭 기준으로 환산해 나눈다 (FloorGuide 의 planHeight)
+	 */
 	y: number;
 }
 

@@ -17,7 +17,7 @@
 	import { toast } from '#lib/stores/toast.svelte.ts';
 	import { homeState } from '#lib/stores/home.svelte.ts';
 	import { bookmarks } from '#lib/stores/bookmarks.svelte.ts';
-	import { reveal } from '#lib/motion.ts';
+	import { appear, reveal } from '#lib/motion.ts';
 	import type { Affiliation, Channel, HomeData } from '#lib/types.ts';
 	import { formatDayLong, startOfDay, toISODate } from '#lib/utils/date.ts';
 
@@ -412,7 +412,7 @@
 						type="button"
 						onclick={() => (hs.filterOpen = !hs.filterOpen)}
 						aria-expanded={hs.filterOpen}
-						aria-controls="home-extra-filters"
+						aria-controls="home-detail-filters home-extra-filters"
 						aria-label={t('home.filterToggle')}
 						title={t('home.filterToggle')}
 						class="relative flex size-11 shrink-0 items-center justify-center rounded-xl border transition-colors
@@ -463,7 +463,12 @@
 				</div>
 
 				<!-- 세부 필터: 채널과 함께 걸린다 -->
-				<div class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t('home.detailFilter')}>
+				<div
+					class="mt-2 flex flex-wrap gap-1.5"
+					id="home-detail-filters"
+					role="group"
+					aria-label={t('home.detailFilter')}
+				>
 					{@render toggle(hs.forMe && session.authed, t('home.onlyForMe'), toggleForMe)}
 					{@render toggle(
 						hs.important,
@@ -471,18 +476,21 @@
 						() => (hs.important = !hs.important)
 					)}
 					{@render toggle(hs.unread && session.authed, t('home.onlyUnread'), toggleUnread)}
-				</div>
-
-				<!-- 아이콘으로 펼치는 세부 필터: 저장한 공지만 + 대상자(여러 개 선택, 합집합. 재학생을 켜면 학년) -->
-				{#if hs.filterOpen}
-					<div id="home-extra-filters" transition:reveal>
-						<div class="mt-1.5 flex flex-wrap gap-1.5">
+					<!-- 아이콘으로 펼쳤을 때만 같은 줄 맨 오른쪽에 -->
+					{#if hs.filterOpen}
+						<span class="flex" in:appear>
 							{@render toggle(
 								hs.bookmarked && session.authed,
 								t('home.onlyBookmarked'),
 								toggleBookmarked
 							)}
-						</div>
+						</span>
+					{/if}
+				</div>
+
+				<!-- 아이콘으로 펼치는 대상자 필터(여러 개 선택, 합집합. 재학생을 켜면 학년) -->
+				{#if hs.filterOpen}
+					<div id="home-extra-filters" transition:reveal>
 						<div
 							class="mt-1.5 flex flex-wrap items-center gap-1.5"
 							role="group"

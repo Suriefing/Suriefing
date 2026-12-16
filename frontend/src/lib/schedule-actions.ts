@@ -22,19 +22,27 @@ export async function toggleNoticeSchedule(notice: Notice) {
 	}
 }
 
-/** 공지 안의 활동 → 내 일정 추가/취소 */
-export async function toggleActivitySchedule(activity: NoticeActivity) {
+/**
+ * 공지 안의 활동 → 내 일정 추가/취소. sessionIds 를 주면 그 세부 일정만 담는다.
+ * 요청이 실패하면 false (세부 일정이 바뀌어 422 가 난 경우 등 — 화면이 공지를 다시 받는다)
+ */
+export async function toggleActivitySchedule(
+	activity: NoticeActivity,
+	sessionIds?: string[]
+): Promise<boolean> {
 	if (!session.authed) {
 		toast.show(t('toast.loginForSchedule'), { label: t('common.login'), href: resolve('/login') });
-		return;
+		return true;
 	}
 	try {
-		const added = await schedule.toggleActivity(activity);
+		const added = await schedule.toggleActivity(activity, sessionIds);
 		toast.show(
 			added ? t('toast.scheduleAdded') : t('toast.scheduleRemoved'),
 			added ? { label: t('toast.view'), href: resolve('/schedule') } : undefined
 		);
+		return true;
 	} catch {
 		toast.show(t('common.retryLater'));
+		return false;
 	}
 }

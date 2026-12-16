@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { buildingName } from '#lib/campus.ts';
-	import { loadFloors, type BuildingFloors, type Floor, type Room } from '#lib/floors.ts';
+	import {
+		loadFloors,
+		PLAN_WIDTH_PX,
+		type BuildingFloors,
+		type Floor,
+		type Room
+	} from '#lib/floors.ts';
 	import { layoutLabels, type Placed } from '#lib/label-layout.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import type { Building } from '#lib/types.ts';
@@ -23,7 +29,11 @@
 	let floorIndex = $state(0);
 	let selected = $state<string | null>(null);
 	let query = $state('');
-	let planHeight = $state(0); // 도면 원본 높이 (핀 세로 위치 계산용)
+	/**
+	 * 도면을 폭 960px 로 줄였을 때의 높이 (핀 세로 위치 계산용). 원본 좌표가 960폭 화면 기준이라
+	 * 폭이 960 이 아닌 도면(미래혁신관)은 naturalHeight 를 그대로 쓰면 핀이 위로 쏠린다
+	 */
+	let planHeight = $state(0);
 	let planBox = $state<HTMLDivElement>();
 	/** 겹침을 피해 다시 잡은 라벨 위치(px). 계산 전에는 라벨을 숨긴다 */
 	let placements = $state<Record<string, Placed> | null>(null);
@@ -73,6 +83,8 @@
 	});
 
 	function selectFloor(i: number) {
+		// 같은 층을 다시 누르면 그대로 (도면이 다시 로드되지 않아 planHeight 를 비우면 라벨이 사라진다)
+		if (i === floorIndex) return;
 		floorIndex = i;
 		selected = null;
 		planHeight = 0;
@@ -250,8 +262,10 @@
 										alt={t('floors.planAlt', { name: floor.name })}
 										class="block w-full select-none"
 										draggable="false"
-										onload={(e) =>
-											(planHeight = (e.currentTarget as HTMLImageElement).naturalHeight)}
+										onload={(e) => {
+											const img = e.currentTarget as HTMLImageElement;
+											planHeight = img.naturalHeight * (PLAN_WIDTH_PX / img.naturalWidth);
+										}}
 									/>
 									{#if planHeight}
 										{#each floor.pins as p (p.code)}
