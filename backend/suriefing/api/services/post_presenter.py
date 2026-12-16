@@ -6,7 +6,7 @@ from suriefing.api.schemas.post import ActivityOut, BuildingRef, ChannelOut, Pos
 from suriefing.api.services.relevance import target_matches
 from suriefing.shared.config import settings
 from suriefing.shared.models import Post, PostActivity, UserProfile
-from suriefing.shared.schemas.ingest import Target
+from suriefing.shared.schemas.ingest import Target, activity_order
 from suriefing.shared.time_utils import d_day, is_recent, today_kst
 
 
@@ -63,4 +63,4 @@ def _activity(a: PostActivity, state: UserPostState | None) -> ActivityOut:
 
 def to_post_detail(post: Post, profile: UserProfile | None = None, state: UserPostState | None = None) -> PostDetailOut:
     return PostDetailOut(**_base(post, profile, state), content=post.content, author=post.author, target=Target(**(post.target or {})),
-                          activities=[_activity(a, state) for a in post.activities])
+                          activities=[_activity(a, state) for a in sorted(post.activities, key=activity_order)])   # 이미 저장된 공지도 날짜순
