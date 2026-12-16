@@ -1,7 +1,7 @@
 """크롤러가 보낸 공지를 DB에 반영한다(신규/기존 판별, 분석 결과 저장).
 
-같은 글이 여러 게시판에 올라오면(제목·게시일·작성자가 같음) 하나만 둔다. 통합공지(notice_main)와 구체적인 게시판(취업·장학·대학원·기숙사·도서관·DS&ML)에
-같이 올라오면 구체적인 게시판 글을 남기고, 구체적인 게시판끼리 겹치면 먼저 들어온 글을 남긴다.
+같은 글이 여러 게시판에 올라오면(제목·게시일이 같고, 작성자가 같거나 한쪽이 통합공지) 하나만 둔다. 통합공지(notice_main)와 구체적인 게시판(취업·장학·대학원·기숙사·도서관·DS&ML)에
+같이 올라오면 구체적인 게시판 글을 남기고(통합공지는 작성자 표기가 부서마다 달라 작성자는 보지 않는다), 구체적인 게시판끼리 겹치면 작성자가 같을 때 먼저 들어온 글을 남긴다.
 """
 import re
 from datetime import datetime, time, timedelta
@@ -27,8 +27,10 @@ def _norm(text: str | None) -> str:
     return re.sub(r'[\W_]+', '', text or '').casefold()
 
 
-def _same_post(a_title: str | None, a_author: str | None, b_title: str | None, b_author: str | None) -> bool:
-    return _norm(a_title) == _norm(b_title) and _norm(a_title) != '' and _norm(a_author) == _norm(b_author)
+def _same_post(a_title: str | None, a_author: str | None, b_title: str | None, b_author: str | None, one_is_general: bool = False) -> bool:
+    """같은 글인가. 제목이 같아야 하고, 작성자가 같거나(표기 차이 무시) 두 글 중 하나만 통합공지면 작성자는 보지 않는다
+    (통합공지에는 '창업지원단'·'학생지원팀'처럼 게시판 담당과 다른 작성자 표기로 올라온다)."""
+    return _norm(a_title) == _norm(b_title) and _norm(a_title) != '' and (one_is_general or _norm(a_author) == _norm(b_author))
 
 
 def _duplicates(db: Session, channel_key: str, title: str | None, posted_at: datetime | None, author: str | None) -> list[Post]:
@@ -39,7 +41,7 @@ def _duplicates(db: Session, channel_key: str, title: str | None, posted_at: dat
     start = to_utc_naive(datetime.combine(utc_to_kst_date(utc), time.min, tzinfo=KST))
     day = db.scalars(select(Post).join(Channel, Post.channel_id == Channel.id)
                      .where(Channel.key != channel_key, Post.posted_at >= start, Post.posted_at < start + timedelta(days=1)))
-    return [p for p in day if _same_post(p.title, p.author, title, author)]
+    return [p for p in day if _same_post(p.title, p.author, title, author, (channel_key in GENERAL_CHANNELS) != (p.channel.key in GENERAL_CHANNELS))]
 
 
 def _keeps_existing(channel_key: str, dups: list[Post]) -> bool:
@@ -127,19 +129,32 @@ def dedupe_existing(db: Session, apply: bool = False) -> list[dict]:
     남기는 글: 구체적인 게시판 글(여럿이면 가장 먼저 들어온 것). 지우는 글의 읽음·별표·담은 일정 연결·알림 이력은 남기는 글이 이어받는다."""
     groups: dict[tuple, list[Post]] = {}
     for p in db.scalars(select(Post).join(Channel, Post.channel_id == Channel.id).order_by(Post.id)):
-        groups.setdefault((_norm(p.title), utc_to_kst_date(p.posted_at), _norm(p.author)), []).append(p)
+        groups.setdefault((_norm(p.title), utc_to_kst_date(p.posted_at)), []).append(p)
     out = []
+
+    def remove(old: Post, keep: Post) -> None:
+        out.append(dict(title=keep.title, keep=dict(id=keep.id, channel=keep.channel.key), remove=dict(id=old.id, channel=old.channel.key)))
+        if apply:
+            _replace(db, old, keep)
+
     for posts in groups.values():
         if len({p.channel_id for p in posts}) < 2:
             continue                                   # 한 게시판 안의 같은 제목은 중복으로 보지 않는다
         specific = [p for p in posts if p.channel.key not in GENERAL_CHANNELS]
-        keep = (specific or posts)[0]
-        for old in posts:
-            if old.channel_id == keep.channel_id:
-                continue
-            out.append(dict(title=keep.title, keep=dict(id=keep.id, channel=keep.channel.key), remove=dict(id=old.id, channel=old.channel.key)))
-            if apply:
-                _replace(db, old, keep)
+        general = [p for p in posts if p.channel.key in GENERAL_CHANNELS]
+        by_author: dict[str, list[Post]] = {}
+        for p in specific:                             # 구체적인 게시판끼리: 작성자가 같으면 먼저 들어온 글 하나만 남긴다
+            by_author.setdefault(_norm(p.author), []).append(p)
+        kept = []
+        for same in by_author.values():
+            kept.append(same[0])
+            for old in same[1:]:
+                if old.channel_id != same[0].channel_id:
+                    remove(old, same[0])
+        for g in general:                              # 통합공지 글: 구체적인 게시판에 같은 글이 있으면(작성자가 달라도) 그 글이 이어받는다
+            keep = next((k for k in kept if _norm(k.author) == _norm(g.author)), kept[0] if kept else None)
+            if keep is not None:
+                remove(g, keep)
     if apply:
         db.commit()
     return out

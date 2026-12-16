@@ -75,7 +75,7 @@ Dockerfile, compose.yml, deploy/   API 이미지, api+tunnel(공식 이미지) �
 - **사이트 구조가 바뀌면** 해당 `crawler/sources/*.py` 하나만 고친다. 새 사이트는 `PostSource`/`DataSource` 를 상속한 파일을 만들고 `sources/__init__.py` 의 `REGISTRY` 에 등록, 공지 채널이면 `shared/seed/channels.py` 에도 추가 후 시드를 다시 실행.
 - **AI 분석**: 기본은 Claude Haiku 5.5(`ANTHROPIC_API_KEY` 필요). 응답 형식은 structured output(JSON 스키마)으로 강제하고, 시스템 프롬프트 캐시는 기본 꺼짐(`AI_PROMPT_CACHE=true` 로 켬. 프롬프트가 최소 캐시 길이 512토큰보다 짧으면 켜도 적용되지 않음). 키가 없거나 호출이 실패하면 규칙 기반(heuristic)으로 자동 대체되어 크롤링이 멈추지 않는다. LLM 없이 돌리려면 `AI_PROVIDER=heuristic`.
 - 일부만 실행: `uv run python -m suriefing.crawler --only dorm,library`
-- **중복 공지**: 같은 글이 여러 게시판에 올라오면(제목·작성자·게시일 같음, 공백·기호 표기 차이는 무시) 구체적인 게시판 글 하나만 남긴다(통합공지 글은 대체). 이미 저장된 중복은 `POST /internal/posts/dedupe?apply=true` 로 정리(먼저 `apply=false` 로 대상 확인).
+- **중복 공지**: 같은 글이 여러 게시판에 올라오면(제목·게시일 같음, 공백·기호 표기 차이는 무시, 작성자가 같거나 한쪽이 통합공지면 작성자는 보지 않음) 구체적인 게시판 글 하나만 남긴다(통합공지 글은 대체). 이미 저장된 중복은 `POST /internal/posts/dedupe?apply=true` 로 정리(먼저 `apply=false` 로 대상 확인).
 - **AI가 뽑는 것**: 분류·중요도·한 줄 요약·대표 활동(→마감일)·대상(소속·학적·학년·전공·기숙사·유학생·셔틀)·활동. 프롬프트는 `crawler/ai/prompt.py`, 결과 정리는 `crawler/ai/parsing.py`. 프롬프트를 고친 뒤에는 결과가 글마다 조금씩 달라질 수 있으니 문제 공지로 실제 분석을 돌려 확인한다.
 - **대표 활동과 마감일**: 한 가지 일을 신청 → 발표 → 납부로 나눈 공지에서만 AI가 신청 활동 하나를 `is_primary`로 고르고, 그 끝나는 날이 공지 마감일이다(AI는 마감일을 따로 내지 않음). 공지의 '일정 추가'는 이 활동을 담는다. 관련 없는 항목을 나열한 공지는 대표 활동도 마감일도 없다.
 - **활동 = 일정 하나**: 신청 기간, 합격자 발표, 행사 일시, 납부 기간은 각각 별도의 활동(`start_date`~`end_date`, `start_time`/`end_time`)이다. 마감일만 있으면 `start_date` 없이 `end_date`·`end_time` 만 저장하고, 일정에 담을 때 마감일·마감 시각이 일정의 시작일·시작 시각이 된다. 같은 일의 여러 회차·건물별 일정은 `sessions`(세부 일정)에 담는다. 정전·단수·인터넷·공사·행사는 `alert_kind` 로 표시되어 캠퍼스맵 건물 소식이 된다.
