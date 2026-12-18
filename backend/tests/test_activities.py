@@ -317,8 +317,27 @@ def test_세부_일정_중_선택한_것만_일정에_담는다(client, internal
     assert r.json()['start_date'] == d(3)                                              # 응답은 첫 줄(세부 일정이 있는 일정은 줄마다 표시)
     rows = [e for e in client.get('/schedule/upcoming', headers=auth).json() if e.get('activity_id') == act['id']]
     assert sorted((e['start_date'], e['buildings'][0]['name']) for e in rows) == [(d(3), '제2공학관'), (d(9), '사회관')]   # 달력에는 고른 줄만
-    again = client.post('/me/events', json={'activity_id': act['id'], 'session_ids': ids}, headers=auth)
-    assert again.status_code == 200 and again.json()['id'] == r.json()['id']             # 이미 담은 활동은 그대로(바꾸려면 삭제 후 다시 담기)
+    assert r.json()['session_ids'] == [ids[0], ids[2]]
+    detail = client.get(f'/posts/{pid}', headers=auth).json()['activities'][0]
+    assert detail['saved'] and detail['saved_session_ids'] == [ids[0], ids[2]]          # 공지 응답에 담긴 세부 일정이 내려온다(체크 표시용)
+    assert client.get(f'/posts/{pid}').json()['activities'][0]['saved_session_ids'] is None   # 비로그인은 null
+
+
+def test_이미_담은_활동은_세부_일정을_다시_골라_바꾼다(client, internal, auth):
+    pid, d = _water_sessions_post(client, internal, '52')
+    act = client.get(f'/posts/{pid}').json()['activities'][0]
+    ids = [x['id'] for x in act['sessions']]
+    first = client.post('/me/events', json={'activity_id': act['id'], 'session_ids': [ids[0]]}, headers=auth)
+    assert first.status_code == 201
+    kept = client.post('/me/events', json={'activity_id': act['id']}, headers=auth)             # session_ids 가 없으면 그대로
+    assert kept.status_code == 200 and kept.json()['session_ids'] == [ids[0]]
+    changed = client.post('/me/events', json={'activity_id': act['id'], 'session_ids': [ids[1], ids[2]]}, headers=auth)
+    assert changed.status_code == 200 and changed.json()['id'] == first.json()['id']           # 같은 일정을 바꾼다
+    rows = [e for e in client.get('/schedule/upcoming', headers=auth).json() if e.get('activity_id') == act['id']]
+    assert sorted(e['start_date'] for e in rows) == [d(6), d(9)]                                # 달력도 새 선택으로
+    assert client.post('/me/events', json={'activity_id': act['id'], 'session_ids': []}, headers=auth).status_code == 422     # 빈 선택은 삭제로
+    detail = client.get(f'/posts/{pid}', headers=auth).json()['activities'][0]
+    assert detail['saved_session_ids'] == [ids[1], ids[2]]
 
 
 def test_세부_일정을_고르지_않으면_전체를_담고_세부_일정이_없는_활동은_고를_수_없다(client, internal, auth):
@@ -819,3 +838,14 @@ def test_같은_개방이_기숙사_공지와_도서관_공지에_있으면_제�
                     analysis=dict(summary='s', model='t', activities=[dict(title=title, start_date=t.isoformat(), alert_kind='event', buildings=['미래혁신관'])])), headers=internal)
     events = {x['name']: sorted(a['activity_title'] for a in x['alerts']) for x in client.get('/buildings').json()}['미래혁신관']
     assert events == ['AI 진로 특강', '성과 공유회']
+
+
+def test_세부_일정_id가_없는_예전_일정은_전체를_담은_것으로_본다():
+    from types import SimpleNamespace as N
+    from suriefing.api.services.post_presenter import UserPostState, _saved_session_ids
+    act = N(id=7, sessions=[N(id=1), N(id=2), N(id=3)])
+    assert _saved_session_ids(act, None) is None
+    assert _saved_session_ids(act, UserPostState()) is None                                                    # 담지 않음
+    assert _saved_session_ids(act, UserPostState(saved_activities={7: 1})) == [1, 2, 3]                         # id 를 저장하기 전에 담은 일정
+    assert _saved_session_ids(act, UserPostState(saved_activities={7: 1}, saved_sessions={7: [3, 1, 99]})) == [1, 3]   # 사라진 세부 일정은 뺀다
+    assert _saved_session_ids(N(id=8, sessions=[]), UserPostState(saved_activities={8: 2})) is None             # 세부 일정이 없는 활동

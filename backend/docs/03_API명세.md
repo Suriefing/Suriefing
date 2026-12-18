@@ -79,7 +79,7 @@
 - **`sessions`(세부 일정)**: 같은 활동이 날짜·시간·건물을 달리해 여러 번 있을 때(일차별 정전, 건물별 단수) 활동은 하나로 두고 회차를 여기에 담는다. 항목: `id`, `start_date`, `end_date?`, `start_time?`, `end_time?`, `location?`(공지에 적힌 건물 원문), `campus_wide`(본교 전체), **`label?`**(줄의 제목: 차수 `1차`·`2회차`나 줄마다 다른 이름 `솔로·앙상블 콘서트`. 건물·날짜만으로 구분되는 줄 — 건물별 석면조사·단수·정전 — 은 `null`), `buildings`(`[{id,name}]`, 건물 목록과 연결된 건물). 세부 일정이 있으면 활동의 `start_date`·`end_date` 는 세부 일정의 가장 이른/늦은 날이고 `start_time`·`end_time` 은 null. 없으면 `[]`.
 - **`alert_kind`**: 시설·행사 소식이면 `power`(정전)·`water`(단수)·`network`(인터넷)·`construction`(공사)·`event`(특강·전시·공연·축제 같은 행사)·`open`(개방: 시험기간 열람실 24시간 개방, 기숙사 통금 해제 같은 한시적 개방), 아니면 null. 캠퍼스맵 '건물 소식'(`GET /buildings` 의 `alerts`, `GET /campus/alerts`)의 원천이다.
 
-`unread_count` 는 `GET /posts?unread=true` 의 total 과 같다(비로그인 null).
+`unread_count` 는 읽지 않은 **맞춤** 공지 수로, `GET /posts?unread=true&for_me=true` 의 total 과 같다(비로그인 null. 프로필이 비어 있으면 대상을 모름으로 보아 맞는 것으로 센다).
 
 ### 회원 탈퇴 (카카오 재인증)
 1. `POST /auth/kakao/withdraw` (Bearer) → `{"redirect_url": "https://kauth.kakao.com/...&prompt=login"}` — 프론트가 이 주소로 **페이지 이동**
@@ -91,7 +91,7 @@
 
 ### POST /me/events
 `{"activity_id": 7}` (활동의 일정명·날짜·시간·장소·세부 일정을 복사. 활동별로 따로 담김) 또는
-`{"activity_id": 5, "session_ids": [11, 13]}` 는 세부 일정이 있는 활동에서 **고른 세부 일정만** 담는다(`session_ids` 는 그 활동의 `sessions[].id`, 생략하면 전체. 기간은 고른 줄의 가장 이른 날~가장 늦은 날이고 달력에는 고른 줄만 나온다. 다른 활동의 id·빈 목록·세부 일정이 없는 활동에 보내면 422. 같은 활동은 한 번만 담기므로 이미 담았으면 그 일정이 그대로 돌아온다 — 고른 줄을 바꾸려면 삭제 후 다시 담는다). `{"post_id": 12}` (`schedule_activity_id` 의 활동이 담긴다 = `{"activity_id": …}`와 같은 일정. 없으면 공지 제목·마감일 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 활동/공지면 200과 기존 일정. 날짜가 없는 활동은 422.
+`{"activity_id": 5, "session_ids": [11, 13]}` 는 세부 일정이 있는 활동에서 **고른 세부 일정만** 담는다(`session_ids` 는 그 활동의 `sessions[].id`, 생략하면 전체. 기간은 고른 줄의 가장 이른 날~가장 늦은 날이고 달력에는 고른 줄만 나온다. 다른 활동의 id·빈 목록·세부 일정이 없는 활동에 보내면 422. 같은 활동은 한 번만 담기므로 이미 담았으면 `session_ids` 없이 보내면 그 일정이 그대로 돌아오고, `session_ids` 를 보내면 **담은 세부 일정을 그 선택으로 바꾼다**(200, 같은 일정 id, 기간도 다시 계산). 전부 빼려면 `DELETE`. 담은 일정 응답의 `session_ids` 와 공지 응답 활동의 `saved_session_ids`(로그인·담은 활동·세부 일정 있을 때만, 아니면 null)가 담긴 세부 일정 id 다 — 선택창에서 체크해 두는 데 쓴다. 세부 일정 id 를 저장하기 전에 담은 일정은 전체를 담은 것으로 본다). `{"post_id": 12}` (`schedule_activity_id` 의 활동이 담긴다 = `{"activity_id": …}`와 같은 일정. 없으면 공지 제목·마감일 자동) 또는 `{"title":"스터디","start_date":"2026-12-01","end_date":null,"memo":null}`. 새로 만들면 201, 이미 담은 활동/공지면 200과 기존 일정. 날짜가 없는 활동은 422.
 
 담은 일정은 `/schedule/month`·`/schedule/upcoming`·`/home` 에 나온다. 활동에 세부 일정(`sessions`)이 있으면 **세부 일정마다 한 줄**(같은 `id`)이 나오고, 각 줄에 `buildings`·`campus_wide`·`alert_kind` 와 세부 일정의 제목 **`session_label`**(없으면 `null`)이 붙는다. `title` 은 일정(활동) 제목 그대로이고 `session_label` 은 줄마다 따로 붙는 보조 제목이다. 이전 버전의 `phase` 필드는 삭제됐다. D-n 알림은 일정의 시작일에 보내고, 기간 일정(`end_date`가 있는 일정)은 끝나는 날에도 한 번 더 보낸다.
 
