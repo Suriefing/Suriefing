@@ -17,6 +17,8 @@ class Schedule {
 	#saved = $state<Record<string, string | null>>({});
 	/** 활동 id → 일정 id (담음) / null (뺌) */
 	#savedActivities = $state<Record<string, string | null>>({});
+	/** 활동 id → 담은 세부 일정 id (세부 일정째 담았거나 고른 줄을 바꿨을 때) / null (뺌) */
+	#savedSessions = $state<Record<string, string[] | null>>({});
 
 	async loadUpcoming() {
 		try {
@@ -65,6 +67,7 @@ class Schedule {
 		this.months = {};
 		this.#saved = {};
 		this.#savedActivities = {};
+		this.#savedSessions = {};
 		this.loaded = false;
 	}
 
@@ -74,22 +77,41 @@ class Schedule {
 		await this.loadUpcoming();
 	}
 
+	/**
+	 * 공지 목록의 '일정' 버튼 상태. 공지의 schedule_activity_id 활동을 담은 것과 같은 일정이라
+	 * 이번 방문에서 그 활동을 담고 뺀 기록이 있으면 그걸 따른다 (상세와 목록이 어긋나지 않게)
+	 */
 	isSaved(notice: Notice): boolean {
+		const a = notice.scheduleActivityId;
+		if (a && a in this.#savedActivities) return this.#savedActivities[a] !== null;
 		return notice.id in this.#saved ? this.#saved[notice.id] !== null : notice.saved;
 	}
 
 	/** 공지를 일정에 담거나 뺀다. 바뀐 뒤 담김 여부를 돌려준다 */
 	async toggleNotice(notice: Notice): Promise<boolean> {
 		const wasSaved = this.isSaved(notice);
+		const a = notice.scheduleActivityId;
 		if (!wasSaved) {
+			// 활동이 있는 공지는 서버가 schedule_activity_id 의 활동을 담는다 (전체 세부 일정)
 			const event = await api.saveNotice(notice.id);
 			this.#saved[notice.id] = event.id;
+			if (event.activityId) {
+				this.#savedActivities[event.activityId] = event.id;
+				this.#savedSessions[event.activityId] = event.sessionIds ?? null;
+			}
 		} else {
 			// 일정 id: 이번 방문에서 담은 것 → 공지 응답의 saved_event_id → (둘 다 없으면) 담기 API가 기존 일정을 돌려주므로 그걸로 얻는다
 			const id =
-				this.#saved[notice.id] ?? notice.savedEventId ?? (await api.saveNotice(notice.id)).id;
+				this.#saved[notice.id] ??
+				(a ? this.#savedActivities[a] : null) ??
+				notice.savedEventId ??
+				(await api.saveNotice(notice.id)).id;
 			await api.removeEvent(id);
 			this.#saved[notice.id] = null;
+			if (a) {
+				this.#savedActivities[a] = null;
+				this.#savedSessions[a] = null;
+			}
 		}
 		await this.#refresh();
 		return !wasSaved;
@@ -110,6 +132,7 @@ class Schedule {
 		if (!wasSaved) {
 			const event = await api.saveActivity(activity.id, sessionIds);
 			this.#savedActivities[activity.id] = event.id;
+			this.#savedSessions[activity.id] = event.sessionIds ?? sessionIds ?? null;
 		} else {
 			const id =
 				this.#savedActivities[activity.id] ??
@@ -117,9 +140,31 @@ class Schedule {
 				(await api.saveActivity(activity.id)).id;
 			await api.removeEvent(id);
 			this.#savedActivities[activity.id] = null;
+			this.#savedSessions[activity.id] = null;
 		}
 		await this.#refresh();
 		return !wasSaved;
+	}
+
+	/**
+	 * 담은 활동의 세부 일정 id (담지 않았으면 빈 목록).
+	 * 어느 줄을 담았는지 모르면(서버 배포 전 등) 전체를 담은 것으로 본다
+	 */
+	savedSessionIds(activity: NoticeActivity): string[] {
+		if (!this.isActivitySaved(activity)) return [];
+		const ids =
+			activity.id in this.#savedSessions
+				? this.#savedSessions[activity.id]
+				: activity.savedSessionIds;
+		return ids?.length ? ids : activity.sessions.flatMap((x) => (x.id ? [x.id] : []));
+	}
+
+	/** 이미 담은 활동의 세부 일정을 고른 줄로 바꾼다 (같은 일정 id, 서버가 기간을 다시 계산) */
+	async changeSessions(activity: NoticeActivity, sessionIds: string[]) {
+		const event = await api.saveActivity(activity.id, sessionIds);
+		this.#savedActivities[activity.id] = event.id;
+		this.#savedSessions[activity.id] = event.sessionIds ?? sessionIds;
+		await this.#refresh();
 	}
 
 	/** 일정 화면에서 일정 삭제 (세부 일정 줄도 함께 지워진다) */
@@ -139,8 +184,10 @@ class Schedule {
 
 	/** 지운 일정이 공지·활동의 '담음' 표시에 남지 않게 */
 	#forget(event: ScheduleEvent) {
-		if (event.activityId) this.#savedActivities[event.activityId] = null;
-		else if (event.postId) this.#saved[event.postId] = null;
+		if (event.activityId) {
+			this.#savedActivities[event.activityId] = null;
+			this.#savedSessions[event.activityId] = null;
+		} else if (event.postId) this.#saved[event.postId] = null;
 	}
 
 	/**

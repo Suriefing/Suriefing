@@ -119,7 +119,7 @@ const ko = {
 	'unsaved.save': '저장하고 나가기',
 	'unsaved.discard': '저장하지 않고 나가기',
 	'unsaved.stay': '계속 수정하기',
-	'home.unreadNotices': '읽지 않은 공지 {n}건,',
+	'home.unreadNotices': '읽지 않은 맞춤 공지 {n}건,',
 	'home.viewUnread': '읽지 않은 공지 보기',
 	'home.search': '공지 검색',
 	'home.searchPlaceholder': '공지 제목·내용 검색',
@@ -199,6 +199,8 @@ const ko = {
 	'notice.addAll': '전체 담기',
 	'notice.addSelected': '선택해서 담기',
 	'notice.addNSelected': '선택한 {n}개 담기',
+	'notice.changeNSelected': '선택한 {n}개로 바꾸기',
+	'notice.removeAllSessions': '일정에서 빼기',
 	'notice.pickSessions': '담을 일정 고르기',
 	'notice.original': '원문 보기',
 	'notice.fallbackTitle': '공지',
@@ -207,6 +209,7 @@ const ko = {
 	'toast.loginForSchedule': '로그인하면 일정에 추가할 수 있어요',
 	'toast.scheduleAdded': '일정에 추가했어요',
 	'toast.scheduleRemoved': '일정에서 뺐어요',
+	'toast.scheduleChanged': '담은 일정을 바꿨어요',
 	'toast.view': '보기',
 
 	// 일정

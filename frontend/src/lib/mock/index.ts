@@ -193,7 +193,8 @@ export const mockApi: Api = {
 		const top = soon[0];
 		return delay({
 			newCount: notices.filter((n) => n.isNew).length,
-			unreadCount: getUser() ? notices.filter(isUnread).length : null,
+			// 실서버와 같이 읽지 않은 '맞춤' 공지만 센다
+			unreadCount: getUser() ? notices.filter((n) => isUnread(n) && n.matchesMe).length : null,
 			deadlineWeekCount: soon.length,
 			topDeadline: top
 				? {

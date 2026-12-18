@@ -112,6 +112,8 @@ export interface ScheduleEvent {
 	buildings?: BuildingRef[];
 	/** 세부 일정 줄의 구분 이름 ('1차', '2회차', 공연 이름 등). 건물별 일정표처럼 필요 없으면 없다 */
 	sessionLabel?: string;
+	/** 이 일정이 담고 있는 세부 일정 id (활동을 세부 일정째 담았을 때) */
+	sessionIds?: string[];
 }
 
 /**
@@ -183,6 +185,8 @@ export interface NoticeActivity {
 	sessions: ActivitySession[];
 	saved: boolean;
 	savedEventId?: string;
+	/** 담은 세부 일정 id (담았고 세부 일정이 있을 때만). 예전에 전체로 담은 일정은 서버가 전체 id 를 준다 */
+	savedSessionIds?: string[];
 }
 
 export type MealTime = 'breakfast' | 'lunch' | 'dinner';

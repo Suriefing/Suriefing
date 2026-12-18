@@ -80,6 +80,7 @@ export interface RawActivity {
 	sessions?: RawSession[];
 	saved?: boolean | null;
 	saved_event_id?: number | null;
+	saved_session_ids?: number[] | null;
 }
 export interface RawSession {
 	id?: number;
@@ -126,6 +127,7 @@ export interface RawEvent {
 	campus_wide?: boolean;
 	buildings?: { id: number; name: string }[];
 	session_label?: string | null;
+	session_ids?: number[] | null;
 }
 export interface RawMeal {
 	meal_type: string;
@@ -246,7 +248,8 @@ export function toEvent(e: RawEvent): ScheduleEvent {
 		alertKind: toAlertKind(e.alert_kind),
 		campusWide: !!e.campus_wide,
 		buildings: e.buildings ?? [],
-		sessionLabel: e.session_label ?? undefined
+		sessionLabel: e.session_label ?? undefined,
+		sessionIds: e.session_ids?.map(String)
 	};
 }
 
@@ -290,7 +293,8 @@ const toActivity = (a: RawActivity): NoticeActivity => ({
 	alertKind: toAlertKind(a.alert_kind),
 	sessions: (a.sessions ?? []).map(toSession),
 	saved: !!a.saved,
-	savedEventId: a.saved_event_id != null ? String(a.saved_event_id) : undefined
+	savedEventId: a.saved_event_id != null ? String(a.saved_event_id) : undefined,
+	savedSessionIds: a.saved_session_ids?.map(String)
 });
 
 const MEAL_TIMES: MealTime[] = ['breakfast', 'lunch', 'dinner'];
