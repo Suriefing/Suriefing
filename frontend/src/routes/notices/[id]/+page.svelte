@@ -84,17 +84,11 @@
 		if (!(await toggleActivitySchedule(a, sessionIds))) reloadKey++;
 	}
 
-	/** 세부 일정이 둘 이상이면 전체 / 골라서 담는다 (세부 일정 id 가 있어야 — 백엔드 배포 전에는 없다) */
+	/** 세부 일정이 둘 이상이면 골라서 담거나 담은 줄을 바꿀 수 있다 (세부 일정 id 가 있어야 — 백엔드 배포 전에는 없다) */
 	const canPick = (a: NoticeActivity) => a.sessions.length >= 2 && a.sessions.every((x) => x.id);
 
 	/** 담은 세부 일정 (체크 표시) */
 	const savedIds = (a: NoticeActivity) => schedule.savedSessionIds(a);
-
-	/** 활동 줄 버튼: 세부 일정을 고를 수 있는 활동을 이미 담았으면 빼지 않고 담은 줄을 바꾸는 선택창을 연다 */
-	function onRowButton(a: NoticeActivity) {
-		if (session.authed && canPick(a) && schedule.isActivitySaved(a)) startPicking(a);
-		else toggleActivity(a);
-	}
 
 	/** 세부 일정을 고르는 중인 활동과 고른 세부 일정 id */
 	let picking = $state<string | null>(null);
@@ -132,18 +126,6 @@
 		else if (!(await changeActivitySessions(a, ids))) reloadKey++;
 	}
 
-	/** 담은 활동을 '전체 담기' — 고른 줄을 전체로 바꾼다 */
-	async function addAll(a: NoticeActivity) {
-		if (!schedule.isActivitySaved(a)) return toggleActivity(a);
-		if (
-			!(await changeActivitySessions(
-				a,
-				a.sessions.map((x) => x.id!)
-			))
-		)
-			reloadKey++;
-	}
-
 	/** 12.1 – 12.5 / ~ 12.5 / 12.1 */
 	function period(start?: string, end?: string) {
 		if (start && end && start !== end) return `${formatDayShort(start)} – ${formatDayShort(end)}`;
@@ -179,7 +161,8 @@
 	<!-- 세부 일정 한 줄: [구분 이름] 날짜·시각 건물·장소 -->
 	<SessionLabel label={x.label} />
 	<span class="shrink-0">{periodAt(x.startDate, x.endDate, x.startTime, x.endTime)}</span>
-	<span class="min-w-0 truncate text-fg-3">{sessionPlace(x)}</span>
+	<!-- 모바일은 줄을 자르지 않고 상자째 가로 스크롤, md 이상은 말줄임 -->
+	<span class="text-fg-3 md:min-w-0 md:truncate">{sessionPlace(x)}</span>
 {/snippet}
 
 <!-- 공지 상세 제목: '공지 | {공지 제목}' (불러오기 전에는 '공지 | Suriefing') -->
@@ -279,37 +262,65 @@
 						{#each showAllActivities ? activities : activities.slice(0, ACTIVITY_PREVIEW) as a (a.id)}
 							{@const saved = schedule.isActivitySaved(a)}
 							{@const dated = !!(a.startDate || a.endDate)}
-							<li class="flex items-start gap-3 px-5 py-4">
-								<div class="min-w-0 flex-1">
-									<p class="text-[15px] leading-snug font-semibold">{a.title}</p>
-									<dl class="mt-1.5 space-y-0.5 text-[13px] text-fg-2 tabular">
-										{#if a.startDate}
-											<div class="flex gap-2">
-												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityWhen')}</dt>
-												<dd>{periodAt(a.startDate, a.endDate, a.startTime, a.endTime)}</dd>
-											</div>
-										{:else if a.endDate}
-											<!-- 마감일만 있는 일정 (예: 정규 퇴사 12.22 17:00 까지) -->
-											<div class="flex gap-2">
-												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityDue')}</dt>
-												<dd>{[formatDayShort(a.endDate), a.endTime].filter(Boolean).join(' ')}</dd>
-											</div>
-										{/if}
-										{#if a.location}
-											<div class="flex gap-2">
-												<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityWhere')}</dt>
-												<dd class="min-w-0">{a.location}</dd>
-											</div>
-										{/if}
-									</dl>
-									<!-- 세부 일정: 같은 활동이 날짜·시간·건물을 달리해 여러 번 (일차별 정전, 건물별 단수 등) -->
-									{#if a.sessions.length && picking === a.id}
-										<!-- 골라서 담기: 줄마다 체크 -->
-										<fieldset class="mt-2 rounded-xl bg-canvas px-1.5 py-1">
+							<li class="px-5 py-4">
+								<!-- 1줄: 제목·기간·장소 | '+ 일정' 버튼 -->
+								<div class="flex items-start gap-3">
+									<div class="min-w-0 flex-1">
+										<p class="text-[15px] leading-snug font-semibold">{a.title}</p>
+										<dl class="mt-1.5 space-y-0.5 text-[13px] text-fg-2 tabular">
+											{#if a.startDate}
+												<div class="flex gap-2">
+													<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityWhen')}</dt>
+													<dd>{periodAt(a.startDate, a.endDate, a.startTime, a.endTime)}</dd>
+												</div>
+											{:else if a.endDate}
+												<!-- 마감일만 있는 일정 (예: 정규 퇴사 12.22 17:00 까지) -->
+												<div class="flex gap-2">
+													<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityDue')}</dt>
+													<dd>
+														{[formatDayShort(a.endDate), a.endTime].filter(Boolean).join(' ')}
+													</dd>
+												</div>
+											{/if}
+											{#if a.location}
+												<div class="flex gap-2">
+													<dt class="w-10 shrink-0 text-fg-3">{t('notice.activityWhere')}</dt>
+													<dd class="min-w-0">{a.location}</dd>
+												</div>
+											{/if}
+										</dl>
+									</div>
+									<!-- 날짜 있는 활동은 항상 '+ 일정'(세부 일정 전체 담기) / '추가됨'(전체 빼기) -->
+									{#if dated}
+										<button
+											type="button"
+											onclick={() => toggleActivity(a)}
+											aria-pressed={saved}
+											aria-label="{a.title} {saved
+												? t('notice.removeSchedule')
+												: t('notice.addSchedule')}"
+											class="flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-[12.5px] font-medium transition-colors
+												{saved
+												? 'border-transparent bg-brand-soft text-fg'
+												: 'border-line-strong text-fg-2 hover:border-fg-3 hover:text-fg'}"
+										>
+											<Icon name={saved ? 'check' : 'plus'} size={14} stroke={2.2} />
+											{saved ? t('notice.chipAdded') : t('notice.chipAdd')}
+										</button>
+									{/if}
+								</div>
+								<!-- 2줄: 세부 일정 (카드 전체 폭). 같은 활동이 날짜·시간·건물을 달리해 여러 번 (일차별 정전, 건물별 단수 등).
+									 모바일은 줄을 자르지 않고 상자째 가로 스크롤 (스크롤바는 숨김) -->
+								{#if a.sessions.length && picking === a.id}
+									<!-- 골라서 담기 / 담은 줄 바꾸기: 줄마다 체크 -->
+									<div
+										class="mt-3 [scrollbar-width:none] overflow-x-auto rounded-xl bg-canvas md:overflow-visible [&::-webkit-scrollbar]:hidden"
+									>
+										<fieldset class="w-max min-w-full px-1.5 py-1 md:w-auto">
 											<legend class="sr-only">{t('notice.pickSessions')}</legend>
 											{#each a.sessions as x, i (x.id ?? i)}
 												<label
-													class="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] text-fg-2 tabular hover:bg-subtle"
+													class="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] whitespace-nowrap text-fg-2 tabular hover:bg-subtle"
 												>
 													<input
 														type="checkbox"
@@ -321,33 +332,39 @@
 												</label>
 											{/each}
 										</fieldset>
-										<div class="mt-2 flex gap-2">
-											<button
-												type="button"
-												onclick={() => (picking = null)}
-												class="h-9 rounded-full px-3.5 text-[13px] font-medium text-fg-2 hover:bg-subtle"
-											>
-												{t('common.cancel')}
-											</button>
-											<button
-												type="button"
-												disabled={!picked.length && !saved}
-												onclick={() => confirmPicked(a)}
-												class="h-9 rounded-full bg-brand px-4 text-[13px] font-semibold text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
-											>
-												<!-- 담은 상태: 고른 줄로 바꾸기 (모두 해제하면 일정에서 빼기) -->
-												{!saved
-													? t('notice.addNSelected', { n: picked.length })
-													: picked.length
-														? t('notice.changeNSelected', { n: picked.length })
-														: t('notice.removeAllSessions')}
-											</button>
-										</div>
-									{:else if a.sessions.length}
-										{@const savedSessions = canPick(a) ? savedIds(a) : []}
-										<ul class="mt-2 space-y-1 rounded-xl bg-canvas px-3 py-2">
+									</div>
+									<div class="mt-2 flex gap-2">
+										<button
+											type="button"
+											onclick={() => (picking = null)}
+											class="h-9 rounded-full px-3.5 text-[13px] font-medium text-fg-2 hover:bg-subtle"
+										>
+											{t('common.cancel')}
+										</button>
+										<button
+											type="button"
+											disabled={!picked.length && !saved}
+											onclick={() => confirmPicked(a)}
+											class="h-9 rounded-full bg-brand px-4 text-[13px] font-semibold text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
+										>
+											<!-- 담은 상태: 고른 줄로 바꾸기 (모두 해제하면 일정에서 빼기) -->
+											{!saved
+												? t('notice.addNSelected', { n: picked.length })
+												: picked.length
+													? t('notice.changeNSelected', { n: picked.length })
+													: t('notice.removeAllSessions')}
+										</button>
+									</div>
+								{:else if a.sessions.length}
+									{@const savedSessions = canPick(a) ? savedIds(a) : []}
+									<div
+										class="mt-3 [scrollbar-width:none] overflow-x-auto rounded-xl bg-canvas md:overflow-visible [&::-webkit-scrollbar]:hidden"
+									>
+										<ul class="w-max min-w-full space-y-1 px-3 py-2 md:w-auto">
 											{#each a.sessions as x, i (x.id ?? i)}
-												<li class="flex items-center gap-2 text-[12.5px] text-fg-2 tabular">
+												<li
+													class="flex items-center gap-2 text-[12.5px] whitespace-nowrap text-fg-2 tabular"
+												>
 													<!-- 담은 세부 일정에 체크 -->
 													{#if savedSessions.length}
 														<span class="flex size-4 shrink-0 items-center justify-center">
@@ -361,51 +378,22 @@
 												</li>
 											{/each}
 										</ul>
-										<!-- 세부 일정이 둘 이상이면 전체 / 골라서 담기 -->
-										{#if dated && canPick(a)}
-											<div class="mt-2 flex gap-2">
-												<!-- 이미 전체를 담았으면 '전체 담기'는 숨긴다 -->
-												{#if savedSessions.length < a.sessions.length}
-													<button
-														type="button"
-														onclick={() => addAll(a)}
-														class="flex h-8 items-center gap-1 rounded-full border border-line-strong px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:border-fg-3 hover:text-fg"
-													>
-														<Icon name="plus" size={14} stroke={2.2} />
-														{t('notice.addAll')}
-													</button>
-												{/if}
-												<button
-													type="button"
-													onclick={() => (session.authed ? startPicking(a) : toggleActivity(a))}
-													class="flex h-8 items-center gap-1 rounded-full border border-line-strong px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:border-fg-3 hover:text-fg"
-												>
-													<Icon name="check" size={14} stroke={2.2} />
-													{t('notice.addSelected')}
-												</button>
-											</div>
-										{/if}
+									</div>
+									<!-- 세부 일정이 둘 이상이면 골라서 담기 / 담은 뒤에는 '선택 변경' -->
+									{#if dated && canPick(a)}
+										<div class="mt-2 flex gap-2">
+											<button
+												type="button"
+												onclick={() => (session.authed ? startPicking(a) : toggleActivity(a))}
+												class="flex h-8 items-center gap-1 rounded-full border border-line-strong px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:border-fg-3 hover:text-fg"
+											>
+												<Icon name="check" size={14} stroke={2.2} />
+												{savedSessions.length
+													? t('notice.changeSelected')
+													: t('notice.addSelected')}
+											</button>
+										</div>
 									{/if}
-								</div>
-								<!-- 날짜 있는 활동은 항상 '+ 일정' / '추가됨'. 고를 수 있는 활동의 '추가됨'은 빼지 않고 담은 줄을 바꾸는 선택창을 연다 -->
-								{#if dated}
-									<button
-										type="button"
-										onclick={() => onRowButton(a)}
-										aria-pressed={saved}
-										aria-label="{a.title} {saved
-											? canPick(a)
-												? t('notice.pickSessions')
-												: t('notice.removeSchedule')
-											: t('notice.addSchedule')}"
-										class="flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-[12.5px] font-medium transition-colors
-											{saved
-											? 'border-transparent bg-brand-soft text-fg'
-											: 'border-line-strong text-fg-2 hover:border-fg-3 hover:text-fg'}"
-									>
-										<Icon name={saved ? 'check' : 'plus'} size={14} stroke={2.2} />
-										{saved ? t('notice.chipAdded') : t('notice.chipAdd')}
-									</button>
 								{/if}
 							</li>
 						{/each}
