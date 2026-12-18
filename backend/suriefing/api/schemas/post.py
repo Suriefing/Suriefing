@@ -43,6 +43,7 @@ class ActivityOut(BaseModel):
     sessions: list[SessionOut]       # 날짜·건물이 다른 세부 일정(없으면 빈 목록). 활동 하나를 담으면 세부 일정이 모두 일정에 들어간다
     saved: bool | None = None        # 로그인 시: 이 활동을 내 일정에 담았는지
     saved_event_id: int | None = None
+    saved_session_ids: list[int] | None = None   # 로그인 시 담은 활동이고 세부 일정이 있으면: 담긴 세부 일정 id (선택창에서 체크해 둔다). 담지 않았거나 세부 일정이 없으면 null
 
 
 class PostOut(BaseModel):

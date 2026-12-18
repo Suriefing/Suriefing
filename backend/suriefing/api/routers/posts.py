@@ -21,12 +21,14 @@ def _user_state(db: Session, user: User | None) -> UserPostState | None:
     """로그인 사용자의 '담은 일정'·'읽음' 상태. 비로그인은 None(응답에서 saved/is_read 가 null)."""
     if not user:
         return None
-    events = db.execute(select(UserEvent.post_id, UserEvent.id, UserEvent.activity_id)
+    events = db.execute(select(UserEvent.post_id, UserEvent.id, UserEvent.activity_id, UserEvent.sessions)
                         .where(UserEvent.user_id == user.id, UserEvent.post_id.is_not(None)).order_by(UserEvent.id.desc())).all()
     read = db.scalars(select(PostRead.post_id).where(PostRead.user_id == user.id))
     bookmarked = db.scalars(select(PostBookmark.post_id).where(PostBookmark.user_id == user.id))
-    return UserPostState(saved={post_id: event_id for post_id, event_id, activity_id in events if activity_id is None},   # 공지 단위로 담은 일정 id
-                         saved_activities={activity_id: event_id for _, event_id, activity_id in events if activity_id is not None}, read=set(read),
+    return UserPostState(saved={post_id: event_id for post_id, event_id, activity_id, _ in events if activity_id is None},   # 공지 단위로 담은 일정 id
+                         saved_activities={activity_id: event_id for _, event_id, activity_id, _ in events if activity_id is not None},
+                         saved_sessions={activity_id: [x['id'] for x in sessions if x.get('id') is not None] for _, _, activity_id, sessions in events if activity_id is not None and sessions},
+                         read=set(read),
                          bookmarked=set(bookmarked))
 
 

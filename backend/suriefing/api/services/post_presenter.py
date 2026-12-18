@@ -15,6 +15,7 @@ class UserPostState:
     """로그인 사용자의 공지별 상태: 담은 일정(공지 id → 일정 id)과 읽은 공지 id."""
     saved: dict[int, int] = field(default_factory=dict)   # 공지 id → 공지 단위로 담은 일정 id(활동 없이 담은 일정)
     saved_activities: dict[int, int] = field(default_factory=dict)   # 활동 id → 일정 id
+    saved_sessions: dict[int, list[int]] = field(default_factory=dict)   # 활동 id → 그 일정에 담은 세부 일정 id(예전에 담아 id 가 없으면 빈 목록)
     read: set[int] = field(default_factory=set)
     bookmarked: set[int] = field(default_factory=set)               # 별표로 저장한 공지 id
 
@@ -64,13 +65,23 @@ def to_post_out(post: Post, profile: UserProfile | None = None, state: UserPostS
     return PostOut(**_base(post, profile, state))
 
 
+def _saved_session_ids(a: PostActivity, state: UserPostState | None) -> list[int] | None:
+    """담은 활동에서 담긴 세부 일정 id. 담지 않았거나 세부 일정이 없으면 null. 세부 일정 id 를 저장하기 전에 담은 일정은 전체를 담은 것으로 본다."""
+    if not state or a.id not in state.saved_activities or not a.sessions:
+        return None
+    current = [x.id for x in a.sessions]
+    kept = state.saved_sessions.get(a.id)
+    return [i for i in current if i in kept] if kept else current
+
+
 def _activity(a: PostActivity, state: UserPostState | None) -> ActivityOut:
     sessions = [SessionOut(id=x.id, start_date=x.start_date, end_date=x.end_date, start_time=x.start_time, end_time=x.end_time, location=x.location,
                            campus_wide=x.campus_wide, label=x.label, buildings=[BuildingRef(id=b.id, name=b.name) for b in x.buildings]) for x in a.sessions]
     return ActivityOut(id=a.id, title=a.title, start_date=a.start_date, end_date=a.end_date,
                        start_time=a.start_time, end_time=a.end_time, location=a.location, alert_kind=a.alert_kind, is_primary=a.is_primary, sessions=sessions,
                        buildings=[BuildingRef(id=b.id, name=b.name) for b in a.buildings],
-                       saved=(a.id in state.saved_activities) if state else None, saved_event_id=state.saved_activities.get(a.id) if state else None)
+                       saved=(a.id in state.saved_activities) if state else None, saved_event_id=state.saved_activities.get(a.id) if state else None,
+                       saved_session_ids=_saved_session_ids(a, state))
 
 
 def to_post_detail(post: Post, profile: UserProfile | None = None, state: UserPostState | None = None) -> PostDetailOut:

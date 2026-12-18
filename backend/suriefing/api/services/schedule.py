@@ -17,7 +17,8 @@ def _day(value) -> date | None:
 
 def mine_entries(e: UserEvent, today: date) -> list[EventOut]:
     """담은 일정 하나를 달력에 그릴 줄들로 펼친다. 세부 일정이 있으면 세부 일정마다 한 줄, 없으면 한 줄. 모두 같은 일정 id."""
-    base = dict(id=e.id, kind='mine', post_id=e.post_id, memo=e.memo, activity_id=e.activity_id, alert_kind=e.alert_kind)
+    ids = [x['id'] for x in e.sessions if x.get('id') is not None] if e.sessions else []
+    base = dict(id=e.id, kind='mine', post_id=e.post_id, memo=e.memo, activity_id=e.activity_id, alert_kind=e.alert_kind, session_ids=ids or None)
     if e.sessions:
         out = []
         for x in e.sessions:
