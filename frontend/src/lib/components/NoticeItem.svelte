@@ -103,8 +103,8 @@
 		>
 			<Icon name="star" size={18} class={starred ? 'fill-current' : ''} />
 		</button>
-		<!-- 일정에 담을 날짜(마감일)가 없는 공지는 버튼을 숨긴다. 이미 담았다면 뺄 수 있게 남긴다 -->
-		{#if notice.deadline || added}
+		<!-- 담을 활동(schedule_activity_id: 대표 활동, 또는 날짜 있는 활동이 하나뿐일 때)이 있을 때만. 이미 담았으면 뺄 수 있게 -->
+		{#if notice.scheduleActivityId || added}
 			<button
 				type="button"
 				onclick={() => toggleNoticeSchedule(notice)}

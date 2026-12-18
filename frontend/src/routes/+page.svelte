@@ -179,9 +179,13 @@
 	const bannerClass = 'group block w-full px-6 pt-6 pb-6 text-left md:px-7 md:pt-7 md:pb-7';
 	const bannerHover = 'transition-colors hover:bg-white/[0.03]';
 
-	/** 아래 공지 목록을 읽지 않은 공지만 보이게 하고 그 위치로 스크롤 */
+	/**
+	 * 아래 공지 목록을 '맞춤' + '읽지 않은 공지'로 바꾸고 그 위치로 스크롤.
+	 * 배너 숫자(unread_count)가 읽지 않은 맞춤 공지 수라서 같은 기준으로 맞춘다 (알림의 /?unread=1 도 이 함수)
+	 */
 	function showUnread() {
 		hs.clearFilters();
+		hs.forMe = true;
 		hs.unread = true;
 		scrollToNotices();
 	}

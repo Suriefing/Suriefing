@@ -9,7 +9,7 @@
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import SessionLabel from '#lib/components/SessionLabel.svelte';
 	import { rise } from '#lib/motion.ts';
-	import { toggleActivitySchedule, toggleNoticeSchedule } from '#lib/schedule-actions.ts';
+	import { changeActivitySessions, toggleActivitySchedule } from '#lib/schedule-actions.ts';
 	import { bookmarks } from '#lib/stores/bookmarks.svelte.ts';
 	import { schedule } from '#lib/stores/schedule.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
@@ -80,38 +80,21 @@
 	/** 활동이 있는 공지는 공지 단위가 아니라 활동마다 일정에 담는다 */
 	const activities = $derived(notice?.activities ?? []);
 
-	/** 하단 '일정에 추가' 버튼이 담는 활동 (대표 활동, 또는 날짜 있는 활동이 하나뿐일 때 그 활동) */
-	const scheduleActivity = $derived(activities.find((a) => a.id === notice?.scheduleActivityId));
-	/** 예전에 공지 단위로 담아 둔 일정 (대표 활동을 정하기 전) — 하단 버튼으로 뺄 수 있게 */
-	const legacySaved = $derived(
-		!!notice && !!scheduleActivity && !scheduleActivity.saved && schedule.isSaved(notice)
-	);
-	/** 하단 버튼의 담김 상태 — 담는 대상이 활동이면 활동 줄 버튼과 같은 상태를 본다 */
-	const added = $derived(
-		scheduleActivity
-			? schedule.isActivitySaved(scheduleActivity) || legacySaved
-			: notice
-				? schedule.isSaved(notice)
-				: false
-	);
-
-	function toggleBottom() {
-		if (!notice) return;
-		if (scheduleActivity && !legacySaved) toggleActivity(scheduleActivity);
-		else toggleNoticeSchedule(notice);
-	}
-
 	async function toggleActivity(a: NoticeActivity, sessionIds?: string[]) {
 		if (!(await toggleActivitySchedule(a, sessionIds))) reloadKey++;
 	}
 
-	/** 활동이 하나뿐이고 하단 버튼이 그 활동을 담으면 활동 줄 버튼은 숨긴다 (같은 버튼이 두 개) */
-	const rowButtonHidden = (a: NoticeActivity) =>
-		activities.length === 1 && a.id === notice?.scheduleActivityId;
-
 	/** 세부 일정이 둘 이상이면 전체 / 골라서 담는다 (세부 일정 id 가 있어야 — 백엔드 배포 전에는 없다) */
-	const canPick = (a: NoticeActivity) =>
-		a.sessions.length >= 2 && a.sessions.every((x) => x.id) && !schedule.isActivitySaved(a);
+	const canPick = (a: NoticeActivity) => a.sessions.length >= 2 && a.sessions.every((x) => x.id);
+
+	/** 담은 세부 일정 (체크 표시) */
+	const savedIds = (a: NoticeActivity) => schedule.savedSessionIds(a);
+
+	/** 활동 줄 버튼: 세부 일정을 고를 수 있는 활동을 이미 담았으면 빼지 않고 담은 줄을 바꾸는 선택창을 연다 */
+	function onRowButton(a: NoticeActivity) {
+		if (session.authed && canPick(a) && schedule.isActivitySaved(a)) startPicking(a);
+		else toggleActivity(a);
+	}
 
 	/** 세부 일정을 고르는 중인 활동과 고른 세부 일정 id */
 	let picking = $state<string | null>(null);
@@ -119,7 +102,11 @@
 
 	function startPicking(a: NoticeActivity) {
 		picking = a.id;
-		// 팔로우한 건물이 들어 있는 줄은 미리 골라 둔다 (캠퍼스맵에서 건물 목록을 받아 둔 경우)
+		// 담았으면 담은 줄을, 아니면 팔로우한 건물이 들어 있는 줄을 미리 골라 둔다 (캠퍼스맵에서 건물 목록을 받아 둔 경우)
+		if (schedule.isActivitySaved(a)) {
+			picked = [...savedIds(a)];
+			return;
+		}
 		const followed = new Set(
 			(mapState.buildings ?? [])
 				.filter((b) => b.followed && b.apiId !== undefined)
@@ -134,11 +121,27 @@
 		picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
 	}
 
-	async function addPicked(a: NoticeActivity) {
+	/** 선택창 확정: 새로 담기 / 담은 줄 바꾸기 / (담은 상태에서 모두 해제하면) 일정에서 빼기 */
+	async function confirmPicked(a: NoticeActivity) {
 		const ids = a.sessions.map((x) => x.id!).filter((id) => picked.includes(id));
-		if (!ids.length) return;
+		const saved = schedule.isActivitySaved(a);
+		if (!ids.length && !saved) return;
 		picking = null;
-		await toggleActivity(a, ids);
+		if (!saved) await toggleActivity(a, ids);
+		else if (!ids.length) await toggleActivity(a);
+		else if (!(await changeActivitySessions(a, ids))) reloadKey++;
+	}
+
+	/** 담은 활동을 '전체 담기' — 고른 줄을 전체로 바꾼다 */
+	async function addAll(a: NoticeActivity) {
+		if (!schedule.isActivitySaved(a)) return toggleActivity(a);
+		if (
+			!(await changeActivitySessions(
+				a,
+				a.sessions.map((x) => x.id!)
+			))
+		)
+			reloadKey++;
 	}
 
 	/** 12.1 – 12.5 / ~ 12.5 / 12.1 */
@@ -328,17 +331,32 @@
 											</button>
 											<button
 												type="button"
-												disabled={!picked.length}
-												onclick={() => addPicked(a)}
+												disabled={!picked.length && !saved}
+												onclick={() => confirmPicked(a)}
 												class="h-9 rounded-full bg-brand px-4 text-[13px] font-semibold text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
 											>
-												{t('notice.addNSelected', { n: picked.length })}
+												<!-- 담은 상태: 고른 줄로 바꾸기 (모두 해제하면 일정에서 빼기) -->
+												{!saved
+													? t('notice.addNSelected', { n: picked.length })
+													: picked.length
+														? t('notice.changeNSelected', { n: picked.length })
+														: t('notice.removeAllSessions')}
 											</button>
 										</div>
 									{:else if a.sessions.length}
+										{@const savedSessions = canPick(a) ? savedIds(a) : []}
 										<ul class="mt-2 space-y-1 rounded-xl bg-canvas px-3 py-2">
 											{#each a.sessions as x, i (x.id ?? i)}
 												<li class="flex items-center gap-2 text-[12.5px] text-fg-2 tabular">
+													<!-- 담은 세부 일정에 체크 -->
+													{#if savedSessions.length}
+														<span class="flex size-4 shrink-0 items-center justify-center">
+															{#if x.id && savedSessions.includes(x.id)}
+																<Icon name="check" size={14} stroke={2.4} class="text-accent-ink" />
+																<span class="sr-only">{t('notice.chipAdded')}</span>
+															{/if}
+														</span>
+													{/if}
 													{@render sessionLine(x)}
 												</li>
 											{/each}
@@ -346,10 +364,11 @@
 										<!-- 세부 일정이 둘 이상이면 전체 / 골라서 담기 -->
 										{#if dated && canPick(a)}
 											<div class="mt-2 flex gap-2">
-												{#if !rowButtonHidden(a)}
+												<!-- 이미 전체를 담았으면 '전체 담기'는 숨긴다 -->
+												{#if savedSessions.length < a.sessions.length}
 													<button
 														type="button"
-														onclick={() => toggleActivity(a)}
+														onclick={() => addAll(a)}
 														class="flex h-8 items-center gap-1 rounded-full border border-line-strong px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:border-fg-3 hover:text-fg"
 													>
 														<Icon name="plus" size={14} stroke={2.2} />
@@ -368,13 +387,16 @@
 										{/if}
 									{/if}
 								</div>
-								{#if dated && !rowButtonHidden(a) && !canPick(a)}
+								<!-- 날짜 있는 활동은 항상 '+ 일정' / '추가됨'. 고를 수 있는 활동의 '추가됨'은 빼지 않고 담은 줄을 바꾸는 선택창을 연다 -->
+								{#if dated}
 									<button
 										type="button"
-										onclick={() => toggleActivity(a)}
+										onclick={() => onRowButton(a)}
 										aria-pressed={saved}
 										aria-label="{a.title} {saved
-											? t('notice.removeSchedule')
+											? canPick(a)
+												? t('notice.pickSessions')
+												: t('notice.removeSchedule')
 											: t('notice.addSchedule')}"
 										class="flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-[12.5px] font-medium transition-colors
 											{saved
@@ -446,19 +468,6 @@
 			<div
 				class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] -mx-4 mt-8 flex gap-2 border-t border-line bg-canvas/90 px-4 py-3 backdrop-blur-xl md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none"
 			>
-				<!-- 하단 버튼: 대표 활동(schedule_activity_id)이 있으면 그 활동을, 활동이 없으면 마감일로 공지를 담는다. 활동이 여럿이고 대표가 없으면 숨김 (이미 담았으면 뺄 수 있게) -->
-				{#if scheduleActivity || (!activities.length && notice.deadline) || added}
-					<button
-						type="button"
-						onclick={toggleBottom}
-						aria-pressed={added}
-						class="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl text-[15px] font-semibold transition-colors md:flex-none md:px-6
-						{added ? 'bg-brand-soft text-fg' : 'bg-brand text-on-brand hover:bg-brand-hover'}"
-					>
-						<Icon name={added ? 'check' : 'plus'} size={18} stroke={2.2} />
-						{added ? t('notice.added') : t('notice.addSchedule')}
-					</button>
-				{/if}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- 외부 링크 -->
 				<a
 					href={notice.url}
