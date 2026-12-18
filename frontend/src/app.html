@@ -30,13 +30,12 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 		<meta name="apple-mobile-web-app-title" content="Suriefing" />
 		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
-		<link rel="icon" href="%sveltekit.assets%/logo.svg" type="image/svg+xml" />
-		<link
-			rel="icon"
-			href="%sveltekit.assets%/round-logo/logo-32.png"
-			sizes="32x32"
-			type="image/png"
-		/>
+		<!-- 파비콘: 구글 검색은 /favicon.ico 와 48px 배수 PNG 를 본다 (SVG 는 처리 못 할 때가 있음) -->
+		<link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="48x48" />
+		<link rel="icon" href="%sveltekit.assets%/favicon-48.png" type="image/png" sizes="48x48" />
+		<link rel="icon" href="%sveltekit.assets%/favicon-96.png" type="image/png" sizes="96x96" />
+		<link rel="icon" href="%sveltekit.assets%/favicon-192.png" type="image/png" sizes="192x192" />
+		<link rel="icon" href="%sveltekit.assets%/logo.svg" type="image/svg+xml" sizes="any" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/logo/logo-avatar-192.png" />
 		<script>
 			// 화면 테마를 첫 페인트 전에 적용해 깜빡임을 막는다

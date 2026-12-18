@@ -203,6 +203,7 @@ static/manifest.webmanifest
 - 이모지 사용 금지. 아이콘은 [Icon.svelte](src/lib/components/Icon.svelte)의 선 아이콘만 쓰고, 장식용 아이콘은 넣지 않는다
 - 다크 모드: 시스템 설정 따름 + 마이 페이지에서 수동 전환 (`data-theme`)
 - AI 요약이 보이는 곳에는 "원문 확인" 안내를 함께 둔다
+- 파비콘: `static/favicon.ico`(16·32·48)·`favicon-48/96/192.png`(round-logo 에서 만든 것)·`logo.svg` 를 [app.html](src/app.html) 에 정적으로 선언 — 구글 검색은 `/favicon.ico`·48px 배수 PNG 를 본다. 파일이 없으면 SPA 폴백이 HTML 을 돌려주므로 실제 파일로 둔다
 - 페이지 제목·메타: [Seo.svelte](src/lib/components/Seo.svelte) (`<svelte:head><title>` 직접 쓰지 않는다)
   - 제목: `[페이지명] | Suriefing`, 홈만 `Suriefing`, 공지 상세는 `공지 | {공지 제목}`
   - OG·설명 태그는 [app.html](src/app.html) 에 한 벌만 두고 Seo 가 내용만 바꾼다. 페이지별 설명은 [seo-pages.js](src/lib/seo-pages.js)
@@ -255,8 +256,9 @@ static/manifest.webmanifest
   - 활동에 **세부 일정**(`sessions`: 일차별 정전, 건물별 단수 등)이 있으면 일정 API 에서 활동이 **세부 일정마다 한 줄씩**(같은 id) 온다. 각 줄에 `buildings`·`campus_wide`·`alert_kind`
   - 그래서 일정 목록·달력의 `{#each}` key 와 중복 제거는 `id` 가 아니라 **`eventKey(e)`**(`#lib/types.ts`, 종류:id:날짜:시각:장소:건물)로 한다 — id 로 쓰면 key 중복 에러로 화면이 깨진다
   - `DELETE /me/events/{id}` 는 일정 전체(세부 일정 줄 포함)를 지운다
-  - **활동 카드 버튼**: 날짜 있는 활동엔 항상 '+ 일정' / '추가됨'. 세부 일정이 0~1개면 누를 때마다 담기/빼기
-  - **세부 일정 골라 담기**: 세부 일정이 2개 이상(각 줄에 `id`)이면 '전체 담기' / '선택해서 담기'(체크 → `POST /me/events {activity_id, session_ids}`). 담은 줄은 목록에 체크 표시(`saved_session_ids`, 모르면 전체로 본다). 담은 뒤 '추가됨'을 누르면 **빼지 않고** 담은 줄이 체크된 선택창 → '선택한 n개로 바꾸기'(같은 POST, 서버가 줄을 바꿈), 모두 해제하면 '일정에서 빼기'(DELETE). 아직 안 담았으면 팔로우한 건물이 든 줄을 미리 체크(캠퍼스맵 건물 목록을 받아 둔 경우). 실패(422)하면 공지를 다시 받는다
+  - **활동 카드 버튼**: 날짜 있는 활동엔 항상 '+ 일정' / '추가됨' — 세부 일정이 있어도 '+ 일정'은 전체 담기, '추가됨'은 바로 전체 빼기 (2026-12-18~ '전체 담기' 버튼 없음)
+  - **세부 일정 고르기**: 세부 일정이 2개 이상(각 줄에 `id`)이면 '선택해서 담기'(담은 뒤에는 '선택 변경') → 체크 → `POST /me/events {activity_id, session_ids}`(담았으면 서버가 줄을 바꾼다). 담은 줄은 목록에 체크 표시(`saved_session_ids`, 모르면 전체로 본다). 선택창에서 모두 해제하면 '일정에서 빼기'(DELETE). 아직 안 담았으면 팔로우한 건물이 든 줄을 미리 체크(캠퍼스맵 건물 목록을 받아 둔 경우). 실패(422)하면 공지를 다시 받는다
+  - 활동 카드는 두 줄: [제목·기간·장소 | 버튼] 아래에 세부 일정 상자가 카드 전체 폭. 모바일은 세부 일정 줄을 자르지 않고 상자째 가로 스크롤(스크롤바 숨김), md 이상은 말줄임
   - **공지 목록 카드의 '일정' 버튼**: `schedule_activity_id`(대표 활동, 없으면 날짜 있는 활동이 하나뿐일 때 그 활동)가 있을 때만 (이미 담았으면 뺄 수 있게 항상). `POST /me/events {post_id}` 가 그 활동을 전체로 담는다. 스토어가 담은 활동 id 도 같이 기록해 목록과 상세 상태가 어긋나지 않는다
   - **세부 일정 이름**(`sessions[].label`, 일정의 `session_label`: '1차'·'2회차'·공연 이름): [SessionLabel](src/lib/components/SessionLabel.svelte) 작은 칩으로 덧붙인다 — 일정 제목에 합치지 않고, 없으면(건물별 일정표) 아무것도 안 그린다. 달력 칸 안에는 생략
 - **공지 별표 저장**: `PUT·DELETE /posts/{id}/bookmark`, 공지 응답의 `bookmarked`, `GET /posts?bookmarked=true`. 목록·상세의 별 버튼은 [bookmarks.svelte.ts](src/lib/stores/bookmarks.svelte.ts) (누르면 바로 반영, 실패하면 되돌림)
