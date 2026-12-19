@@ -14,6 +14,9 @@ def _post(i=1, **over):
     return body
 
 
+UNDERGRAD = dict(category='기숙사', importance='urgent', summary='요약', target=dict(affiliations=['undergrad']), model='test')   # 대상이 정해진 공지(맞춤 후보)
+
+
 def test_internal_requires_key(client):
     assert client.post('/internal/posts', json=_post()).status_code == 401
     assert client.post('/internal/posts', json=_post(), headers={'X-API-Key': 'wrong'}).status_code == 401
@@ -95,17 +98,20 @@ def test_buildings_follow_and_push(client, internal, auth, monkeypatch):
     notify = lambda: client.post('/internal/notify/new-posts', headers=internal)
     client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
 
-    client.post('/internal/posts', json=_post(1, analysis=dict(importance='normal', target=dict())), headers=internal)
+    client.post('/internal/posts', json=_post(1, analysis=dict(importance='normal', target=dict(affiliations=['undergrad']))), headers=internal)
     notify()
     assert sent == []                                              # 일반 공지 + 팔로우 없음 → 알림 없음
     bid = next(b['id'] for b in client.get('/buildings').json() if b['name'] == '기숙사')
     assert client.put(f'/buildings/{bid}/follow', headers=auth).status_code == 204
-    client.post('/internal/posts', json=_post(2, analysis=dict(importance='normal', target=dict())), headers=internal)
+    client.post('/internal/posts', json=_post(2, analysis=dict(importance='normal', target=dict(affiliations=['undergrad']))), headers=internal)
     notify()
     assert len(sent) == 1                                          # 팔로우한 건물의 공지 → 알림
-    client.post('/internal/posts', json=_post(2, analysis=dict(importance='normal', target=dict())), headers=internal)
+    client.post('/internal/posts', json=_post(2, analysis=dict(importance='normal', target=dict(affiliations=['undergrad']))), headers=internal)
     notify()
     assert len(sent) == 1                                          # 같은 글 재수집 → 중복 알림 없음
+    client.post('/internal/posts', json=_post(6, analysis=dict(importance='urgent', target=dict())), headers=internal)
+    notify()
+    assert len(sent) == 1                                          # 대상이 전체인 공지는 긴급·팔로우 건물이어도 알림 없음(맞춤이 아니다)
     client.post('/internal/posts', json=_post(3, analysis=dict(importance='urgent', target=dict(grades=[2]))), headers=internal)
     notify()
     client.put('/users/me/profile', json={'grade': 4}, headers=auth)
@@ -113,7 +119,7 @@ def test_buildings_follow_and_push(client, internal, auth, monkeypatch):
     notify()
     assert len(sent) == 2                                          # 긴급이어도 대상(2학년)이 아니면 알림 없음 (3번은 프로필 설정 전이라 발송됨)
     client.patch('/users/me/settings', json={'notify_enabled': False}, headers=auth)
-    client.post('/internal/posts', json=_post(5, analysis=dict(importance='urgent', target=dict())), headers=internal)
+    client.post('/internal/posts', json=_post(5, analysis=dict(importance='urgent', target=dict(affiliations=['undergrad']))), headers=internal)
     notify()
     assert len(sent) == 2                                          # 알림 끄면 발송 안 함
     assert client.get('/buildings?following=true', headers=auth).json()[0]['followed'] is True
@@ -124,12 +130,12 @@ def test_새_공지가_여러_건이면_한_통으로_묶는다(client, internal
     monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **kw: sent.append(kw) or True)
     client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
     for i in (1, 2, 3, 4, 5):
-        client.post('/internal/posts', json=_post(i, analysis=dict(importance='required', target=dict())), headers=internal)
+        client.post('/internal/posts', json=_post(i, analysis=dict(importance='required', target=dict(affiliations=['undergrad']))), headers=internal)
     assert sent == []                                      # 저장만으로는 알림이 가지 않는다
     client.post('/internal/notify/new-posts', headers=internal)
     assert len(sent) == 1 and sent[0]['title'] == '5개의 공지가 새로 등록됐어요'
     assert sent[0]['tag'].startswith('new-posts-') and sent[0]['url'] == '/?unread=1' and sent[0]['body'].endswith('외 2건')
-    client.post('/internal/posts', json=_post(6, analysis=dict(importance='required', target=dict())), headers=internal)
+    client.post('/internal/posts', json=_post(6, analysis=dict(importance='required', target=dict(affiliations=['undergrad']))), headers=internal)
     client.post('/internal/notify/new-posts', headers=internal)
     assert len(sent) == 2 and sent[1]['title'].startswith('[필수] ') and sent[1]['tag'].startswith('new-posts-')   # 1건이면 개별 형식
     assert sent[1]['url'].startswith('/notices/')
@@ -229,10 +235,10 @@ def test_saved_event_id(client, internal, auth):
 
 def test_unread_filter_and_count(client, internal, auth):
     """읽지 않은 공지: 최근 UNREAD_DAYS 안의 글 중 안 연 것만. 홈 배너 숫자와 목록이 같다."""
-    a = client.post('/internal/posts', json=_post(1), headers=internal).json()['id']
-    client.post('/internal/posts', json=_post(2), headers=internal)
+    a = client.post('/internal/posts', json=_post(1, analysis=UNDERGRAD), headers=internal).json()['id']
+    client.post('/internal/posts', json=_post(2, analysis=UNDERGRAD), headers=internal)
     old = (today_kst() - timedelta(days=30)).isoformat()
-    client.post('/internal/posts', json=_post(3, posted_at=f'{old}T09:00:00+09:00'), headers=internal)
+    client.post('/internal/posts', json=_post(3, posted_at=f'{old}T09:00:00+09:00', analysis=UNDERGRAD), headers=internal)
     assert client.get('/home').json()['unread_count'] is None                     # 비로그인
     assert client.get('/posts', params={'unread': True}).status_code == 401
     assert client.get('/home', headers=auth).json()['unread_count'] == 2          # 30일 전 글은 세지 않음
@@ -305,7 +311,8 @@ def test_detail_filters(client, internal, auth):
     assert titles(client.get('/posts', params={'important': True})) == ['1학년 필수', '4학년 긴급']
     assert client.get('/posts', params={'for_me': True}).status_code == 401
     r = client.get('/posts', params={'for_me': True, 'sort': 'latest'}, headers=auth)
-    assert titles(r) == ['4학년 긴급', '전체 일반'] and r.json()['total'] == 2
+    assert titles(r) == ['4학년 긴급'] and r.json()['total'] == 1                      # 대상이 전체인 공지는 맞춤이 아니다
+    assert {p['title']: p['matches_me'] for p in client.get('/posts', headers=auth).json()['items']}['전체 일반'] is False
     r = client.get('/posts', params={'for_me': True, 'important': True}, headers=auth)
     assert titles(r) == ['4학년 긴급'] and all(p['matches_me'] for p in r.json()['items'])
 
@@ -314,11 +321,11 @@ def test_홈의_읽지_않은_공지_수는_맞춤_공지만_센다(client, inte
     client.post('/internal/posts', json=_post(1, title='4학년', analysis=dict(importance='normal', target=dict(grades=[4]))), headers=internal)
     client.post('/internal/posts', json=_post(2, title='1학년', analysis=dict(importance='normal', target=dict(grades=[1]))), headers=internal)
     client.post('/internal/posts', json=_post(3, title='전체', analysis=dict(importance='normal', target=dict())), headers=internal)
-    assert client.get('/home', headers=auth).json()['unread_count'] == 3                  # 프로필이 비어 있으면 모두 맞는 것으로 본다
+    assert client.get('/home', headers=auth).json()['unread_count'] == 2                  # 프로필이 비어 있으면 대상이 정해진 공지는 모두 맞는 것으로 본다(전체 대상은 센 숫자에서 빠진다)
     client.put('/users/me/profile', json={'grade': 4, 'major': '컴퓨터학부'}, headers=auth)
     count = client.get('/home', headers=auth).json()['unread_count']
     listed = client.get('/posts', params={'unread': True, 'for_me': True}, headers=auth).json()['total']
-    assert count == listed == 2                                                             # 1학년 대상 공지는 센 숫자에서 빠지고 목록과 같다
+    assert count == listed == 1                                                             # 1학년 대상·전체 대상 공지는 센 숫자에서 빠지고 목록과 같다
 
 
 def test_shuttle_user_target(client, internal, auth):
@@ -328,11 +335,11 @@ def test_shuttle_user_target(client, internal, auth):
     me = client.put('/users/me/profile', json={'major': '컴퓨터학부', 'grade': 3}, headers=auth).json()
     assert me['profile']['shuttle_user'] is False
     items = {p['title']: p['matches_me'] for p in client.get('/posts', headers=auth).json()['items']}
-    assert items == {'셔틀 시간표 변경': False, '전체 공지': True}
+    assert items == {'셔틀 시간표 변경': False, '전체 공지': False}      # 전체 대상 공지는 맞춤이 아니다
     me = client.put('/users/me/profile', json={'major': '컴퓨터학부', 'grade': 3, 'shuttle_user': True}, headers=auth).json()
     assert me['profile']['shuttle_user'] is True
-    assert all(p['matches_me'] for p in client.get('/posts', headers=auth).json()['items'])
-    assert [p['title'] for p in client.get('/posts', params={'for_me': True}, headers=auth).json()['items']][0] == '셔틀 시간표 변경'
+    assert {p['title']: p['matches_me'] for p in client.get('/posts', headers=auth).json()['items']} == {'셔틀 시간표 변경': True, '전체 공지': False}
+    assert [p['title'] for p in client.get('/posts', params={'for_me': True}, headers=auth).json()['items']] == ['셔틀 시간표 변경']
 
 
 def test_공지_별표_저장과_저장한_공지만_보기(client, internal, auth):
@@ -424,7 +431,7 @@ def test_통합공지에_먼저_있으면_구체적인_게시판_글이_대신�
     monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **p: sent.append(p['title']) or True)
     now = f'{today_kst().isoformat()}T09:00:00+09:00'      # 알림은 게시 48시간 안의 글만
     client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
-    old = client.post('/internal/posts', json=_dup(1, 'notice_main', posted_at=now, analysis=dict(importance='urgent', summary='s', target=dict(), model='t')), headers=internal).json()['id']
+    old = client.post('/internal/posts', json=_dup(1, 'notice_main', posted_at=now, analysis=dict(importance='urgent', summary='s', target=dict(affiliations=['undergrad']), model='t')), headers=internal).json()['id']
     client.put(f'/posts/{old}/read', headers=auth)
     client.put(f'/posts/{old}/bookmark', headers=auth)
     eid = client.post('/me/events', json={'post_id': old, 'start_date': today_kst().isoformat()}, headers=auth).json()['id']
@@ -433,7 +440,7 @@ def test_통합공지에_먼저_있으면_구체적인_게시판_글이_대신�
 
     new_keys = client.post('/internal/posts/filter-new', headers=internal, json={'items': [_key(5, 'notice_job', posted_at=now)]}).json()['new']
     assert len(new_keys) == 1                                                       # 구체적인 게시판 글은 새 글로 받는다
-    new = client.post('/internal/posts', json=_dup(5, 'notice_job', posted_at=now, analysis=dict(importance='urgent', summary='s', target=dict(), model='t')), headers=internal).json()
+    new = client.post('/internal/posts', json=_dup(5, 'notice_job', posted_at=now, analysis=dict(importance='urgent', summary='s', target=dict(affiliations=['undergrad']), model='t')), headers=internal).json()
     assert new['created'] is True and new['id'] != old
     posts = client.get('/posts', headers=auth).json()['items']
     assert [(p['id'], p['channel']['key']) for p in posts] == [(new['id'], 'notice_job')]      # 통합공지 글은 사라졌다
@@ -512,3 +519,24 @@ def test_작성자나_제목의_표기가_조금_달라도_같은_글로_본다(
     assert client.post('/internal/posts', json=_dup(2, 'notice_main', author='DSML센터', title='2026 겨울방학 집중개발실 모집 안내'), headers=internal).json()['created'] is False
     other = _key(3, 'notice_scholarship', author='학생지원처', title='2026 겨울방학 집중개발실 모집 안내')       # 구체적인 게시판끼리 작성자가 완전히 다르면 다른 글
     assert len(client.post('/internal/posts/filter-new', headers=internal, json={'items': [other]}).json()['new']) == 1
+
+
+def test_건물_시설물_공지는_대상이_전체여도_맞춤_필터와_알림에_포함된다(client, internal, auth, monkeypatch):
+    sent = []
+    monkeypatch.setattr(push_sender, 'send_to_subscription', lambda db, sub, **kw: sent.append(kw['title']) or True)
+    client.post('/push/subscriptions', headers=auth, json={'endpoint': 'https://push/1', 'keys': {'p256dh': 'k', 'auth': 'a'}})
+    ana = lambda **kw: dict(category='기타', importance='urgent', summary='요약', target=dict(), model='t', **kw)
+    client.post('/internal/posts', json=_post(1, title='일반 전체 공지', analysis=ana()), headers=internal)
+    client.post('/internal/posts', json=_post(2, title='시설 카테고리', analysis={**ana(), 'category': '시설·안전'}), headers=internal)
+    client.post('/internal/posts', json=_post(3, title='단수 소식', analysis=ana(activities=[dict(title='단수', alert_kind='water')])), headers=internal)
+    client.post('/internal/posts', json=_post(4, title='행사 소식', analysis=ana(activities=[dict(title='특강', alert_kind='event')])), headers=internal)
+    client.post('/internal/posts', json=_post(5, title='4학년 대상', analysis={**ana(), 'target': dict(grades=[4])}), headers=internal)
+    client.put('/users/me/profile', json={'grade': 4, 'major': '컴퓨터학부'}, headers=auth)
+
+    badge = {p['title']: p['matches_me'] for p in client.get('/posts', headers=auth).json()['items']}
+    assert badge == {'일반 전체 공지': False, '시설 카테고리': False, '단수 소식': False, '행사 소식': False, '4학년 대상': True}   # 배지는 그대로
+    mine = client.get('/posts', params={'for_me': True}, headers=auth).json()
+    assert sorted(p['title'] for p in mine['items']) == ['4학년 대상', '단수 소식', '시설 카테고리'] and mine['total'] == 3         # 시설물 공지는 함께 표시
+    assert client.get('/home', headers=auth).json()['unread_count'] == 3                                                         # 읽지 않은 맞춤 수도 같다
+    client.post('/internal/notify/new-posts', headers=internal)
+    assert len(sent) == 1 and sent[0] == '3개의 공지가 새로 등록됐어요'                                                           # 일반·행사 전체 공지는 알림에서 빠진다
