@@ -5,9 +5,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, contains_eager, defer, selectinload
 
 from suriefing.shared.config import settings
-from suriefing.shared.enums import PostSort
+from suriefing.shared.enums import Category, PostSort
 from suriefing.api.services import relevance
-from suriefing.shared.models import Channel, Post, PostBookmark, PostRead, UserProfile
+from suriefing.shared.models import Channel, Post, PostActivity, PostBookmark, PostRead, UserProfile
 from suriefing.shared.time_utils import today_kst, utcnow
 
 MAX_CANDIDATES = 500  # 중요도순은 파이썬에서 점수를 매기므로, 최신 N건 안에서만 정렬한다
@@ -17,6 +17,13 @@ def unread_condition(user_id: int):
     """'읽지 않은 공지': 최근 UNREAD_DAYS 안에 올라왔고 이 사용자가 아직 열어보지 않은 글"""
     read = select(PostRead.post_id).where(PostRead.user_id == user_id)
     return Post.posted_at >= utcnow() - timedelta(days=settings.unread_days), Post.id.not_in(read)
+
+
+def facility_post_ids(db: Session) -> set[int]:
+    """건물/시설물 공지의 id: 카테고리가 시설·안전이거나 활동에 정전·단수·인터넷·공사 소식이 있는 공지(relevance.is_facility_post 와 같은 기준)."""
+    kinds = [k.value for k in relevance.FACILITY_ALERT_KINDS]
+    by_activity = select(PostActivity.post_id).where(PostActivity.alert_kind.in_(kinds))
+    return set(db.scalars(select(Post.id).where(or_(Post.category == Category.FACILITY.value, Post.id.in_(by_activity)))))
 
 
 IMPORTANT_LEVELS = ('urgent', 'required')  # 홈의 '중요' 배지가 붙는 중요도
@@ -48,12 +55,14 @@ def list_posts(
     affiliations: list[str] | None = None, grades: list[int] | None = None,
 ) -> tuple[list[Post], int]:
     """bookmarked_by: 이 사용자가 별표로 저장한 공지만. important: 긴급·필수만.
-    for_me: 내 정보와 맞는 공지(matches_me)만. affiliations(+grades): 고른 대상자(교직원·대학원생·재학생 학년) 중 하나라도 해당하는 공지만.
+    for_me: 내 정보와 맞는 공지(matches_me)만. 대상이 전체인 공지는 빠지지만 건물/시설물 공지는 대상이 전체여도 함께 보인다. affiliations(+grades): 고른 대상자(교직원·대학원생·재학생 학년) 중 하나라도 해당하는 공지만.
     두 필터는 대상 판정이 파이썬이라 조건에 맞는 전체 공지를 읽어 거른다(본문은 읽지 않는다)."""
     stmt = _filtered(channel, q, building_id, unread_for, important, bookmarked_by)
     if for_me or affiliations or grades:
+        facility = facility_post_ids(db) if for_me else set()
+
         def keep(p: Post) -> bool:
-            return (not for_me or relevance.target_matches(profile, p.target)) and \
+            return (not for_me or relevance.is_for_me(profile, p.target, p.id in facility)) and \
                    (not (affiliations or grades) or relevance.audiences_match(p.target, affiliations or [], grades))
         return _list_filtered(db, stmt, keep, profile, sort, page, size)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0

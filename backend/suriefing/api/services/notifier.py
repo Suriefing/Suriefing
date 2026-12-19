@@ -6,7 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from suriefing.api.services import building_service, push_sender
-from suriefing.api.services.relevance import target_matches
+from suriefing.api.services.relevance import is_facility_post, is_for_me
 from suriefing.shared.config import settings
 from suriefing.shared.database import SessionLocal
 from suriefing.shared.enums import IMPORTANCE_WEIGHT, Importance
@@ -37,13 +37,13 @@ SUMMARY_TITLES = 3            # 묶음 알림 내용에 제목을 보여 줄 글
 
 
 def _wanted(db: Session, user: User, post: Post, min_weight: int) -> bool:
-    """이 사용자에게 이 글의 알림이 해당하는가(중요도/팔로우 건물 + 대상 조건). 중복 발송 여부는 보지 않는다."""
+    """이 사용자에게 이 글의 알림이 해당하는가(중요도/팔로우 건물 + 맞춤 대상. 대상이 전체인 공지는 알리지 않지만 건물/시설물 공지는 예외). 중복 발송 여부는 보지 않는다."""
     important = IMPORTANCE_WEIGHT[Importance(post.importance)] >= min_weight
     building_ids = {b.id for b in post.buildings}
     followed = bool(building_ids) and db.scalar(
         select(UserBuilding.building_id).where(UserBuilding.user_id == user.id, UserBuilding.building_id.in_(building_ids))
     ) is not None
-    return (important or followed) and target_matches(user.profile, post.target)
+    return (important or followed) and is_for_me(user.profile, post.target, is_facility_post(post))
 
 
 def notify_new_posts() -> dict:

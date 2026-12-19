@@ -40,7 +40,7 @@ def list_posts(
     building_id: int | None = Query(None, description='캠퍼스맵: 이 건물 관련 공지만'),
     unread: bool = Query(False, description='true 면 읽지 않은 공지만(최근 UNREAD_DAYS 안, 로그인 필요)'),
     important: bool = Query(False, description='true 면 긴급·필수(중요) 공지만'),
-    for_me: bool = Query(False, description='true 면 내 정보와 맞는(matches_me) 공지만(로그인 필요)'),
+    for_me: bool = Query(False, description='true 면 내 정보와 맞는(matches_me) 공지만. 대상이 전체인 공지는 빠지지만 건물/시설물 공지는 함께 나온다(로그인 필요)'),
     bookmarked: bool = Query(False, description='true 면 별표로 저장한 공지만(로그인 필요)'),
     affiliation: list[Affiliation] = Query([], description='대상자 필터(여러 개 가능, 하나라도 해당하면 통과): staff(교직원) | grad(대학원생) | undergrad(재학생). 대상 제한이 없는 공지도 포함'),
     grade: list[Annotated[int, Field(ge=1, le=MAX_GRADE)]] = Query([], description='재학생의 학년(여러 개 가능, 1~4, 5=초과학기). 없으면 모든 학년. grade 만 주면 재학생을 고른 것으로 본다'),

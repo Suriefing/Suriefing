@@ -50,7 +50,7 @@
 ## 주요 요청/응답 메모
 
 ### GET /posts
-쿼리: `channel`(채널 key), `sort`(`importance`\|`latest`\|`deadline`), `q`, `building_id`, `unread`(true 면 읽지 않은 공지만 — 최근 `UNREAD_DAYS`(7)일 안에 올라온 글 중 안 연 것, 로그인 필요), `important`(true 면 긴급·필수만), `for_me`(true 면 `matches_me` 인 공지만 — 전체 공지에서 거름, 로그인 필요), `bookmarked`(true 면 별표로 저장한 공지만, 로그인 필요), `affiliation`(`staff`교직원\|`grad`대학원생\|`undergrad`재학생, **여러 개 가능**: `?affiliation=staff&affiliation=grad` — **대상자 필터**, 고른 대상 중 하나라도 해당하는 공지만이고 대상 제한이 없는 공지는 항상 포함), `grade`(1~4, 5=초과학기, 여러 개 가능: 재학생의 학년들. 없으면 모든 학년, `grade` 만 주면 재학생을 고른 것으로 봄. 범위 밖이면 422), `page`(1~), `size`(1~100)
+쿼리: `channel`(채널 key), `sort`(`importance`\|`latest`\|`deadline`), `q`, `building_id`, `unread`(true 면 읽지 않은 공지만 — 최근 `UNREAD_DAYS`(7)일 안에 올라온 글 중 안 연 것, 로그인 필요), `important`(true 면 긴급·필수만), `for_me`(true 면 `matches_me` 인 공지만 — 대상이 '전체'인 공지는 빠진다. 단 건물/시설물 공지(카테고리 시설·안전 또는 활동에 정전·단수·인터넷·공사 소식)는 대상이 전체여도 함께 나온다, 로그인 필요), `bookmarked`(true 면 별표로 저장한 공지만, 로그인 필요), `affiliation`(`staff`교직원\|`grad`대학원생\|`undergrad`재학생, **여러 개 가능**: `?affiliation=staff&affiliation=grad` — **대상자 필터**, 고른 대상 중 하나라도 해당하는 공지만이고 대상 제한이 없는 공지는 항상 포함), `grade`(1~4, 5=초과학기, 여러 개 가능: 재학생의 학년들. 없으면 모든 학년, `grade` 만 주면 재학생을 고른 것으로 봄. 범위 밖이면 422), `page`(1~), `size`(1~100)
 ```json
 {"items":[{"id":12,"channel":{"key":"dorm","name":"기숙사"},"title":"동계방학 기숙사 잔류 신청 안내",
   "summary":"방학 중 거주 희망자는 기간 내 신청","category":"기숙사","importance":"required",
@@ -58,7 +58,7 @@
   "is_pinned":false,"has_attachment":false,"buildings":[{"id":14,"name":"기숙사"}],"matches_me":true,"saved":false,"saved_event_id":null,"is_read":false}],
  "total":120,"page":1,"size":20}
 ```
-로그인하지 않으면 `matches_me`·`saved`·`saved_event_id`·`is_read`·`bookmarked` 는 null. `saved_event_id` 는 일정에 담았을 때 그 일정 id(`DELETE /me/events/{id}` 에 사용), `is_read` 는 상세를 열어 `PUT /posts/{id}/read` 로 기록한 공지, `bookmarked` 는 별표로 저장한 공지(`PUT|DELETE /posts/{id}/bookmark`). 저장한 공지만 보려면 `GET /posts?bookmarked=true`(로그인 필요, 채널·검색·정렬과 함께 쓸 수 있다).
+`matches_me` 는 대상 조건이 정해져 있고 내 프로필이 그에 맞을 때만 true(대상이 '전체'인 공지는 false). 로그인하지 않으면 `matches_me`·`saved`·`saved_event_id`·`is_read`·`bookmarked` 는 null. `saved_event_id` 는 일정에 담았을 때 그 일정 id(`DELETE /me/events/{id}` 에 사용), `is_read` 는 상세를 열어 `PUT /posts/{id}/read` 로 기록한 공지, `bookmarked` 는 별표로 저장한 공지(`PUT|DELETE /posts/{id}/bookmark`). 저장한 공지만 보려면 `GET /posts?bookmarked=true`(로그인 필요, 채널·검색·정렬과 함께 쓸 수 있다).
 
 **대상자 필터(`affiliation`·`grade`) 판정**: 고른 대상마다 아래 규칙으로 판정하고 하나라도 맞으면 통과한다(합집합). 재학생에 `grade` 를 여러 개 주면 그 학년들 중 하나만 맞아도 된다. 공지의 `target` 에서 비어 있는 항목은 제한 없음(모두에게 해당)이다. ① `affiliations` 가 있으면 선택한 대상이 그 안에 있어야 한다. ② 소속은 비었지만 `grades`·`statuses` 가 있으면(학년·학적을 제한한 공지) 재학생 대상으로 본다. ③ 재학생을 고르면 `statuses` 에 `enrolled` 가 없는 공지(휴학생·졸업생 전용)는 제외하고, `grade` 를 주면 `grades` 에 그 학년이 있어야 한다(`grades` 가 비면 통과). 기숙사·유학생·셔틀 전용 같은 부가 조건은 보지 않는다. 조건에 맞는 **전체 공지**를 읽어 거르며(본문은 읽지 않음) `total` 도 그 결과 건수다. `for_me`·`bookmarked`·채널·검색·정렬과 함께 쓸 수 있다.
 
@@ -79,7 +79,7 @@
 - **`sessions`(세부 일정)**: 같은 활동이 날짜·시간·건물을 달리해 여러 번 있을 때(일차별 정전, 건물별 단수) 활동은 하나로 두고 회차를 여기에 담는다. 항목: `id`, `start_date`, `end_date?`, `start_time?`, `end_time?`, `location?`(공지에 적힌 건물 원문), `campus_wide`(본교 전체), **`label?`**(줄의 제목: 차수 `1차`·`2회차`나 줄마다 다른 이름 `솔로·앙상블 콘서트`. 건물·날짜만으로 구분되는 줄 — 건물별 석면조사·단수·정전 — 은 `null`), `buildings`(`[{id,name}]`, 건물 목록과 연결된 건물). 세부 일정이 있으면 활동의 `start_date`·`end_date` 는 세부 일정의 가장 이른/늦은 날이고 `start_time`·`end_time` 은 null. 없으면 `[]`.
 - **`alert_kind`**: 시설·행사 소식이면 `power`(정전)·`water`(단수)·`network`(인터넷)·`construction`(공사)·`event`(특강·전시·공연·축제 같은 행사)·`open`(개방: 시험기간 열람실 24시간 개방, 기숙사 통금 해제 같은 한시적 개방), 아니면 null. 캠퍼스맵 '건물 소식'(`GET /buildings` 의 `alerts`, `GET /campus/alerts`)의 원천이다.
 
-`unread_count` 는 읽지 않은 **맞춤** 공지 수로, `GET /posts?unread=true&for_me=true` 의 total 과 같다(비로그인 null. 프로필이 비어 있으면 대상을 모름으로 보아 맞는 것으로 센다).
+`unread_count` 는 읽지 않은 **맞춤** 공지 수로, `GET /posts?unread=true&for_me=true` 의 total 과 같다(비로그인 null. 대상이 '전체'인 공지는 세지 않는다(건물/시설물 공지는 예외로 센다). 프로필이 비어 있으면 대상을 모름으로 보아, 대상이 정해진 공지는 맞는 것으로 센다).
 
 ### 회원 탈퇴 (카카오 재인증)
 1. `POST /auth/kakao/withdraw` (Bearer) → `{"redirect_url": "https://kauth.kakao.com/...&prompt=login"}` — 프론트가 이 주소로 **페이지 이동**

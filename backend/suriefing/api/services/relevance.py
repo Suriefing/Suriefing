@@ -1,7 +1,7 @@
 """공지가 '나에게 해당하는지' 판단하고 개인화 점수를 계산한다."""
 from datetime import date
 
-from suriefing.shared.enums import IMPORTANCE_WEIGHT, Importance
+from suriefing.shared.enums import IMPORTANCE_WEIGHT, AlertKind, Category, Importance
 from suriefing.shared.models import Post, UserProfile
 from suriefing.shared.time_utils import d_day, utc_to_kst_date
 
@@ -26,6 +26,29 @@ def target_matches(profile: UserProfile | None, target: dict | None) -> bool:
     if target.get('shuttle_only') and not profile.shuttle_user:
         return False
     return True
+
+
+_TARGET_KEYS = ('affiliations', 'statuses', 'grades', 'majors', 'dorm_only', 'international_only', 'shuttle_only')
+
+
+def has_target(target: dict | None) -> bool:
+    """대상 제한이 하나라도 있는 공지인가. 없으면 '전체' 대상 공지다."""
+    return bool(target) and any(target.get(k) for k in _TARGET_KEYS)
+
+
+FACILITY_ALERT_KINDS = (AlertKind.POWER, AlertKind.WATER, AlertKind.NETWORK, AlertKind.CONSTRUCTION)   # 정전·단수·인터넷·공사
+
+
+def is_facility_post(post: Post) -> bool:
+    """건물/시설물 공지인가: 카테고리가 시설·안전이거나, 활동에 정전·단수·인터넷·공사 소식이 붙어 있다."""
+    return post.category == Category.FACILITY or any(a.alert_kind in FACILITY_ALERT_KINDS for a in post.activities)
+
+
+def is_for_me(profile: UserProfile | None, target: dict | None, facility: bool = False) -> bool:
+    """'맞춤' 공지인가: 대상이 정해져 있고 내가 그 대상에 해당한다. 전체 대상 공지는 맞춤이 아니다.
+    facility=True(건물/시설물 공지)면 대상이 전체여도 맞춤으로 쳐서, 맞춤 필터·읽지 않은 맞춤 수·푸시 알림에 포함한다.
+    '맞춤' 배지(matches_me)에는 이 예외를 쓰지 않는다."""
+    return (facility or has_target(target)) and target_matches(profile, target)
 
 
 def audience_matches(target: dict | None, affiliation: str, grade: int | None = None) -> bool:

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from datetime import timezone
 
 from suriefing.api.schemas.post import ActivityOut, BuildingRef, ChannelOut, PostDetailOut, PostOut, SessionOut
-from suriefing.api.services.relevance import target_matches
+from suriefing.api.services.relevance import is_for_me
 from suriefing.shared.config import settings
 from suriefing.shared.models import Post, PostActivity, UserProfile
 from suriefing.shared.schemas.ingest import Target, activity_order
@@ -52,7 +52,7 @@ def _base(post: Post, profile: UserProfile | None, state: UserPostState | None) 
         is_pinned=post.is_pinned,
         has_attachment=post.has_attachment,
         buildings=[BuildingRef(id=b.id, name=b.name) for b in post.buildings],
-        matches_me=target_matches(profile, post.target) if profile else None,
+        matches_me=is_for_me(profile, post.target) if profile else None,
         schedule_activity_id=target_act.id if target_act else None,
         saved=saved_id is not None if state else None,
         saved_event_id=saved_id,
