@@ -9,6 +9,7 @@ from datetime import date, datetime
 from bs4 import BeautifulSoup, Tag
 
 from suriefing.crawler.base import PostSource, RawPost
+from suriefing.crawler.images import extract_image_urls
 from suriefing.crawler.text import html_to_text
 from suriefing.shared.config import settings
 from suriefing.shared.logger import getLogger
@@ -70,7 +71,8 @@ class CmsBoardSource(PostSource):
         soup = BeautifulSoup(self.fetcher.get_text(post.url), 'html.parser')
         for sel in _BODY_SELECTORS:
             node = soup.select_one(sel)
-            if node:  # 이미지로만 된 공지는 빈 문자열(정상): 제목만으로 분석한다
+            if node:  # 이미지로만 된 공지는 빈 문자열(정상): 이미지가 있으면 이미지로, 없으면 제목만으로 분석한다
+                post.image_urls = extract_image_urls(node, post.url)
                 return html_to_text(node)
         raise ValueError(f'본문 영역을 찾지 못함 (사이트 구조 변경 가능성): {post.url}')
 

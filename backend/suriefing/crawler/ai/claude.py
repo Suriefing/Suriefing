@@ -3,7 +3,7 @@ import anthropic
 
 from suriefing.crawler.ai.base import Analyzer, AnalysisInput
 from suriefing.crawler.ai.parsing import AiResult, to_analysis
-from suriefing.crawler.ai.prompt import SYSTEM_PROMPT, build_user_prompt
+from suriefing.crawler.ai.prompt import SYSTEM_PROMPT, build_user_content, build_user_prompt
 from suriefing.shared.config import settings
 from suriefing.shared.logger import getLogger
 from suriefing.shared.schemas.ingest import Analysis
@@ -23,11 +23,21 @@ class ClaudeAnalyzer(Analyzer):
             block['cache_control'] = {'type': 'ephemeral'}
         self.system = [block]
 
-    def analyze(self, item: AnalysisInput) -> Analysis:
-        res = self.client.messages.parse(
+    def _parse(self, content):
+        return self.client.messages.parse(
             model=settings.anthropic_model, max_tokens=8192, system=self.system, output_format=AiResult,
             output_config={'effort': 'low'},  # 분류·요약 수준의 작업이라 생각을 짧게(비용·속도)
-            messages=[{'role': 'user', 'content': build_user_prompt(item)}])
+            messages=[{'role': 'user', 'content': content}])
+
+    def analyze(self, item: AnalysisInput) -> Analysis:
+        try:
+            res = self._parse(build_user_content(item))
+        except anthropic.BadRequestError as e:
+            if not item.images:
+                raise
+            # 이미지가 너무 크거나 깨져서 거절되면 이미지 없이 텍스트로 다시 분석한다(규칙 기반으로 떨어지는 것보다 낫다)
+            logger.warning('이미지 포함 요청이 거절돼 텍스트만으로 다시 분석 [%s]: %s', item.title[:40], e)
+            res = self._parse(build_user_prompt(item))
         usage = res.usage
         logger.debug('토큰 입력=%s 캐시읽기=%s 캐시쓰기=%s 출력=%s', usage.input_tokens, usage.cache_read_input_tokens,
                      usage.cache_creation_input_tokens, usage.output_tokens)

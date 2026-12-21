@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     crawler_sources: str = 'notice_main,notice_scholarship,notice_job,notice_grad,dorm,library,dsml,cafeteria,academic_calendar'
     crawler_user_agent: str = 'SuriefingCrawler/0.1 (+University of Suwon AI Challenger)'
     crawler_timeout: float = 20.0
-    crawler_request_delay: float = 0.5         # 요청 사이 대기(초): 학교 서버 부하 방지
+    crawler_request_delay: float = 0.1         # 요청 사이 대기(초): 학교 서버 부하 방지
     crawler_max_posts_per_source: int = 30
     crawler_max_age_days: int = 180            # 정기 크롤링에서 이보다 오래된 글은 저장하지 않는다(글이 적은 게시판 목록에 작년 글이 섞여 있어서). 0이면 제한 없음
     suwon_base_url: str = 'https://www.suwon.ac.kr'
@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     ai_timeout: float = 120.0
     ai_max_content_chars: int = 6000
     ai_prompt_cache: bool = False              # 시스템 프롬프트 캐시 사용 여부. 프롬프트가 최소 캐시 길이(512토큰)보다 짧으면 켜도 적용되지 않는다
+    ai_use_images: bool = True                 # 공지 본문의 이미지(포스터·일정표 등)도 AI 에 보내 분석한다
+    ai_max_images: int = 0                     # 공지 한 건에 보낼 이미지 최대 장수. 0 이면 제한 없음(Claude 한도 요청당 100장까지)
+    ai_image_min_bytes: int = 10_000           # 이보다 작은 이미지는 아이콘·이모티콘으로 보고 건너뛴다
     anthropic_api_key: str = ''
     anthropic_model: str = 'claude-haiku-5-5'
 

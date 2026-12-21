@@ -66,7 +66,7 @@ Dockerfile, compose.yml, deploy/   API 이미지, api+tunnel(공식 이미지) �
 |---|---|
 | 카카오 로그인 | `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` (카카오 콘솔 Redirect URI와 동일), `CLIENT_URL` |
 | 크롤러 ↔ API | `INTERNAL_API_KEY`, `API_BASE_URL` |
-| AI 분석 | `AI_PROVIDER=claude\|heuristic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `AI_PROMPT_CACHE`(프롬프트 캐시 on/off) |
+| AI 분석 | `AI_PROVIDER=claude\|heuristic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `AI_PROMPT_CACHE`(프롬프트 캐시 on/off), `AI_USE_IMAGES`·`AI_MAX_IMAGES`(본문 이미지 분석 on/off·공지당 최대 장수, 0=제한 없음)·`AI_IMAGE_MIN_BYTES` |
 | 웹 푸시 | `uv run python -m suriefing.api.tools.vapid` 로 키 생성 → `VAPID_*` |
 | 크롤링 대상 | `CRAWLER_SOURCES` (쉼표 구분), `CRAWLER_MAX_AGE_DAYS`(정기 크롤링에서 이보다 오래된 글은 저장 안 함, 기본 180) |
 | 알림 | `PUSH_MIN_IMPORTANCE`(이 중요도 이상은 대상 모두에게), `PUSH_MAX_AGE_HOURS`(오래된 글은 알림 안 함), `REMINDER_DAYS`(담은 일정 D-n, 기본 `3,1,0`) |
@@ -138,7 +138,7 @@ uv run python -m suriefing.crawler.backfill apply --wait          # 끝날 때�
   ```
 - 처음부터 다시 하려면 `data/backfill/state.json` 을 지운다(운영 DB 에 저장된 글은 `scan` 이 "이미 있음"으로 건너뛴다).
 - AI 응답이 길어 잘리면(출력 한도 `max_tokens`) 그 글은 `failed` 로 남는다. 한도는 8192 로 올려 두었고, `submit` 을 다시 하면 실패한 글만 재제출된다.
-- 학교 서버 부하를 줄이려고 요청마다 `CRAWLER_REQUEST_DELAY`(0.5초)를 둔다. 2026년 전체 목록 훑기만 약 4분, 본문 수집은 글당 약 1초.
+- 학교 서버 부하를 줄이려고 요청마다 `CRAWLER_REQUEST_DELAY`(0.1초)를 둔다. 2026년 전체 목록 훑기만 약 4분, 본문 수집은 글당 약 1초.
 
 ## 운영 (노트북 + Docker + Cloudflare Tunnel, 크롤러는 cronjob.org)
 - **배포**: `main` 에 push(`backend/` 가 바뀐 경우, 문서만 바뀐 경우 제외, 수동 실행도 가능) → 저장소 루트 `.github/workflows/deploy-api.yml` 이 **테스트 → API 이미지만 빌드해 GHCR push → 노트북의 `api` 러너가 `docker compose` 로 배포**. 터널은 공식 `cloudflare/cloudflared` 이미지를 그대로 쓴다(빌드 없음). 배포 전 DB 백업, `/health` 실패 시 이전 태그로 롤백.

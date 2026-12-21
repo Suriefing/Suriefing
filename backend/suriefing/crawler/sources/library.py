@@ -2,6 +2,7 @@
 from datetime import datetime
 
 from suriefing.crawler.base import PostSource, RawPost
+from suriefing.crawler.images import extract_image_urls
 from suriefing.crawler.text import html_to_text
 from suriefing.shared.config import settings
 from suriefing.shared.logger import getLogger
@@ -39,4 +40,6 @@ class LibraryNotice(PostSource):
 
     def fetch_body(self, post: RawPost) -> str:
         data = self.fetcher.get_json(f'{self._api}/bulletins/{post.external_id}')
-        return html_to_text(data['data'].get('content') or '')
+        content = data['data'].get('content') or ''
+        post.image_urls = extract_image_urls(content, post.url)
+        return html_to_text(content)
