@@ -48,10 +48,17 @@ def test_cafeteria_empty_table_is_not_failure():
 
 
 def test_cafeteria_no_table_is_failure():
-    """식단표 자체를 못 찾으면 사이트 구조 변경이므로 실패로 남긴다."""
+    """식단 페이지가 아니면(점검·구조 변경)  실패로 남긴다."""
     import pytest
     with pytest.raises(ValueError):
         CafeteriaMenu(_FakeFetcher('<html><body>점검 중</body></html>')).run(_FakeApi())
+
+
+def test_cafeteria_page_without_tables_is_skipped():
+    """식단 페이지는 열렸는데 표가 아예 없으면(식단 미게시) 실패가 아니라 0건으로 건너뛴다."""
+    api = _FakeApi()
+    assert CafeteriaMenu(_FakeFetcher('<html><title>금주의 식단</title><body><div>등록된 식단이 없습니다</div></body></html>')).run(api) == 0
+    assert api.saved is None
 
 
 def test_academic_calendar_parse():
