@@ -258,3 +258,81 @@ def test_save_analyzed_덮어쓰기_글만_동시에_저장하고_새_글은_차
     api2 = SlowApi(existing={'1', '2', '3', '4', '5', '6'})
     apply_step.save_analyzed(state2, api2)
     assert api2.peak == 1 and [p.external_id for p in api2.saved] == ['1', '2', '3', '4', '5', '6', '8']
+
+
+# ── 본문 이미지 ─────────────────────────────────────
+class _ImgFetcher:
+    PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 20_000
+
+    def __init__(self):
+        self.got = []
+
+    def get(self, url, **kw):
+        self.got.append(url)
+        return SimpleNamespace(content=self.PNG)
+
+
+def _post_with_images(urls):
+    return dict(channel_key='notice_main', external_id='1', title='입사', content='', has_attachment=False, image_urls=urls,
+                posted_at=datetime(2026, 5, 1, tzinfo=KST).isoformat(), status='collected', analysis=None, error=None)
+
+
+def test_build_request는_이미지가_있으면_이미지_블록을_넣는다():
+    from suriefing.crawler.images import collect_images
+    imgs = collect_images(_ImgFetcher(), ['u/1.png', 'u/2.png'])
+    p = batch_step.build_request('c', _post_with_images([]), imgs)['params']
+    assert [b['type'] for b in p['messages'][0]['content']] == ['image', 'image', 'text']
+    assert isinstance(batch_step.build_request('c', _post_with_images([]))['params']['messages'][0]['content'], str)
+
+
+def test_scan은_이미지_주소를_상태에_저장한다(tmp_path):
+    class Src(FakeSource):
+        def fetch_body(self, post):
+            post.image_urls = ['https://x/a.png']
+            return '본문'
+    src = Src([[raw(1, '2026-05-01')], []], [])
+    state = State(tmp_path / 's.json')
+    scan_channel(src, SimpleNamespace(filter_new=lambda keys: keys), state, since=date(2026, 1, 1), until=None, max_pages=5, list_only=False, limit=None)
+    assert [p['image_urls'] for p in state.posts.values()] == [['https://x/a.png']]
+
+
+def test_submit은_fetcher가_있을_때만_이미지를_내려받고_용량이_차면_배치를_나눈다(tmp_path, monkeypatch):
+    sent = []
+    client = SimpleNamespace(messages=SimpleNamespace(batches=SimpleNamespace(
+        create=lambda requests: sent.append(requests) or SimpleNamespace(id=f'b{len(sent)}'))))
+    state = State(tmp_path / 's.json')
+    for i in range(3):
+        state.posts[f'c__{i}'] = _post_with_images(['u/1.png'])
+    f = _ImgFetcher()
+    batch_step.submit(state, client, list(state.posts))                                   # fetcher 없음(--no-images)
+    assert f.got == [] and len(sent) == 1 and isinstance(sent[0][0]['params']['messages'][0]['content'], str)
+    for p in state.posts.values():
+        p['status'] = 'collected'
+    sent.clear()
+    import json
+    from suriefing.crawler.images import collect_images
+    one = len(json.dumps(batch_step.build_request('c', state.posts['c__0'], collect_images(f, ['u/1.png']))['params'], ensure_ascii=False, default=str))
+    f.got.clear()
+    monkeypatch.setattr(batch_step, 'BATCH_MAX_BYTES', int(one * 2.5))                  # 요청 둘까지만 담기는 크기
+    batch_step.submit(state, client, list(state.posts), f)
+    assert len(f.got) == 3 and len(sent) == 2 and [len(s) for s in sent] == [2, 1]
+    assert [b['type'] for b in sent[0][0]['params']['messages'][0]['content']] == ['image', 'text']
+
+
+def test_analyze_direct는_이미지가_거절되면_텍스트만으로_다시_보낸다(tmp_path):
+    import anthropic
+    import httpx
+    state = State(tmp_path / 's.json')
+    state.posts['c__0'] = _post_with_images(['u/1.png'])
+    ok = AiResult(category=Category.ETC, importance=Importance.NORMAL, summary='요약',
+                  target=AiTarget(affiliations=[], statuses=[], grades=[], majors=[], dorm_only=False, international_only=False, shuttle_only=False), buildings=[], activities=[]).model_dump_json()
+    calls = []
+
+    def create(**kw):
+        calls.append(kw['messages'][0]['content'])
+        if not isinstance(calls[-1], str):
+            raise anthropic.BadRequestError('bad image', response=httpx.Response(400, request=httpx.Request('POST', 'https://a')), body=None)
+        return _result('x', text=ok).result.message
+
+    batch_step.analyze_direct(state, SimpleNamespace(messages=SimpleNamespace(create=create)), ['c__0'], workers=1, fetcher=_ImgFetcher())
+    assert state.posts['c__0']['status'] == 'analyzed' and len(calls) == 2 and isinstance(calls[1], str)

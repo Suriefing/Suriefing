@@ -99,7 +99,7 @@ def scan_channel(source: PostSource, api: ApiClient, state: State, *, since: dat
             content = ''
         state.posts[custom_id(source.key, raw.external_id)] = dict(
             channel_key=source.key, external_id=raw.external_id, title=raw.title, url=raw.url, author=raw.author, content=content,
-            has_attachment=raw.has_attachment, is_pinned=raw.is_pinned, posted_at=raw.posted_at.isoformat(),
+            has_attachment=raw.has_attachment, is_pinned=raw.is_pinned, posted_at=raw.posted_at.isoformat(), image_urls=raw.image_urls,
             status='collected', batch_id=None, analysis=None, error=None, overwrite=include_existing or only_missing)
         rep.collected += 1
         if i % 20 == 0:

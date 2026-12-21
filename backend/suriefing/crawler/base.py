@@ -1,6 +1,6 @@
 """크롤러 소스 인터페이스. 사이트별 파일은 이 클래스 중 하나를 상속한다."""
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from suriefing.crawler.api_client import ApiClient
@@ -18,6 +18,7 @@ class RawPost:
     is_pinned: bool = False
     has_attachment: bool = False
     detail_ref: str | None = None   # 상세 조회에 필요한 값(소스가 자유롭게 사용)
+    image_urls: list[str] = field(default_factory=list)   # fetch_body 가 채우는 본문 이미지 주소(AI 이미지 분석용)
 
 
 class PostSource(ABC):

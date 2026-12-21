@@ -1,6 +1,7 @@
 """2단계: 수집한 글을 Message Batches 로 제출하고(50% 할인), 끝난 배치의 결과를 분석 결과로 바꿔 상태 파일에 기록한다.
 시스템 프롬프트는 1시간 캐시를 건다(배치는 처리에 5분이 넘게 걸릴 수 있어 기본 5분 캐시로는 중간에 만료된다)."""
 import itertools
+import json
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -13,8 +14,10 @@ from pydantic import ValidationError
 
 from suriefing.crawler.ai.base import AnalysisInput
 from suriefing.crawler.ai.parsing import AiResult, to_analysis
-from suriefing.crawler.ai.prompt import SYSTEM_PROMPT, build_user_prompt
+from suriefing.crawler.ai.prompt import SYSTEM_PROMPT, build_user_content, build_user_prompt
 from suriefing.crawler.backfill.state import State
+from suriefing.crawler.http import Fetcher
+from suriefing.crawler.images import collect_images
 from suriefing.crawler.pipeline import CHANNEL_NAMES
 from suriefing.shared.config import settings
 from suriefing.shared.logger import getLogger
@@ -23,6 +26,7 @@ from suriefing.shared.time_utils import to_utc_naive, utc_to_kst_date, utcnow
 logger = getLogger(__name__)
 
 BATCH_CHUNK = 2000   # 배치 하나에 담을 최대 요청 수 (API 한도는 10만 건/256MB)
+BATCH_MAX_BYTES = 200 * 1024 * 1024   # 이미지를 싣는 배치는 크기 한도(256MB) 안에서 나눠 제출한다
 SYSTEM = [{'type': 'text', 'text': SYSTEM_PROMPT, 'cache_control': {'type': 'ephemeral', 'ttl': '1h'}}]
 
 
@@ -33,12 +37,19 @@ def analysis_input(post: dict) -> AnalysisInput:
                          has_attachment=post['has_attachment'])
 
 
-def build_request(cid: str, post: dict) -> Request:
-    """기존 ClaudeAnalyzer 와 같은 요청(모델·스키마·effort). 달라지는 것은 1시간 캐시와 배치뿐이다."""
+def post_images(fetcher: Fetcher | None, post: dict) -> list:
+    """글에 저장된 이미지 주소를 내려받아 AI 에 보낼 이미지로 만든다. fetcher 가 없으면(--no-images) 쓰지 않는다."""
+    return collect_images(fetcher, post.get('image_urls') or []) if fetcher else []
+
+
+def build_request(cid: str, post: dict, images: list | None = None) -> Request:
+    """기존 ClaudeAnalyzer 와 같은 요청(모델·스키마·effort). 달라지는 것은 1시간 캐시와 배치뿐이다. images 가 있으면 본문 이미지도 함께 보낸다."""
+    item = analysis_input(post)
+    item.images = images or []
     return Request(custom_id=cid, params=MessageCreateParamsNonStreaming(
         model=settings.anthropic_model, max_tokens=8192, system=SYSTEM,
         output_config={'effort': 'low', 'format': {'type': 'json_schema', 'schema': transform_schema(AiResult)}},
-        messages=[{'role': 'user', 'content': build_user_prompt(analysis_input(post))}]))
+        messages=[{'role': 'user', 'content': build_user_content(item)}]))
 
 
 def select_for_submit(state: State, limit: int | None) -> list[str]:
@@ -51,17 +62,35 @@ def select_for_submit(state: State, limit: int | None) -> list[str]:
     return mixed[:limit] if limit is not None else mixed
 
 
-def submit(state: State, client: anthropic.Anthropic, cids: list[str]) -> list[str]:
-    ids = []
-    for i in range(0, len(cids), BATCH_CHUNK):
-        chunk = cids[i:i + BATCH_CHUNK]
-        batch = client.messages.batches.create(requests=[build_request(c, state.posts[c]) for c in chunk])
-        for c in chunk:
+def submit(state: State, client: anthropic.Anthropic, cids: list[str], fetcher: Fetcher | None = None) -> list[str]:
+    """fetcher 를 주면 글마다 저장된 이미지 주소를 내려받아 함께 보낸다. 요청 수나 용량(이미지 포함)이 한도에 닿으면 배치를 나눈다."""
+    ids: list[str] = []
+    chunk: list[tuple[str, Request]] = []
+    size = 0
+
+    def flush() -> None:
+        nonlocal chunk, size
+        if not chunk:
+            return
+        batch = client.messages.batches.create(requests=[r for _, r in chunk])
+        for c, _ in chunk:
             state.posts[c].update(status='submitted', batch_id=batch.id, error=None)
         state.batches.append(dict(id=batch.id, created_at=utcnow().isoformat(), requests=len(chunk), done=False, usage={}))
         state.save()   # 제출 직후 저장: 이후 스크립트가 죽어도 batch id 를 잃지 않는다
         logger.info('배치 제출: %s (%d건)', batch.id, len(chunk))
         ids.append(batch.id)
+        chunk, size = [], 0
+
+    for n, c in enumerate(cids, 1):
+        req = build_request(c, state.posts[c], post_images(fetcher, state.posts[c]))
+        req_bytes = len(json.dumps(req['params'], ensure_ascii=False, default=str))
+        if chunk and (len(chunk) >= BATCH_CHUNK or size + req_bytes > BATCH_MAX_BYTES):
+            flush()
+        chunk.append((c, req))
+        size += req_bytes
+        if fetcher and n % 50 == 0:
+            logger.info('요청 준비(이미지 수집) %d/%d', n, len(cids))
+    flush()
     return ids
 
 
@@ -103,14 +132,21 @@ def _record(post: dict, msg, usage: Counter) -> None:
     post.update(status='analyzed', analysis=analysis.model_dump(mode='json'), error=None)
 
 
-def analyze_direct(state: State, client: anthropic.Anthropic, cids: list[str], workers: int = 4) -> dict:
+def analyze_direct(state: State, client: anthropic.Anthropic, cids: list[str], workers: int = 4, fetcher: Fetcher | None = None) -> dict:
     """배치를 쓰지 않고 바로 분석한다(요금은 배치의 2배, 대신 기다릴 필요 없이 끝난다). 요청 내용은 배치와 같고 1시간 캐시도 걸린다.
     상태 파일에는 완료된 배치처럼 한 줄 기록해 status 에서 토큰 사용량을 볼 수 있다."""
     usage, done = Counter(), 0
 
     def call(cid: str):
-        params = dict(build_request(cid, state.posts[cid])['params'])
-        return cid, client.messages.create(**params)
+        post = state.posts[cid]
+        images = post_images(fetcher, post)
+        try:
+            return cid, client.messages.create(**dict(build_request(cid, post, images)['params']))
+        except anthropic.BadRequestError as e:
+            if not images:
+                raise
+            logger.warning('이미지 포함 요청이 거절돼 텍스트만으로 다시 분석 [%s]: %s', post['title'][:40], e)
+            return cid, client.messages.create(**dict(build_request(cid, post)['params']))
 
     entry = dict(id=f'direct-{utcnow():%Y%m%d%H%M%S}', created_at=utcnow().isoformat(), requests=len(cids), done=True, status='direct', usage={})
     state.batches.append(entry)

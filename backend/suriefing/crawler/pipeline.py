@@ -4,6 +4,7 @@ from datetime import timedelta
 from suriefing.crawler.ai.base import AnalysisInput, Analyzer
 from suriefing.crawler.api_client import ApiClient
 from suriefing.crawler.base import PostSource
+from suriefing.crawler.images import collect_images
 from suriefing.shared.config import settings
 from suriefing.shared.logger import getLogger
 from suriefing.shared.schemas.ingest import PostIn, PostKey
@@ -38,9 +39,12 @@ def run_post_source(source: PostSource, api: ApiClient, analyzer: Analyzer, limi
         except Exception as e:  # 본문을 못 가져와도 제목만으로 저장/분석한다
             logger.warning('[%s] 본문 수집 실패 (%s): %s', source.key, raw.title[:40], e)
             content = ''
+        images = collect_images(source.fetcher, raw.image_urls) if raw.image_urls else []   # 본문 이미지(포스터·일정표)도 같이 분석한다
+        if raw.image_urls:
+            logger.info('[%s] 이미지 %d장 중 %d장을 분석에 사용', source.key, len(raw.image_urls), len(images))
         analysis = analyzer.analyze(AnalysisInput(
             channel_key=source.key, channel_name=CHANNEL_NAMES.get(source.key, source.key), title=raw.title, content=content,
-            posted_date=utc_to_kst_date(to_utc_naive(raw.posted_at)), has_attachment=raw.has_attachment))
+            posted_date=utc_to_kst_date(to_utc_naive(raw.posted_at)), has_attachment=raw.has_attachment, images=images))
         logger.info('[%s] 분석 완료 [%s] %s → %s/%s 마감=%s', source.key, analysis.model, raw.title[:30],
                     analysis.category.value, analysis.importance.value, analysis.deadline)
         try:

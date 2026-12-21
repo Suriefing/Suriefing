@@ -38,7 +38,10 @@ class CafeteriaMenu(DataSource):
             if self.tables_found:   # 식단표는 있는데 칸이 비어 있음 = 다음 주 식단이 아직 안 올라온 것 (실패 아님)
                 logger.info('[cafeteria] 식단표 %d개가 비어 있음: 아직 게시 전으로 보고 건너뜀', self.tables_found)
                 return 0
-            raise ValueError('식단표를 찾지 못함 (사이트 구조 변경 가능성)')
+            if '금주의 식단' in html:   # 식단 페이지는 열렸는데 표(또는 기간 문구)가 없음 = 식단이 아직 안 올라온 것으로 보고 건너뜀
+                logger.info('[cafeteria] 식단 페이지에 식단표가 없음: 아직 게시 전으로 보고 건너뜀')
+                return 0
+            raise ValueError('식단 페이지가 아님 (사이트 구조 변경 또는 점검 가능성)')
         api.put_meals(MealsIn(meals=meals))
         return len(meals)
 

@@ -1,12 +1,19 @@
 """AI 분석기 인터페이스. Claude 와 규칙 기반(heuristic)이 이 인터페이스를 구현한다."""
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 from suriefing.shared.logger import getLogger
 from suriefing.shared.schemas.ingest import Analysis
 
 logger = getLogger(__name__)
+
+
+@dataclass
+class AiImage:
+    """AI 에 보낼 공지 이미지 한 장(base64)."""
+    media_type: str   # image/jpeg | image/png | image/gif | image/webp
+    data: str
 
 
 @dataclass
@@ -17,6 +24,7 @@ class AnalysisInput:
     content: str
     posted_date: date
     has_attachment: bool = False
+    images: list[AiImage] = field(default_factory=list)   # 본문 이미지. 비어 있으면 텍스트만 분석
 
 
 class Analyzer(ABC):
